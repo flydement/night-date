@@ -196,6 +196,7 @@
     .opt { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 54px; padding: 9px 0; border-bottom: 1px solid var(--line); line-height: 1.45; } .opt small { display: block; font-size: 12px; color: var(--faint); } .opt em { flex: none; font-style: normal; font-size: 13px; color: var(--brass); }
     .opt input { flex: none; width: 20px; height: 20px; accent-color: var(--brass); }
     .acts { display: grid; gap: 4px; margin-top: 18px; } .acts > div { display: flex; justify-content: center; gap: 28px; } .acts > div button { min-height: 46px; padding: 0 6px; color: var(--soft); } .acts > div button.rose { color: var(--rose); } .acts > div button.brass { color: var(--brass); }
+    #sheetTabs { margin-top: 14px; } #sheetTabs button { min-height: 44px; font-size: 15px; } #sheetBody { min-height: 278px; } #sheetBody .sub { margin-top: 14px; } #sheetBtnContainer .no em { color: var(--rose); } #sheetBtnContainer .opt:disabled { opacity: 1; } #sheetBtnContainer .opt:disabled span, #sheetBtnContainer .opt:disabled em { color: var(--faint); }
     .hold-btn { position: relative; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: none; } .hold-btn span { position: relative; }
     .hold-fill { position: absolute; inset: 0; width: 0; background: rgba(213, 138, 130, .28); pointer-events: none; }
     textarea { display: block; width: 100%; margin: 14px 0 10px; padding: 12px; font-size: 16px; line-height: 1.4; background: var(--bg); border: 1px solid var(--line); border-radius: 3px; resize: none; }
@@ -384,13 +385,14 @@
         <div><h2 id="sheetCharTitle"></h2><p id="sheetCharBio" class="note"></p></div>
         <button data-close-sheet="sheetAction" type="button">关闭</button>
       </div>
-      <div id="sheetTalkSetup">
-      <h3 class="sub">向她承诺</h3>
-      <div id="sheetCondGrid" class="conds"></div>
-      <label id="sheetLevBox" class="opt hidden"><span>开场亮出把柄<small id="sheetLevHint"></small></span><input id="chkSheetLev" type="checkbox" /></label>
-      <p id="sheetWill" class="note" aria-live="polite"></p>
+      <div id="sheetUrgent"></div>
+      <div id="sheetTabs" class="ask-tabs"></div>
+      <div id="sheetBody">
+        <div id="sheetTalkSetup"><h3 class="sub">先答应她什么</h3><div id="sheetCondGrid" class="conds"></div></div>
+        <label id="sheetLevBox" class="opt hidden"><span>亮出把柄<small id="sheetLevHint"></small></span><input id="chkSheetLev" type="checkbox" /></label>
+        <p id="sheetWill" class="note" aria-live="polite"></p>
+        <div id="sheetBtnContainer"></div>
       </div>
-      <div id="sheetBtnContainer"></div>
     </div>
   </div>
 
@@ -411,7 +413,7 @@
         <p><b>警觉</b>　太高时她会拒绝你。每个时段会自己回落，欠着债则不会。</p>
         <p><b>时间</b>　行动会消耗时间，用完就结束当前时段。第 2 晚起，每晚会来一位新宾客。</p>
         <p><b>结局</b>　在档案里点“天亮以后”，看此刻你与每个人会走到哪里。看完仍可继续。</p>
-        <p><b>更多往来</b>　信任够了，可以邀去她的私人房间、立下约定、下达指令，或邀请第三个人。</p>
+        <p><b>同行与约定</b>　点开一位宾客，“同行”里可以邀她跟随、去她的房间或加入第三个人；“约定”里可以立约、下达指令或拉开距离。</p>
       </details>
       <textarea id="saveCodeInput" rows="2" placeholder="存档码" aria-label="存档码"></textarea>
       <div class="two"><button id="btnExportSave" type="button" class="btn line">导出存档</button><button id="btnImportSave" type="button" class="btn line">导入存档</button></div>
@@ -3744,16 +3746,27 @@
         const char = getChar(charId);
         if (!char) return;
         document.getElementById('sheetCharImg').src = ASSETS.chars[char.id];
-        const pRoom = CHAR_PRIVATE_ROOMS[char.id];
+        const pRoom = CHAR_PRIVATE_ROOMS[char.id], zone = state.player.zone;
         document.getElementById('sheetCharTitle').textContent = char.name;
-        document.getElementById('sheetCharBio').textContent = char.bio + (pRoom ? '（私人房间：' + pRoom.name + '）' : '');
+        document.getElementById('sheetCharBio').textContent = [char.evolvedTrait || char.trait, '信任 ' + char.trust, '依赖 ' + char.dependency, '警觉 ' + char.alert].join(' · ');
 
-        document.getElementById('sheetTalkSetup').classList.remove('hidden');
         const levChk = document.getElementById('chkSheetLev');
         levChk.checked = false;
         const levs = getPlayerLeverages(char.id);
-        document.getElementById('sheetLevBox').classList.toggle('hidden', levs.length === 0);
         document.getElementById('sheetLevHint').textContent = '你掌握 ' + levs.length + ' 条，她更可能让步，但信任会降低';
+        const box = document.getElementById('sheetBtnContainer'), urgent = document.getElementById('sheetUrgent'), tabs = document.getElementById('sheetTabs');
+        let tab = 'talk';
+
+        const make = (parent, cls, html, fn, holdMode) => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = cls + (holdMode ? ' hold-btn' : '');
+          b.innerHTML = holdMode ? '<div class="hold-fill"></div>' + (/^<span/.test(html) ? html : '<span>' + html + '</span>') : html;
+          if (holdMode) bindHoldButton(b, fn); else if (fn) b.addEventListener('click', fn); else b.disabled = true;
+          parent.appendChild(b);
+        };
+        // 一行一件事：左边是什么，右边是代价，或她此刻的态度
+        const item = (name, desc, note, fn, opts = {}) => make(opts.to || box, 'opt' + (opts.no ? ' no' : ''), '<span>' + name + '<small>' + desc + '</small></span><em>' + note + '</em>', fn, opts.hold);
+        const mind = (ok, cost) => ok ? cost || '她愿意' : '她会拒绝';
 
         // 开口之前，先看她现在愿不愿意（与实际判定同一套算法）
         const showWill = () => {
@@ -3761,11 +3774,8 @@
           const v = evaluateCompliance(char, ok, levChk.checked), parts = [];
           parts.push('<span class="' + (v < 52 ? 'rose' : 'brass') + '">配合 ' + v + (v < 52 ? '，现在开口会被拒绝' : '，她愿意谈') + '</span>');
           if (no.length) parts.push('她不信「' + no.map(id => condLabel(id, char.id)).join('、') + '」');
-          if (state.player.zone === 'basement' && !char.restrained) parts.push(evaluateCompliance(char, [], levChk.checked) - 15 < 52 ? '不肯受限' : '肯受限');
-          if (state.player.zone === 'rooftop') parts.push(evaluateCompliance(char, [], levChk.checked) - displayFear(char) < 52 ? '不肯展示' : '肯展示');
           document.getElementById('sheetWill').innerHTML = parts.join(' · ');
         };
-        levChk.onchange = showWill;
         const grid = document.getElementById('sheetCondGrid');
         grid.innerHTML = '';
         CONDITIONS.forEach(c => {
@@ -3779,57 +3789,50 @@
           grid.appendChild(b);
         });
 
-        showWill();
-        const box = document.getElementById('sheetBtnContainer');
-        box.innerHTML = '';
-        const make = (parent, cls, html, fn, holdMode) => {
-          const b = document.createElement('button');
-          b.type = 'button'; b.className = cls + (holdMode ? ' hold-btn' : '');
-          b.innerHTML = holdMode ? '<div class="hold-fill"></div><span>' + html + '</span>' : html;
-          if (holdMode) bindHoldButton(b, fn); else if (fn) b.addEventListener('click', fn); else b.disabled = true;
-          parent.appendChild(b);
-        };
 
-        if (char.craving) make(box, 'opt', '<span>陪她一会儿<small>她在等你回应，两次落空她会自己离开</small></span><em>20 分钟</em>', () => comfortChar(char.id));
-        const debts = openDebts(char.id);
-        if (debts.length) make(box, 'opt', '<span>偿还债务<small>' + debts[0].summary.replace(/^条件债务：/, '') + '</small></span><em>20 分钟</em>', () => repayDebt(char.id));
-        const showMore = () => {
-          document.getElementById('sheetTalkSetup').classList.add('hidden');
-          box.innerHTML = '';
-          const rule = CHAR_RULES[char.id];
-          if (rule) {
-            const has = state.rules && state.rules[char.id];
-            make(box, 'opt', '<span>长期约定 · ' + rule.title + '<small>' + rule.desc + '</small></span><em>' + (has ? '已生效' : '立约') + '</em>', has ? null : () => establishRule(char.id));
-          }
-
-          if (!char.pact) { if (!char.restrained) make(box, 'opt', '<span>约定由你下指令<small>她随时可以说不，把柄在这里没有用</small></span><em>10 分钟</em>', () => makePact(char.id)); }
-          else {
-            make(box, 'opt', '<span>下达指令<small>默契 ' + char.obey + (char.orderKey === phaseIndex() ? ' · 这个时段已经够了' : char.obey < 50 ? ' · 到 50 可立长期指令' : '') + '</small></span><em>25 分钟</em>', char.orderKey === phaseIndex() ? null : () => startOrders(char.id));
-            if (char.obey >= 50) Object.keys(STANDING).forEach(k => make(box, 'opt', '<span>长期指令 · ' + STANDING[k].title + '<small>' + STANDING[k].desc + '</small></span><em>' + (char.standing === k ? '解除' : '立下') + '</em>', () => setStanding(char.id, k)));
-          }
-          const others = state.characters.filter(c => c.id !== char.id && c.zone === state.player.zone && !c.restrained);
-          if (others.length && !char.restrained) make(box, 'opt', '<span>提议加入第三个人<small>两人都同意才会开始，把柄在这里没有用</small></span><em>选择</em>', () => {
-            box.innerHTML = '';
-            others.forEach(o => {
-              make(box, 'opt', '<span>与' + o.name + '，三人相处<small>你们三个人一起</small></span>', () => proposeShare(char.id, o.id, 'share'));
-              make(box, 'opt', '<span>与' + o.name + '，交换独处<small>让她们单独相处，' + o.name + '用一条情报交换</small></span>', () => proposeShare(char.id, o.id, 'swap'));
+        const pages = {
+          talk: () => {
+            const acts = document.createElement('div');
+            acts.className = 'acts';
+            make(acts, 'btn', '开始谈话', () => startNegotiation(char.id, sheetSelectedConds, levChk.checked, false));
+            const force = document.createElement('div');
+            make(force, 'rose', '长按无视拒绝，强行推进', () => startNegotiation(char.id, sheetSelectedConds, levChk.checked, true), true);
+            acts.appendChild(force);
+            box.appendChild(acts);
+          },
+          together: () => {
+            if (char.restrained) { item('她此刻行动受限', '解除之后才能同行', '', null); return; }
+            const base = evaluateCompliance(char, [], levChk.checked);
+            if (zone === 'basement') item('长按施加限制', '跨晚保留，直到你解除', mind(base - 15 >= 52, '10 分钟'), () => toggleRestraint(char.id, levChk.checked), { hold: true, no: base - 15 < 52 });
+            if (zone === 'rooftop') item('天台展示', '此刻暴露 ' + computeExposure('rooftop') + '%', mind(base - displayFear(char) >= 52, '15 分钟'), () => triggerRooftopDisplay(char.id, levChk.checked), { no: base - displayFear(char) < 52 });
+            if (char.following) item('取消跟随', '让她留在这里', '', () => toggleFollow(char.id));
+            else item('邀请跟随', '你去哪里，她去哪里', mind(willingToMeet(char)), () => toggleFollow(char.id), { no: !willingToMeet(char) });
+            if (pRoom && zone !== 'room_' + char.id) item('邀去' + pRoom.name, '她的房间，进去后会反锁', mind(char.trust >= 55 || willingToMeet(char), '10 分钟'), inviteRoom, { no: !(char.trust >= 55 || willingToMeet(char)) });
+            const others = state.characters.filter(c => c.id !== char.id && c.zone === zone && !c.restrained);
+            const asked = state.shareKey === phaseIndex();
+            if (others.length) item('提议加入第三个人', '两人都同意才会开始，把柄在这里没有用', asked ? '本时段已提过' : '选择', asked ? null : () => { tab = 'third'; render(); });
+          },
+          third: () => {
+            state.characters.filter(c => c.id !== char.id && c.zone === zone && !c.restrained).forEach(o => {
+              item('与' + o.name + '，三人相处', '你们三个人一起', '10 分钟', () => proposeShare(char.id, o.id, 'share'));
+              item('与' + o.name + '，交换独处', '让她们单独相处，' + o.name + '用一条情报交换', '10 分钟', () => proposeShare(char.id, o.id, 'swap'));
             });
-            const back = document.createElement('div'); back.className = 'acts';
-            make(back, 'btn line', '返回', showMore); box.appendChild(back);
-          });
-
-          if (char.dependency >= 40 && !isCooling(char)) make(box, 'opt', '<span>拉开距离<small>依赖 -20，今明两个时段不再加深，她会受伤</small></span><em>15 分钟</em>', () => breakDependency(char.id));
-          const back = document.createElement('div'); back.className = 'acts';
-          make(back, 'btn line', '返回', () => openActionSheet(char.id)); box.appendChild(back);
+          },
+          pact: () => {
+            const rule = CHAR_RULES[char.id], has = state.rules && state.rules[char.id];
+            const can = char.trust >= 60 || char.dependency >= 50 || levs.length > 0;
+            if (rule) item('长期约定 · ' + rule.title, has || can ? rule.desc : rule.desc.replace(/。$/, '') + '。需信任 60 或依赖 50', has ? '已生效' : can ? '立约' : '还不行', has || !can ? null : () => establishRule(char.id));
+            if (!char.pact) {
+              if (!char.restrained) item('约定由你下指令', '她随时可以说不，把柄在这里没有用', mind(orderBase(char) >= 25, '10 分钟'), () => makePact(char.id), { no: orderBase(char) < 25 });
+            } else {
+              const done = char.orderKey === phaseIndex();
+              item('下达指令', '默契 ' + char.obey + (done ? ' · 这个时段已经够了' : char.obey < 50 ? ' · 到 50 可立长期指令' : ''), '25 分钟', done ? null : () => startOrders(char.id));
+              if (char.obey >= 50) Object.keys(STANDING).forEach(k => item('长期指令 · ' + STANDING[k].title, STANDING[k].desc, char.standing === k ? '解除' : '立下', () => setStanding(char.id, k)));
+            }
+            if (char.dependency >= 40 && !isCooling(char)) item('拉开距离', '依赖 -20，今明两个时段不再加深，她会受伤', '15 分钟', () => breakDependency(char.id));
+          }
         };
-        make(box, 'opt', '<span>更多往来<small>长期约定、指令、第三个人' + (char.dependency >= 40 ? '、拉开距离' : '') + '</small></span><em>查看</em>', showMore);
-
-        const acts = document.createElement('div');
-        acts.className = 'acts';
-        make(acts, 'btn', '开始谈话', () => startNegotiation(char.id, sheetSelectedConds, levChk.checked, false));
-        const row = document.createElement('div');
-        if (!char.restrained) make(row, '', char.following ? '取消跟随' : '邀请跟随', () => toggleFollow(char.id));
-        if (!char.restrained && pRoom) make(row, 'brass', '邀去' + pRoom.name, () => {
+        const inviteRoom = () => {
           if (outOfTime()) return;
           if (char.trust < 55 && !willingToMeet(char)) {
             char.alert = clamp100(char.alert + 5);
@@ -3850,17 +3853,31 @@
             playTone('ok');
           }
           closeSheet('sheetAction'); saveState(); renderUI();
-        });
-        if (state.player.zone === 'basement') {
-          if (char.restrained) make(row, 'brass', '解除限制', () => toggleRestraint(char.id));
-          else make(row, '', '长按施加限制', () => toggleRestraint(char.id, levChk.checked), true);
-        }
-        if (state.player.zone === 'rooftop') make(row, '', '天台展示 · 暴露 ' + computeExposure('rooftop') + '%', () => triggerRooftopDisplay(char.id, levChk.checked));
-        acts.appendChild(row);
-        const force = document.createElement('div');
-        make(force, 'rose', '长按无视拒绝，强行推进', () => startNegotiation(char.id, sheetSelectedConds, levChk.checked, true), true);
-        acts.appendChild(force);
-        box.appendChild(acts);
+        };
+        const render = () => {
+          const page = tab === 'third' ? 'together' : tab;
+          tabs.innerHTML = '';
+          [['talk', '谈话'], ['together', '同行'], ['pact', '约定']].forEach(([k, name]) => {
+            make(tabs, k === page ? 'on' : '', name, () => { tab = k; render(); });
+            tabs.lastChild.setAttribute('aria-pressed', String(k === page));
+          });
+          document.getElementById('sheetTalkSetup').classList.toggle('hidden', tab !== 'talk');
+          document.getElementById('sheetWill').classList.toggle('hidden', tab !== 'talk');
+          const usesLev = tab === 'talk' || (tab === 'together' && !char.restrained && (zone === 'basement' || zone === 'rooftop'));
+          document.getElementById('sheetLevBox').classList.toggle('hidden', !levs.length || !usesLev);
+          box.innerHTML = '';
+          pages[tab]();
+          showWill();
+        };
+        levChk.onchange = render;
+
+        // 需要你先回应的事，放在最上面
+        urgent.innerHTML = '';
+        if (char.restrained && zone === 'basement') item('解除限制', '她仍被束缚着', '松开', () => toggleRestraint(char.id), { to: urgent });
+        if (char.craving) item('陪她一会儿', '她在等你回应，两次落空她会自己离开', '20 分钟', () => comfortChar(char.id), { to: urgent });
+        const debts = openDebts(char.id);
+        if (debts.length) item('偿还债务', debts[0].summary.replace(/^条件债务：/, ''), '20 分钟', () => repayDebt(char.id), { to: urgent });
+        render();
 
         openSheet('sheetAction');
       }
