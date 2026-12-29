@@ -1788,6 +1788,8 @@
         state.characters.forEach((c, idx) => {
           if (c.restrained || c.following || (c.standing === 'stay' && !c.tipZone)) return;
           if (inTalk(c.id)) return;
+          // 门从里面反锁着，屋里的人不会自己离开
+          if (c.zone === state.player.zone && state.lockedRooms[c.zone]) { c.tipZone = null; return; }
           c.patrolCd -= dt * speedMult;
           if (c.patrolCd <= 0) {
             c.patrolCd = 6.0 + Math.random() * 5.0;
@@ -1808,7 +1810,9 @@
             if (nextZ === state.player.zone && busy() && c.id !== 'lu' && state.rules && state.rules.lu && getChar('lu').zone !== nextZ && !getChar('lu').restrained && Math.random() < 0.5) {
               addLog('陆昭在门口拦下了' + c.name + '。', 'info'); showToast('陆昭替你拦下了' + c.name, 'info'); saveState(); return;
             }
+            const left = c.zone === state.player.zone;
             c.zone = nextZ;
+            if (left) { addLog(c.name + '离开了' + ROOMS[state.player.zone].name + '。', 'info'); showToast(c.name + '离开了房间', 'info'); }
             if (state.quest && !state.quest.done && state.quest.charId === c.id) renderQuest();
             const p = roomCenter(nextZ, idx + 1);
             c.tx = p.nx; c.ty = p.ny;
@@ -1828,7 +1832,7 @@
             } else if (c.id === 'shen' && state.rules && state.rules.shen && Math.random() < 0.65) {
               pushIncomingDm('shen', '按约定报备一下：我刚走到' + ROOMS[nextZ].name + '，走廊暂时没人。');
               saveState(); renderUI();
-            }
+            } else if (left) { saveState(); renderUI(); }
           }
         });
       }
