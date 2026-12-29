@@ -38,6 +38,7 @@
     #appShell.is-day .msg.me p { background: #dfd5c5; color: #241f19; }
     #appShell.is-day .btn, #appShell.is-day .choice.main { background: #2c251e; color: #f6f2eb; }
     #appShell.is-day .choice.main small { color: #c7bdb0; }
+    #appShell.is-day #negotiationPanel, #appShell.is-day .act-row button { color: var(--ink); }
     #appShell.is-day .tabs { background: linear-gradient(180deg, rgba(246,242,235,0), var(--bg) 34%); }
     #appShell.is-day .spot { color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,.85), 0 0 8px rgba(0,0,0,.6); }
     #appShell.is-day .rooms button { border-bottom-color: rgba(45,38,28,.08); }
@@ -121,6 +122,13 @@
     .choice small { flex: none; font-size: 11px; color: var(--faint); }
     .choice.main { margin: 14px 0 4px; padding: 10px 16px; border: 0; border-radius: 3px; background: var(--ink); color: #1a1815; } .choice.main small { color: #6d6457; }
     .choice.bad { color: var(--rose); }
+    .act-cap { margin: 12px 0 2px; font-size: 12px; color: var(--faint); }
+    .act-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 4px 0 8px; }
+    .act-row.n3 { grid-template-columns: repeat(3, 1fr); }
+    .act-row.n4 { grid-template-columns: repeat(4, 1fr); }
+    .act-row button { min-height: 48px; padding: 6px 2px; border: 1px solid var(--line); border-radius: 3px; text-align: center; font-size: 15px; }
+    .act-row button small { display: block; margin-top: 1px; font-size: 10px; color: var(--faint); }
+    .act-row button:disabled { opacity: .35; }
     .talking #tabScene > :not(.hero):not(#negotiationPanel), .talking .tabs { display: none; }
     .talking { padding-bottom: 20px !important; }
 
@@ -318,6 +326,7 @@
       <details class="how"><summary>怎么玩</summary>
         <p><b>目标</b>　没有唯一的胜利。信任、把柄与越界，决定天亮时你成为怎样的人。</p>
         <p><b>谈话</b>　点一位宾客开始。配合到 55 才能继续，随时可以停下。</p>
+        <p><b>动作</b>　亲近到这一步，先问过她，再选口、手、足、肛、阴，也可换吻、抚、抱、磨，并先定慢、缓或急。道具、天台露出、地下室束缚、支配与饮用都要她点头。合她心意会更近；不合会冷下来或拒绝。房间和昼夜会改变反应。随时可以停下。</p>
         <p><b>条件</b>　答应过的事要做到。违背会变成债务，每过一夜都会发酵，可以偿还。</p>
         <p><b>暴露</b>　数值越高越容易被撞见。书房、地下室与二楼露台可以反锁，各区域分为公共/半私密/私密。</p>
         <p><b>警觉</b>　太高时她会拒绝你。每个时段会自己回落，欠着债则不会。</p>
@@ -1937,6 +1946,244 @@
           peak: '她守过那么多扇门，没有一扇是自己的。今晚她把剑放在门外，把盔甲一片一片挂在你手上，然后像城墙忽然想起自己曾是山野那样，轰然地、温柔地，开满了花。' }
       };
 
+
+      // 亲近时的动作：口手足肛阴，外加吻抚抱磨与节奏。like 合心意，ok 可接受，cool 勉强，no 拒绝。一律先问，随时可停。
+      const ACTS = [
+        { id: 'mouth', label: '口', hint: '唇' },
+        { id: 'hand', label: '手', hint: '掌' },
+        { id: 'foot', label: '足', hint: '踝' },
+        { id: 'anal', label: '肛', hint: '后' },
+        { id: 'sex', label: '阴', hint: '合' }
+      ];
+      const MORE_ACTS = [
+        { id: 'kiss', label: '吻', hint: '唇齿' },
+        { id: 'caress', label: '抚', hint: '慢触' },
+        { id: 'hold', label: '抱', hint: '贴近' },
+        { id: 'grind', label: '磨', hint: '相贴' }
+      ];
+      const PACES = [
+        { id: 'slow', label: '慢', hint: '等她' },
+        { id: 'mid', label: '缓', hint: '刚好' },
+        { id: 'fast', label: '急', hint: '催一点' }
+      ];
+      const TOYS = [
+        { id: 'blind', label: '眼罩', hint: '不见' },
+        { id: 'ribbon', label: '丝带', hint: '轻束' },
+        { id: 'feather', label: '羽毛', hint: '轻扫' },
+        { id: 'vibe', label: '震动', hint: '细颤' }
+      ];
+      const SCENES = [
+        { id: 'expose', label: '露出', hint: '天台', rooms: ['rooftop'] },
+        { id: 'bind', label: '束缚', hint: '地下室', rooms: ['basement'] },
+        { id: 'sm', label: '支配', hint: '地下室', rooms: ['basement'] },
+        { id: 'urine', label: '饮用', hint: '先问', rooms: ['basement', 'study', 'balcony'] }
+      ];
+      const ACT_PREF = {
+        lin:   { like: ['mouth', 'hand'], ok: ['foot'], cool: ['sex'], no: ['anal'] },
+        shen:  { like: ['hand'], ok: ['mouth'], cool: ['foot'], no: ['anal', 'sex'] },
+        gu:    { like: ['sex', 'hand'], ok: ['mouth'], cool: ['anal'], no: ['foot'] },
+        xu:    { like: ['hand', 'foot'], ok: ['mouth'], cool: ['sex'], no: ['anal'] },
+        jiang: { like: ['hand', 'mouth'], ok: ['foot'], cool: ['sex'], no: ['anal'] },
+        su:    { like: ['sex', 'mouth'], ok: ['hand', 'foot', 'anal'], cool: [], no: [] },
+        wen:   { like: ['mouth', 'sex'], ok: ['hand'], cool: ['anal'], no: ['foot'] },
+        lu:    { like: ['foot', 'anal'], ok: ['hand', 'sex'], cool: [], no: ['mouth'] }
+      };
+      const MORE_PREF = {
+        lin:   { like: ['kiss', 'caress', 'hold'], ok: ['grind'], cool: [], no: [] },
+        shen:  { like: ['kiss', 'hold'], ok: ['caress'], cool: ['grind'], no: [] },
+        gu:    { like: ['grind', 'caress'], ok: ['kiss'], cool: ['hold'], no: [] },
+        xu:    { like: ['caress', 'kiss'], ok: ['hold'], cool: ['grind'], no: [] },
+        jiang: { like: ['kiss', 'hold'], ok: ['caress', 'grind'], cool: [], no: [] },
+        su:    { like: ['kiss', 'grind', 'hold'], ok: ['caress'], cool: [], no: [] },
+        wen:   { like: ['kiss', 'caress'], ok: ['hold'], cool: ['grind'], no: [] },
+        lu:    { like: ['grind', 'hold'], ok: ['caress'], cool: ['kiss'], no: [] }
+      };
+      const PACE_PREF = {
+        lin:   { like: ['slow', 'mid'], ok: [], cool: ['fast'], no: [] },
+        shen:  { like: ['slow'], ok: ['mid'], cool: [], no: ['fast'] },
+        gu:    { like: ['mid'], ok: ['slow', 'fast'], cool: [], no: [] },
+        xu:    { like: ['slow'], ok: ['mid'], cool: ['fast'], no: [] },
+        jiang: { like: ['mid', 'slow'], ok: ['fast'], cool: [], no: [] },
+        su:    { like: ['fast', 'mid'], ok: ['slow'], cool: [], no: [] },
+        wen:   { like: ['slow', 'mid'], ok: [], cool: ['fast'], no: [] },
+        lu:    { like: ['mid'], ok: ['slow'], cool: [], no: ['fast'] }
+      };
+      const TOY_PREF = {
+        lin:   { like: ['ribbon'], ok: ['feather', 'blind'], cool: ['vibe'], no: [] },
+        shen:  { like: ['feather'], ok: ['ribbon'], cool: ['blind'], no: ['vibe'] },
+        gu:    { like: ['vibe'], ok: ['blind'], cool: ['ribbon'], no: ['feather'] },
+        xu:    { like: [], ok: ['feather'], cool: ['blind'], no: ['ribbon', 'vibe'] },
+        jiang: { like: ['feather', 'ribbon'], ok: ['blind'], cool: ['vibe'], no: [] },
+        su:    { like: ['vibe', 'blind'], ok: ['feather', 'ribbon'], cool: [], no: [] },
+        wen:   { like: ['blind'], ok: ['feather'], cool: ['vibe'], no: ['ribbon'] },
+        lu:    { like: ['ribbon'], ok: ['blind'], cool: ['vibe'], no: ['feather'] }
+      };
+      const SCENE_PREF = {
+        lin:   { like: ['bind'], ok: [], cool: ['expose', 'sm'], no: ['urine'] },
+        shen:  { like: [], ok: [], cool: ['bind'], no: ['expose', 'sm', 'urine'] },
+        gu:    { like: [], ok: ['sm'], cool: ['bind'], no: ['expose', 'urine'] },
+        xu:    { like: [], ok: [], cool: [], no: ['expose', 'bind', 'sm', 'urine'] },
+        jiang: { like: [], ok: ['bind'], cool: ['expose'], no: ['sm', 'urine'] },
+        su:    { like: ['expose'], ok: ['bind', 'sm'], cool: ['urine'], no: [] },
+        wen:   { like: [], ok: ['bind'], cool: ['expose', 'sm', 'urine'], no: [] },
+        lu:    { like: ['sm', 'bind'], ok: [], cool: ['expose'], no: ['urine'] }
+      };
+      const ACT_REACT = {
+        lin: {
+          mouth: { like: '她把唇送过来，像把一句没说完的话，轻轻放进你嘴里。', ok: '', cool: '', no: '' },
+          hand:  { like: '她握住你的手，替你按在自己心口：“这样，我就知道该停在哪里。”', ok: '', cool: '', no: '' },
+          foot:  { like: '', ok: '她把脚背轻轻抵过来，像在图纸边缘试一条还没画完的线。', cool: '', no: '' },
+          sex:   { like: '', ok: '', cool: '她没有躲开，呼吸却浅了。“……可以。只是我想先被你的手确认一遍。”', no: '' },
+          anal:  { like: '', ok: '', cool: '', no: '她按住你的手腕，摇头：“这一处，今晚不行。换一种，或者停。”' }
+        },
+        shen: {
+          mouth: { like: '', ok: '她试着回吻，动作生疏，却没有退。', cool: '', no: '' },
+          hand:  { like: '她把手指一根根放进你掌心，像终于找到可以抓住的岸。', ok: '', cool: '', no: '' },
+          foot:  { like: '', ok: '', cool: '她缩了缩脚趾，声音很小：“……这个，我不太会。”', no: '' },
+          sex:   { like: '', ok: '', cool: '', no: '她抓紧衣襟：“还不到那里。用手，或者停下来，都可以。”' },
+          anal:  { like: '', ok: '', cool: '', no: '她整个人僵住：“不要。我说停，你要听。”' }
+        },
+        gu: {
+          mouth: { like: '', ok: '她摘下眼镜，允许这个吻入账，却仍在核对你的分寸。', cool: '', no: '' },
+          hand:  { like: '她按住你的手背，带着你走她点过的位置：“对，就是这里。”', ok: '', cool: '', no: '' },
+          foot:  { like: '', ok: '', cool: '', no: '她把脚收回去，镜片后目光一冷：“别用这种方式试我。”' },
+          sex:   { like: '她自己把账翻到最后一页：“这一项，我愿意亲自签字。”', ok: '', cool: '', no: '' },
+          anal:  { like: '', ok: '', cool: '她沉默两秒：“可以谈。但你得先问，而不是直接落笔。”', no: '' }
+        },
+        xu: {
+          mouth: { like: '', ok: '她吻得很轻，像一条不许出声的消息。', cool: '', no: '' },
+          hand:  { like: '她把你的手按进风衣里侧：“这样不会留下声音，也不会留下把柄。”', ok: '', cool: '', no: '' },
+          foot:  { like: '她用脚尖勾住你的小腿，笑了一下：“记者也有不想被听见的时候。”', ok: '', cool: '', no: '' },
+          sex:   { like: '', ok: '', cool: '她看了看门锁：“可以。但到此为止的每一步，都得我点头。”', no: '' },
+          anal:  { like: '', ok: '', cool: '', no: '她立刻摇头：“不行。这件事太容易变成别人手里的新闻。”' }
+        },
+        jiang: {
+          mouth: { like: '她把一个音放在你唇上，等你接住，才肯把下一句唱完。', ok: '', cool: '', no: '' },
+          hand:  { like: '她把你的手按上琴键似的位置，十指跟着你的节奏轻轻发抖。', ok: '', cool: '', no: '' },
+          foot:  { like: '', ok: '她把脚踝送过来，像把休止符轻轻踩进你掌心。', cool: '', no: '' },
+          sex:   { like: '', ok: '', cool: '她点头，却把脸埋进你肩上：“……可以。只是我想先被好好抱住。”', no: '' },
+          anal:  { like: '', ok: '', cool: '', no: '她摇头，声音发紧：“这个不要。换一种，或者我们停。”' }
+        },
+        su: {
+          mouth: { like: '她含着笑吻过来，像把一整口酒渡给你，不许浪费。', ok: '', cool: '', no: '' },
+          hand:  { like: '', ok: '她拉过你的手，贴在自己腰侧：“慢一点也行，酒还温着。”', cool: '', no: '' },
+          foot:  { like: '', ok: '她赤着脚踩上你的鞋面，笑：“这样也算一种醒酒。”', cool: '', no: '' },
+          sex:   { like: '她自己迎上来，坦荡得像开了一瓶不打算再塞回去的酒。', ok: '', cool: '', no: '' },
+          anal:  { like: '', ok: '她挑眉：“你倒是敢点。行，只要你问过我，我就陪你试。”', cool: '', no: '' }
+        },
+        wen: {
+          mouth: { like: '她闭上眼，把所有分析都停在这个吻里，第一次不想解释。', ok: '', cool: '', no: '' },
+          hand:  { like: '', ok: '她握住你的手，脉搏一下一下，替她把没说的话说完。', cool: '', no: '' },
+          foot:  { like: '', ok: '', cool: '', no: '她轻轻抽回脚：“这个不是我想要的。换一种，或者停。”' },
+          sex:   { like: '她拉低你的额头：“别问我在想什么。现在，我想要这个。”', ok: '', cool: '', no: '' },
+          anal:  { like: '', ok: '', cool: '她看着你，很平静：“可以，但你要先确认我还愿意。”', no: '' }
+        },
+        lu: {
+          mouth: { like: '', ok: '', cool: '', no: '她偏开头：“吻可以以后再说。现在，别用这个夺我的主导。”' },
+          hand:  { like: '', ok: '她扣住你的手腕，力道刚好：“可以。但节奏由我们一起定。”', cool: '', no: '' },
+          foot:  { like: '她抬脚抵住你的膝弯，像下一记干净的刺：“这样，我还站得住。”', ok: '', cool: '', no: '' },
+          sex:   { like: '', ok: '她盯着你，终于点头：“可以。你若越界，我会立刻叫停。”', cool: '', no: '' },
+          anal:  { like: '她把后背交给你之前，先握住你的手：“这一处，我允许。你要配得上这份允许。”', ok: '', cool: '', no: '' }
+        }
+      };
+      function prefKind(table, charId, actId) {
+        const p = (table[charId] || table.lin || {});
+        if ((p.like || []).includes(actId)) return 'like';
+        if ((p.ok || []).includes(actId)) return 'ok';
+        if ((p.cool || []).includes(actId)) return 'cool';
+        if ((p.no || []).includes(actId)) return 'no';
+        return 'ok';
+      }
+      function actPrefKind(charId, actId) {
+        if (MORE_ACTS.some(x => x.id === actId)) return prefKind(MORE_PREF, charId, actId);
+        return prefKind(ACT_PREF, charId, actId);
+      }
+      function findNamed(list, id) { return list.find(x => x.id === id); }
+      function actLabel(actId) {
+        const a = findNamed(ACTS, actId) || findNamed(MORE_ACTS, actId) || findNamed(PACES, actId) || findNamed(TOYS, actId) || findNamed(SCENES, actId);
+        return a ? a.label : actId;
+      }
+      function roomMoodLine() {
+        const room = ROOMS[state.player.zone], day = state.phase === 'day';
+        if (room.id === 'rooftop') return day ? '日光把天台摊开，远处也看得见。' : '雨把天台洗得很亮，对楼还有窗。';
+        if (room.id === 'basement') return day ? '白天的地下室更静，像一口井。' : '石壁把声音收得很紧。';
+        if (room.privacy === 'public') return day ? '这里是白天的公共地方，脚步随时会近。' : '夜里的公共角落，仍听得见走廊。';
+        if (room.privacy === 'private') return day ? '门关上以后，白天也像只剩两个人。' : '夜里的私密处，雨声刚好够用。';
+        return day ? '半掩的门把光切成一条。' : '半私密的暗处，适合把声音放低。';
+      }
+      function applySceneBias(kind, actId) {
+        const room = ROOMS[state.player.zone], day = state.phase === 'day';
+        const intense = ['sex', 'anal', 'grind'].includes(actId);
+        if (day && room.privacy === 'public' && intense) {
+          if (kind === 'like') return 'ok';
+          if (kind === 'ok') return 'cool';
+          if (kind === 'cool') return 'no';
+        }
+        if (!day && room.privacy === 'private' && kind === 'cool' && !['urine', 'sm', 'expose'].includes(actId)) return 'ok';
+        if (room.id === 'rooftop' && day && actId === 'expose' && kind !== 'no') return kind === 'like' ? 'cool' : 'no';
+        if (room.id === 'rooftop' && !day && actId === 'expose' && kind === 'cool') return 'ok';
+        if (charRiskAverseHere(actId) && kind !== 'no') return kind === 'like' ? 'cool' : kind === 'ok' ? 'cool' : 'no';
+        return kind;
+      }
+      function charRiskAverseHere(actId) {
+        const n = state.negotiation, char = n && getChar(n.targetId);
+        return !!(char && char.traitKey === 'risk_averse' && (actId === 'expose' || (ROOMS[state.player.zone].privacy === 'public' && ['sex', 'anal', 'grind', 'sm'].includes(actId))));
+      }
+      function sceneAvailable(scene) {
+        return (scene.rooms || []).includes(state.player.zone);
+      }
+      function moreReact(char, actId, kind) {
+        const name = char.name;
+        const pack = {
+          kiss: { like: name + '把吻接得很稳，像终于等到这一下。', ok: name + '回吻了一下，没有退。', cool: name + '让你吻了，眼睛却还看着别处。', no: '“先别吻。换一种，或者停。”' },
+          caress: { like: name + '把呼吸交给你的掌心，一下比一下松。', ok: name + '没有躲开这阵慢触。', cool: name + '忍着，肩线却没有真正松开。', no: '“这样抚，我不想要。停，或者换。”' },
+          hold: { like: name + '整个人靠过来，像终于找到可以停靠的地方。', ok: name + '让你抱着，心跳慢慢对齐。', cool: name + '被抱着，手臂却还隔着一点距离。', no: '“先别抱这么紧。我想停一下。”' },
+          grind: { like: name + '自己贴近，节奏由她先起。', ok: name + '允许这份贴近，仍在确认你的分寸。', cool: name + '没有推开，却把力道按住了。', no: '“不要这样磨。换一种，或者停。”' },
+          slow: { like: '“慢一点。这样我才跟得上。”', ok: '她点头，愿意把节奏放慢。', cool: '她应了，却觉得还可以再快半拍。', no: '“别再拖了。换个节奏，或者停。”' },
+          mid: { like: '“就这样。不快，也不停。”', ok: '她跟上这个不快不慢的节奏。', cool: '她勉强跟上，眉心还紧着。', no: '“这个节奏不对。换，或者停。”' },
+          fast: { like: '她先一步催你，呼吸已经乱了。', ok: '她允许快一点，仍握着你的手腕。', cool: '她跟上了，眼神却在问你能不能慢下来。', no: '“太急了。慢下来，或者停。”' },
+          blind: { like: name + '自己合上眼，把看见交给你。', ok: name + '同意戴上眼罩，先问了一句能不能随时摘。', cool: name + '戴上了，手指却一直攥着你。', no: '“我不想看不见。这个不要。”' },
+          ribbon: { like: name + '伸出手腕，丝带只绕了一圈活结。', ok: name + '同意用丝带，但要留能自己解开的余地。', cool: name + '让丝带落下，笑意却淡了。', no: '“别绑我。我说停，就要能立刻停。”' },
+          feather: { like: name + '被羽毛扫过时轻轻笑出声。', ok: name + '接受这阵轻扫，肩头缩了一下。', cool: name + '觉得痒，兴致却没有起来。', no: '“拿走。这个我不喜欢。”' },
+          vibe: { like: name + '按住那一点细颤，呼吸先乱了。', ok: name + '同意试用，但要你先问轻重。', cool: name + '接受了，身体却还紧着。', no: '“这个不要。换手，或者停。”' },
+          expose: { like: name + '看了一眼远处的窗，还是把肩线交给夜色。', ok: name + '同意只露出一点，并且要你盯着对楼。', cool: name + '答应了，却把风衣重新拢紧。', no: '“这里不行。会被看见。停，或者回屋里。”' },
+          bind: { like: name + '自己把腕子送过来：“系吧，留一点余地。”', ok: name + '同意束缚，但要先说好怎么解开。', cool: name + '伸出手，眼神却一直确认你的表情。', no: '“我不接受被绑。解开这个提议，或者停。”' },
+          sm: { like: name + '点头：“可以。规则由我们一起定，喊停就停。”', ok: name + '同意更重一点的支配，但每一步都要再问。', cool: name + '应了，声音却没有热起来。', no: '“这种支配我不接受。换一种，或者停。”' },
+          urine: { like: name + '想了想，还是点头：“可以。但你要先问清楚，我随时能停。”', ok: name + '同意试一次，条件是干净、自愿、随时能停。', cool: name + '勉强应下，事后一定会重新谈界限。', no: '“这个我不接受。不要再提，或者我们停。”' }
+        };
+        return (pack[actId] || {})[kind] || '';
+      }
+      function resolveAsk(n, char, actId, kind, bagTried, bagKey, bagMood) {
+        n[bagTried] = n[bagTried] || [];
+        if (n[bagTried].includes(actId) || n[bagKey]) return;
+        n[bagTried].push(actId);
+        const line = moreReact(char, actId, kind) || ((ACT_REACT[char.id] || {})[actId] || {})[kind] || '';
+        if (kind === 'no') {
+          n.compliance = Math.max(8, n.compliance - 4);
+          char.alert = clamp100(char.alert + 4);
+          n.expr = '明确摇头，等你改口或停下';
+          n.dialogue = line || ('“' + actLabel(actId) + '不行。换一种，或者停。”');
+          addLog(char.name + '拒绝了「' + actLabel(actId) + '」，你可以换一种或停下。', 'warn');
+          playTone('warn');
+          return;
+        }
+        n[bagKey] = actId; n[bagMood] = kind;
+        if (kind === 'like') {
+          gainTrust(char, 6); gainDep(char, 7); n.tension = Math.min(100, n.tension + 12); n.compliance = Math.min(98, n.compliance + 4);
+          n.expr = '眼神亮了一下，主动靠近';
+        } else if (kind === 'ok') {
+          gainTrust(char, 3); gainDep(char, 3); n.tension = Math.min(100, n.tension + 8);
+          n.expr = '没有躲开，呼吸慢慢跟上';
+        } else {
+          gainTrust(char, -2); char.alert = clamp100(char.alert + 5); n.tension = Math.min(100, n.tension + 3);
+          n.expr = '勉强应下，肩线却没有松开';
+        }
+        n.dialogue = (roomMoodLine() ? roomMoodLine() + '\n' : '') + (line || (kind === 'like' ? '她迎上来，像终于等到你问对了这一句。' : kind === 'ok' ? '她点了点头，允许你继续。' : '她没有拒绝，只是没有真正热起来。'));
+        addLog('你向' + char.name + '提出「' + actLabel(actId) + '」，她' + (kind === 'like' ? '明显更愿意。' : kind === 'ok' ? '接受了。' : '只是勉强应下。'), kind === 'cool' ? 'warn' : 'info');
+        playTone(kind === 'cool' ? 'warn' : 'ok');
+        if (kind === 'like') vibrate([20, 50, 20]);
+      }
+
       // 升温剪影：两个人隔着窗光，一步步靠近，直到相拥。只画到这里，其余交给灯灭之后
       const PROFILE = 'M-4-34C18-36 28-22 27-8L34 4 28 8 30 13 27 17 29 21 25 26C22 33 12 33 8 32L8 50C10 64 38 66 44 100L48 260H-62L-56 100C-52 70-26 64-20 52-22 30-36 20-34-6-32-26-20-34-4-34Z';
       const HAIR = {
@@ -2386,8 +2633,27 @@
           const l = pressureLines[char.id] || pressureLines.gu;
           n.expr = l.expr; n.dialogue = l.text;
           addLog('步步紧逼试探底线，' + char.name + '在压力下让步。', 'warn'); playTone('warn');
+        } else if (move.indexOf('act:') === 0) {
+          const actId = move.slice(4);
+          if (n.step !== 2 || !willing(n) || n.compliance < 55 || n.act || !(ACTS.some(x => x.id === actId) || MORE_ACTS.some(x => x.id === actId))) return;
+          resolveAsk(n, char, actId, applySceneBias(actPrefKind(char.id, actId), actId), 'actTried', 'act', 'actMood');
+        } else if (move.indexOf('pace:') === 0) {
+          const actId = move.slice(5);
+          if (n.step !== 2 || !willing(n) || n.compliance < 55 || n.pace || !PACES.some(x => x.id === actId)) return;
+          resolveAsk(n, char, actId, applySceneBias(prefKind(PACE_PREF, char.id, actId), actId), 'paceTried', 'pace', 'paceMood');
+        } else if (move.indexOf('toy:') === 0) {
+          const actId = move.slice(4);
+          if (n.step !== 2 || !willing(n) || n.compliance < 55 || n.toy || !TOYS.some(x => x.id === actId)) return;
+          resolveAsk(n, char, actId, applySceneBias(prefKind(TOY_PREF, char.id, actId), actId), 'toyTried', 'toy', 'toyMood');
+        } else if (move.indexOf('scene:') === 0) {
+          const actId = move.slice(6);
+          const scene = SCENES.find(x => x.id === actId);
+          if (n.step !== 2 || !willing(n) || n.compliance < 55 || n.scene || !scene || !sceneAvailable(scene)) return;
+          resolveAsk(n, char, actId, applySceneBias(prefKind(SCENE_PREF, char.id, actId), actId), 'sceneTried', 'scene', 'sceneMood');
+          if (n.scene === 'expose') n.noise = Math.min(100, n.noise + 10);
         } else if (move === 'advance') {
           if (n.compliance < 55 && n.step < 2) { showToast('当前配合度不足 55%，请先用安抚、耳语、递酒或亮牌提升配合度', 'warn'); playTone('warn'); return; }
+          if (n.step === 2 && willing(n) && n.compliance >= 55 && !n.act) { showToast('先选她愿意的方式，或就此停下', 'warn'); playTone('warn'); return; }
           n.step += 1; n.noise = Math.min(100, Math.round(n.noise + (state.player.zone === 'basement' ? 6 : 16) * noiseMult));
           const pack = getDialoguePack(char, n.step, state.player.zone);
           n.expr = pack.expr; n.dialogue = pack.text;
@@ -2398,10 +2664,15 @@
           playTone('ok');
           if (n.step === 1 || n.step === 2) maybeScare();
           if (n.step === 3 && willing(n) && n.tension >= 70) {
-            gainTrust(char, 4); gainDep(char, 6);
-            n.dialogue = '她伏在你肩上，很久没有说话，心跳还没有慢下来。\n' + pack.text;
-            if (state.momentsOff) n.dialogue = HEAT[char.id].peak + '\n' + pack.text;
-            else showMoment(artLampOut(char.id), '灯灭了', HEAT[char.id].peak);
+            const warm = n.actMood === 'like';
+            gainTrust(char, warm ? 6 : n.actMood === 'cool' ? 1 : 4); gainDep(char, warm ? 8 : n.actMood === 'cool' ? 3 : 6);
+            const extra = [n.pace && ('节奏：' + actLabel(n.pace)), n.toy && ('道具：' + actLabel(n.toy)), n.scene && ('场面：' + actLabel(n.scene))].filter(Boolean).join(' · ');
+            const peak = roomMoodLine() + '\n' + (extra ? extra + '\n' : '') + (n.actMood === 'cool' || n.sceneMood === 'cool' ? '她到了，却像隔着一层没有化开的雨。\n' : '') + HEAT[char.id].peak;
+            n.dialogue = (warm ? '她伏在你肩上，比刚才更近。\n' : '她伏在你肩上，很久没有说话，心跳还没有慢下来。\n') + pack.text;
+            if (state.momentsOff) n.dialogue = peak + '\n' + pack.text;
+            else showMoment(artLampOut(char.id), '灯灭了', peak);
+          } else if (n.step === 3 && willing(n) && n.act && n.actMood === 'cool') {
+            n.dialogue = '她整理衣袖，语气淡了些。“下次，先问我想要哪一种。”\n' + pack.text;
           }
         } else if (move === 'linger') {
           n.linger = n.linger || 0;
@@ -2439,6 +2710,10 @@
           checkEvolution(char);
           addRecord('intimacy', 'player', char.id, '在' + ROOMS[state.player.zone].name + '与' + char.name + (n.stopped ? '的交互中途止步' : '完成边界交互') +
             (n.violated.length ? '（违约）' : n.crossed ? '（越界）' : n.stopped ? '' : '（履约）') +
+            (n.act ? '，动作：' + actLabel(n.act) : '') +
+            (n.pace ? '，节奏：' + actLabel(n.pace) : '') +
+            (n.toy ? '，道具：' + actLabel(n.toy) : '') +
+            (n.scene ? '，场面：' + actLabel(n.scene) : '') +
             (n.conditions.length ? '，约定：' + n.conditions.map(id => condLabel(id, char.id)).join('、') : '') + '。');
           addLog('【归档】与' + char.name + '的本轮交互已写入跨晚档案。', 'info');
           if (!n.stopped && !n.crossed) checkJealousy([char.id]);
@@ -3168,8 +3443,53 @@
           addChoice('到此为止，尊重她的边界', '+信任', '', 'stop');
           addChoice('继续：' + STEP_NAMES[n.step + 1], n.compliance < 55 ? '配合需达 55' : '', 'main', 'advance');
         } else if (n.step === 2) {
+          if (willing(n) && n.compliance >= 55) {
+            const mood = document.createElement('p');
+            mood.className = 'act-cap';
+            mood.textContent = roomMoodLine();
+            stack.appendChild(mood);
+            const addRow = (label, items, prefix, triedKey, pickedKey, cols) => {
+              if (n[pickedKey]) {
+                const picked = document.createElement('p');
+                picked.className = 'note';
+                picked.textContent = '已选「' + actLabel(n[pickedKey]) + '」' + (n[pickedKey + 'Mood'] === 'like' ? ' · 合她心意' : n[pickedKey + 'Mood'] === 'cool' ? ' · 她有些勉强' : ' · 她接受了');
+                stack.appendChild(picked);
+                return;
+              }
+              const cap = document.createElement('p');
+              cap.className = 'act-cap';
+              cap.textContent = label;
+              stack.appendChild(cap);
+              const row = document.createElement('div');
+              row.className = 'act-row' + (cols ? ' n' + cols : '');
+              row.setAttribute('role', 'group');
+              row.setAttribute('aria-label', label);
+              items.forEach(act => {
+                const tried = (n[triedKey] || []).includes(act.id);
+                const b = document.createElement('button');
+                b.type = 'button'; b.disabled = tried;
+                b.innerHTML = act.label + '<small>' + (tried ? '已拒' : act.hint) + '</small>';
+                if (!tried) b.addEventListener('click', () => playNegMove(prefix + act.id));
+                row.appendChild(b);
+              });
+              stack.appendChild(row);
+            };
+            addRow('节奏，先问她', PACES, 'pace:', 'paceTried', 'pace', 3);
+            if (!n.act) {
+              addRow('动作，先问她', ACTS, 'act:', 'actTried', 'act');
+              addRow('更多，先问她', MORE_ACTS, 'act:', 'actTried', 'act', 4);
+            } else {
+              const picked = document.createElement('p');
+              picked.className = 'note';
+              picked.textContent = '已选「' + actLabel(n.act) + '」' + (n.actMood === 'like' ? ' · 合她心意' : n.actMood === 'cool' ? ' · 她有些勉强' : ' · 她接受了');
+              stack.appendChild(picked);
+            }
+            const scenes = SCENES.filter(sceneAvailable);
+            if (scenes.length) addRow('场面，先问她', scenes, 'scene:', 'sceneTried', 'scene', scenes.length >= 4 ? 4 : 3);
+            addRow('道具，先问她', TOYS, 'toy:', 'toyTried', 'toy', 4);
+          }
           if (willing(n) && n.compliance >= 55 && (n.linger || 0) < 3) addChoice(['再靠近一点，看谁先忍不住', '不急着结束，让她来', '再要一次'][n.linger || 0], '+依赖 +张力 +声响', '', 'linger');
-          addChoice('遵守约定，完成这一次', '', 'main', 'advance');
+          addChoice('遵守约定，完成这一次', willing(n) && n.compliance >= 55 && !n.act ? '先选动作' : '', 'main', 'advance');
           addChoice('就此停下', '中途止步', '', 'stop');
           const breakable = n.conditions.find(x => !n.violated.includes(x));
           addChoice(breakable ? '无视「' + condLabel(breakable, tChar.id) + '」，越过边界' : '无视她的边界，强行推进', breakable ? '记为债务' : '记为越界', 'bad', 'violate');
@@ -3199,7 +3519,7 @@
 
       // 每种场面第一次出现时，在选项下方解释一句
       const TALK_TIPS = {
-        talk: '配合到 55 才能继续。每种说法在同一阶段只管用一次；答应的条件要守住，违背会成为债务。',
+        talk: '配合到 55 才能继续。每种说法在同一阶段只管用一次；答应的条件要守住，违背会成为债务。亲近之后可选动作、节奏、道具和场面，都要她点头，随时可以停下。',
         scare: '声响越低越安全，反锁房门也有帮助。线烧完之前，选一个。',
         share: '两个人都可以随时停下。有人迟疑时，先问她。',
         orders: '她可以拒绝任何一条。尊重她的“不”，她会更信任你；强迫会让约定作废。'
