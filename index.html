@@ -146,6 +146,12 @@
     textarea { display: block; width: 100%; margin: 14px 0 10px; padding: 12px; font-size: 16px; line-height: 1.4; background: var(--bg); border: 1px solid var(--line); border-radius: 3px; resize: none; }
     .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
+    #moment { position: fixed; z-index: 45; inset: 0; left: 50%; width: 100%; max-width: 448px; transform: translateX(-50%); display: flex; flex-direction: column; background: var(--bg); animation: appear .5s ease-out; }
+    #momentArt { position: relative; flex: 1; overflow: hidden; } #momentArt svg { display: block; width: 100%; height: 100%; } #momentArt::after { content: ""; position: absolute; inset: 60% 0 0; background: linear-gradient(180deg, rgba(18,17,15,0), var(--bg)); }
+    #moment > div:last-child { padding: 4px 28px calc(36px + env(safe-area-inset-bottom, 0px)); } #moment h2 { font: 400 26px/1.4 var(--serif); letter-spacing: .04em; } #moment p { min-height: 48px; margin: 8px 0 24px; color: #c9c1b3; }
+    .lamp { animation: glow 4s ease-in-out infinite; } @keyframes appear { from { opacity: 0; } }
+    .face.held { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px #b9605a, 0 0 0 5px var(--bg), 0 0 0 6px #b9605a; }
+
     #toastContainer { position: fixed; z-index: 60; top: 54px; left: 50%; width: calc(100% - 40px); max-width: 400px; transform: translateX(-50%); display: grid; gap: 6px; pointer-events: none; }
     .toast { justify-self: center; padding: 8px 16px; font-size: 13px; border-radius: 3px; background: rgba(27, 25, 23, .95); transition: opacity .3s; } .toast.warn { color: var(--brass); } .toast.danger { color: var(--rose); }
     @keyframes subtleShake { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } } .shake { animation: subtleShake .22s ease-in-out 2; }
@@ -271,6 +277,7 @@
       <div class="top"><h2>菜单</h2><button data-close-sheet="sheetSave" type="button">关闭</button></div>
       <button id="btnToggleViewMode" type="button" class="opt"><span>画面</span><em id="viewModeLabel"></em></button>
       <button id="btnToggleSound" type="button" class="opt"><span>雨声与音效</span><em id="soundLabel"></em></button>
+      <button id="btnToggleMoments" type="button" class="opt"><span>过场画面</span><em id="momentsLabel"></em></button>
       <details class="how"><summary>怎么玩</summary>
         <p><b>目标</b>　没有唯一的胜利。信任、把柄与越界，决定天亮时你成为怎样的人。</p>
         <p><b>谈话</b>　点一位宾客开始。配合到 55 才能继续，随时可以停下。</p>
@@ -284,6 +291,11 @@
       <div class="two"><button id="btnExportSave" type="button" class="btn line">导出存档</button><button id="btnImportSave" type="button" class="btn line">导入存档</button></div>
       <div class="acts"><div><button id="btnResetGame" type="button" class="rose hold-btn"><div class="hold-fill"></div><span>长按，从第一晚重新开始</span></button></div></div>
     </div>
+  </div>
+
+  <div id="moment" class="hidden" role="dialog" aria-modal="true" aria-labelledby="momentTitle">
+    <div id="momentArt"></div>
+    <div><h2 id="momentTitle"></h2><p id="momentText"></p><button id="btnMomentClose" type="button" class="btn line">回到老宅</button></div>
   </div>
 
   <div id="nightReportModal" class="veil center hidden">
@@ -1830,6 +1842,45 @@
         saveState(); renderUI();
       }
 
+      // ===== 过场画面：只画物件与远影，不画人的状态 =====
+      const RAIN = Array.from({ length: 26 }, (_, i) => { const x = (i * 71) % 400, y = (i * 113) % 400; return '<path d="M' + x + ' ' + y + 'l-5 26"/>'; }).join('');
+
+      // 天台：对楼亮灯的窗越多，暴露越高；被看见时，其中一扇窗里站着人
+      function artRoof(risk, seen) {
+        const cells = Array.from({ length: 40 }, (_, i) => i), order = cells.slice().sort((a, b) => (a * 17) % 41 - (b * 17) % 41);
+        const lit = new Set(order.slice(0, Math.round(risk / 100 * 34))), watcher = 19;
+        const windows = cells.map(i => {
+          const x = 66 + (i % 8) * 33, y = 34 + Math.floor(i / 8) * 36, w = seen && i === watcher;
+          return '<rect x="' + x + '" y="' + y + '" width="17" height="22" fill="' + (w ? '#f0c987' : lit.has(i) ? '#a9834f' : '#20262a') + '"' + (!w && lit.has(i) ? ' opacity=".62"' : '') + '/>' +
+            (w ? '<path d="M' + (x + 3) + ' ' + (y + 22) + 'c0-8 3-9 5.500-9s5.500 1 5.500 9z" fill="#17130f"/><circle cx="' + (x + 8.5) + '" cy="' + (y + 9) + '" r="3.400" fill="#17130f"/>' : '');
+        }).join('');
+        return '<svg viewBox="0 0 390 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="mSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a3840"/><stop offset="1" stop-color="#12110f"/></linearGradient><radialGradient id="mPool"><stop offset="0" stop-color="#cda873" stop-opacity=".42"/><stop offset="1" stop-color="#cda873" stop-opacity="0"/></radialGradient></defs>' +
+          '<rect width="390" height="400" fill="url(#mSky)"/><path d="M0 90h40v310H0zM346 60h44v340h-44z" fill="#1a2124"/><path d="M48 14h288v300H48z" fill="#171c1f"/>' + windows +
+          '<ellipse cx="195" cy="352" rx="130" ry="34" fill="url(#mPool)"/><path d="M0 356h390v44H0z" fill="#12110f"/><path d="M0 322h390v5H0zM30 326h3v32h-3zM110 326h3v32h-3zM278 326h3v32h-3zM356 326h3v32h-3z" fill="#0d0d0c"/>' +
+          '<g fill="#0a0a09"><circle cx="195" cy="246" r="11"/><path d="M184 246c-2-16 24-16 22 0 2 10 1 17-2 21h-18c-3-4-4-11-2-21z"/><path d="M190 258h10l3 8c12 3 17 10 18 24l5 58h-62l5-58c1-14 6-21 18-24z"/><path d="M182 346h9v18h-9zM199 346h9v18h-9z"/></g><path d="M176 268c-6 6-8 14-9 24l-4 54" fill="none" stroke="#cda873" stroke-opacity=".55" stroke-width="1.200"/>' +
+          '<g stroke="#cfd8da" stroke-opacity=".2">' + RAIN + '</g></svg>';
+      }
+
+      // 地下室：灯下的一把椅子。系着的带子表示受限，松开后垂落在地
+      function artChair(tied) {
+        return '<svg viewBox="0 0 390 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><radialGradient id="mLamp" cx=".5" cy=".2" r=".75"><stop offset="0" stop-color="#8a6238"/><stop offset=".4" stop-color="#3a2b1e"/><stop offset="1" stop-color="#12110f"/></radialGradient></defs>' +
+          '<rect width="390" height="400" fill="url(#mLamp)"/><g stroke="#0f0d0b" stroke-opacity=".5" fill="none"><path d="M0 70h390M0 140h390M0 210h390M0 280h390M60 0v70M170 0v70M300 0v70M20 70v70M120 70v70M250 70v70M350 70v70M70 140v70M320 140v70M20 210v70M120 210v70M280 210v70M370 210v70"/></g>' +
+          '<path d="M195 0v52" stroke="#0a0a09" stroke-width="2"/><path d="M180 52h30l6 12h-42z" fill="#0a0a09"/><circle class="lamp" cx="195" cy="71" r="8" fill="#f3d3a0"/>' +
+          '<path d="M0 310h390v90H0z" fill="#151210"/><ellipse cx="195" cy="352" rx="112" ry="18" fill="#0a0908" opacity=".7"/>' +
+          '<g fill="none" stroke="#0b0a09" stroke-width="8" stroke-linecap="round"><path d="M152 150v200M238 150v200M152 156c26-10 60-10 86 0M152 196h86M152 262h86"/></g><path d="M144 256h102l12 18H132z" fill="#0b0a09"/><path d="M136 274v82M254 274v82" stroke="#0b0a09" stroke-width="8" stroke-linecap="round"/><path d="M148 150v104" stroke="#cda873" stroke-opacity=".5"/>' +
+          (tied ? '<g fill="none" stroke="#b9605a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M150 214c28 8 62 8 90 0M150 224c28 8 62 8 90 0"/><path d="M195 224c-26-22-40-6-24 4 8 4 18 0 24-4zM195 224c26-22 40-6 24 4-8 4-18 0-24-4z"/><path d="M193 226c-6 18-14 26-12 44M197 226c6 16 16 24 12 50"/></g>'
+            : '<g fill="none" stroke="#b9605a" stroke-width="5" stroke-linecap="round"><path d="M226 256c12 6 14 30 8 52-6 24 18 40 44 34 22-6 20-22 2-20-20 2-22 26 6 32 16 4 34 0 44-6"/></g>') + '</svg>';
+      }
+
+      function showMoment(art, title, text) {
+        if (state.momentsOff) { showToast(title, 'info'); return; }
+        document.getElementById('momentArt').innerHTML = art;
+        document.getElementById('momentTitle').textContent = title;
+        document.getElementById('momentText').textContent = text;
+        document.getElementById('moment').classList.remove('hidden');
+        document.getElementById('btnMomentClose').focus({ preventScroll: true });
+      }
+
       function toggleRestraint(charId, useLev) {
         const char = getChar(charId);
         if (!char || state.player.zone !== 'basement') return;
@@ -1846,14 +1897,14 @@
           char.restrained = true; char.following = false; char.alert = Math.min(100, char.alert + 15);
           addRecord('restraint', 'player', char.id, char.name + '在地下室处于限制状态（跨晚保留）。');
           addLog('【地下室限制】对' + char.name + '施加了限制状态。', 'warn');
-          playTone('warn'); vibrate(45); showToast('' + char.name + '已锁定在地下室', 'warn');
+          playTone('warn'); vibrate(45); showMoment(artChair(true), char.name + (useLev ? '没有看你' : '同意了'), useLev ? '她伸出手，只因为你握着那件事。带子系好了，谁都没有说话。' : '带子系好，留了两指宽的余地。只要她开口，你就会解开。');
         } else {
           // 解除限制不受时段用尽影响
           state.minutes = Math.min(PHASE_LIMIT, state.minutes + 10);
           char.restrained = false;
           state.records.forEach(r => { if (r.type === 'restraint' && r.targetId === char.id && !r.resolved) r.resolved = true; });
           addLog('【解除限制】解除了' + char.name + '的限制状态。', 'info');
-          playTone('ok'); showToast('已解除限制', 'info');
+          playTone('ok'); showMoment(artChair(false), '带子松开了', char.name + '活动了一下手腕，没有急着离开。');
         }
         closeSheet('sheetAction'); saveState(); renderUI();
       }
@@ -1873,15 +1924,20 @@
         addLog('【天台展示】' + char.name + '在夜风中完成高风险展示（暴露 ' + risk + '%）。', 'warn');
         spawnRipple(char.nx, char.ny, '#22d3ee');
         const presentW = state.characters.filter(c => c.zone === 'rooftop' && c.id !== char.id);
+        let seenBy = presentW.map(w => w.name).join('、');
         if (presentW.length > 0) {
           presentW.forEach(w => handleWitness(w, char, '天台展示'));
         } else if (Math.floor(Math.random() * 100) < risk) {
           const others = state.characters.filter(c => c.id !== char.id);
-          handleWitness(others[Math.floor(Math.random() * others.length)], char, '天台展示（远处目击）');
+          const w = others[Math.floor(Math.random() * others.length)];
+          seenBy = w.name;
+          handleWitness(w, char, '天台展示（远处目击）');
         } else {
           gainDep(char, 12); checkEvolution(char);
-          showToast('避开了对楼与宅内视线，未被发现', 'info'); playTone('ok');
+          playTone('ok');
         }
+        showMoment(artRoof(risk, !!seenBy), seenBy ? '有人看见了' : '没有人看见',
+          char.name + '解下围巾，站进灯光里，没有躲。' + (seenBy ? '你抬起头时，' + seenBy + '正看着这里。' : '对楼的灯亮着，窗后始终没有人影。'));
         closeSheet('sheetAction'); saveState(); renderUI();
       }
 
@@ -2398,7 +2454,7 @@
 
       // 新手引导：一次只提示一件事，做完自动换下一条
       const GUIDE = [
-        { text: '点画面里发光的物件，看看客厅藏着什么', done: () => state.discoveredClues.length > 0 },
+        { text: '点画面里发光的物件，看看这里藏着什么', done: () => state.discoveredClues.length > 0 },
         { text: '点一位宾客，和她谈一谈', done: () => state.records.some(x => x.type === 'intimacy') || !!state.negotiation },
         { text: '有人发来消息。去私信里回应她', done: () => Object.values(state.dmThreads).some(x => x.msgs.some(m => m.from === 'me')) },
         { text: '去书房或地下室，反锁房门，再谈会更安全', done: () => state.lockedRooms.study || state.lockedRooms.basement },
@@ -2436,6 +2492,7 @@
         $('hudClockBadge').textContent = dayLabel() + ' ' + formatClock(state.minutes);
         $('hudModifierBadge').textContent = getMod().label;
         $('viewModeLabel').textContent = state.viewMode === 'cinematic' ? '实景' : '平面图';
+        $('momentsLabel').textContent = state.momentsOff ? '关' : '开';
         $('soundLabel').textContent = state.soundEnabled ? '开' : '关';
         $('btnTogglePausePatrol').textContent = state.patrolPaused ? '恢复走动' : '暂停走动';
 
@@ -2533,7 +2590,7 @@
           if (c.standing) tags.push(STANDING[c.standing].title);
           if (c.craving) tags.push('在等你');
           if (openDebts(c.id).length) tags.push('欠她 ' + openDebts(c.id).length + ' 笔');
-          b.innerHTML = '<img class="face" src="' + ASSETS.chars[c.id] + '" alt="" /><div><h3>' + c.name + '<small>' + tags.join(' · ') + '</small></h3>' + statsHtml(c) + '</div>';
+          b.innerHTML = '<img class="face' + (c.restrained ? ' held' : '') + '" src="' + ASSETS.chars[c.id] + '" alt="" /><div><h3>' + c.name + '<small>' + tags.join(' · ') + '</small></h3>' + statsHtml(c) + '</div>';
           b.addEventListener('click', () => openActionSheet(c.id));
           pList.appendChild(b);
         });
@@ -2604,6 +2661,8 @@
 
       document.getElementById('btnToggleViewMode').addEventListener('click', () => { state.viewMode = state.viewMode === 'cinematic' ? 'map' : 'cinematic'; saveState(); renderUI(); });
       document.getElementById('btnGuideSkip').addEventListener('click', () => { state.guideStep = GUIDE.length; saveState(); renderUI(); });
+      document.getElementById('btnMomentClose').addEventListener('click', () => document.getElementById('moment').classList.add('hidden'));
+      document.getElementById('btnToggleMoments').addEventListener('click', () => { state.momentsOff = !state.momentsOff; saveState(); renderUI(); });
       document.getElementById('btnBackToScene').addEventListener('click', () => { state.viewMode = 'cinematic'; saveState(); renderUI(); });
       document.querySelectorAll('#sheetAction, #sheetSave').forEach(v => v.addEventListener('click', e => { if (e.target === v) closeSheet(v.id); }));
       document.getElementById('btnDmSummon').addEventListener('click', summonViaDm);
