@@ -545,14 +545,14 @@
           { x: '48%', y: '36%', label: '取回隐私', action: 'retrieve_secret' },
           { x: '82%', y: '44%', label: '窗边观景', action: 'peek_hall' }
         ],
-        room_lin:   [{ x: '34%', y: '54%', label: '测绘抽屉', action: 'explore_private' }, { x: '68%', y: '48%', label: '藏匿隐私', action: 'hide_secret' }],
-        room_shen:  [{ x: '34%', y: '54%', label: '梳妆暗格', action: 'explore_private' }, { x: '68%', y: '48%', label: '藏匿隐私', action: 'hide_secret' }],
-        room_gu:    [{ x: '34%', y: '54%', label: '密码夹层', action: 'explore_private' }, { x: '68%', y: '48%', label: '藏匿隐私', action: 'hide_secret' }],
-        room_xu:    [{ x: '34%', y: '54%', label: '相机背包', action: 'explore_private' }, { x: '68%', y: '48%', label: '藏匿隐私', action: 'hide_secret' }],
-        room_jiang: [{ x: '34%', y: '54%', label: '琴凳暗屉', action: 'explore_private' }, { x: '68%', y: '48%', label: '藏匿隐私', action: 'hide_secret' }],
-        room_su:    [{ x: '34%', y: '54%', label: '酒架夹缝', action: 'explore_private' }, { x: '68%', y: '48%', label: '藏匿隐私', action: 'hide_secret' }],
-        room_wen:   [{ x: '34%', y: '54%', label: '茶柜底层', action: 'explore_private' }, { x: '68%', y: '48%', label: '藏匿隐私', action: 'hide_secret' }],
-        room_lu:    [{ x: '34%', y: '54%', label: '值班日志', action: 'explore_private' }, { x: '68%', y: '48%', label: '藏匿隐私', action: 'hide_secret' }]
+        room_lin:   [{ x: '34%', y: '54%', label: '测绘抽屉', action: 'explore_private' }, { x: '68%', y: '48%', label: '藏匿隐私', action: 'hide_secret' }, { x: '50%', y: '34%', label: '取回隐私', action: 'retrieve_secret', req: 'hasHidden' }],
+        room_shen:  [{ x: '34%', y: '54%', label: '梳妆暗格', action: 'explore_private' }, { x: '68%', y: '48%', label: '藏匿隐私', action: 'hide_secret' }, { x: '50%', y: '34%', label: '取回隐私', action: 'retrieve_secret', req: 'hasHidden' }],
+        room_gu:    [{ x: '34%', y: '54%', label: '密码夹层', action: 'explore_private' }, { x: '68%', y: '48%', label: '藏匿隐私', action: 'hide_secret' }, { x: '50%', y: '34%', label: '取回隐私', action: 'retrieve_secret', req: 'hasHidden' }],
+        room_xu:    [{ x: '34%', y: '54%', label: '相机背包', action: 'explore_private' }, { x: '68%', y: '48%', label: '藏匿隐私', action: 'hide_secret' }, { x: '50%', y: '34%', label: '取回隐私', action: 'retrieve_secret', req: 'hasHidden' }],
+        room_jiang: [{ x: '34%', y: '54%', label: '琴凳暗屉', action: 'explore_private' }, { x: '68%', y: '48%', label: '藏匿隐私', action: 'hide_secret' }, { x: '50%', y: '34%', label: '取回隐私', action: 'retrieve_secret', req: 'hasHidden' }],
+        room_su:    [{ x: '34%', y: '54%', label: '酒架夹缝', action: 'explore_private' }, { x: '68%', y: '48%', label: '藏匿隐私', action: 'hide_secret' }, { x: '50%', y: '34%', label: '取回隐私', action: 'retrieve_secret', req: 'hasHidden' }],
+        room_wen:   [{ x: '34%', y: '54%', label: '茶柜底层', action: 'explore_private' }, { x: '68%', y: '48%', label: '藏匿隐私', action: 'hide_secret' }, { x: '50%', y: '34%', label: '取回隐私', action: 'retrieve_secret', req: 'hasHidden' }],
+        room_lu:    [{ x: '34%', y: '54%', label: '值班日志', action: 'explore_private' }, { x: '68%', y: '48%', label: '藏匿隐私', action: 'hide_secret' }, { x: '50%', y: '34%', label: '取回隐私', action: 'retrieve_secret', req: 'hasHidden' }]
       };
 
       const NIGHT_MODIFIERS = [
@@ -973,6 +973,7 @@
         const c = getChar(q.charId);
         if (c) {
           gainTrust(c, 10); c.alert = Math.max(0, c.alert - 10);
+          addMemory(c.id, '替她完成了「' + q.label + '」');
           pushIncomingDm(c.id, '谢谢你记得这件事。今晚有你在，我安心多了。');
         }
         bumpRumor(-8);
@@ -1178,7 +1179,7 @@
             dominant: ((char.obey || 0) >= 50 || char.trust >= 75) && '放下戒备' }[char.traitKey];
           if (to) { char.evolvedTrait = to; addLog('【倾向演变】' + char.name + '由「' + char.trait + '」演变为「' + to + '」。', 'warn'); }
         }
-        if (char.evolvedTrait) markAlbum('traits', char.id + ':' + char.evolvedTrait);
+        if (char.evolvedTrait) { markAlbum('traits', char.id + ':' + char.evolvedTrait); addMemory(char.id, '与你的关系演变为「' + char.evolvedTrait + '」'); }
       }
 
       function triggerManualBlackout() {
@@ -3305,6 +3306,16 @@
         applyRuleEffects();
         raiseCravings();
         raiseThreat();
+        Object.keys(state.hiddenCache || {}).forEach(zid => {
+          if (!state.hiddenCache[zid] || zid === 'room_player' || !ROOMS[zid] || !ROOMS[zid].owner) return;
+          const owner = getChar(ROOMS[zid].owner);
+          if (owner && owner.trust < 55 && Math.random() < 0.25) {
+            owner.alert = clamp100(owner.alert + 6);
+            bumpRumor(5, '私室异样');
+            pushIncomingDm(owner.id, '我回房间时觉得东西被人动过……你进来过吗？');
+            addLog('【私室异样】' + owner.name + '似乎察觉「' + ROOMS[zid].name + '」里多出了什么，警觉上升。', 'warn');
+          }
+        });
         bumpRumor(-6);
         rollQuest();
         evaluateBadges();
@@ -3861,7 +3872,7 @@
 
         const hsLayer = $('hotspotLayer');
         hsLayer.innerHTML = '';
-        if (!talking) (ROOM_HOTSPOTS[r.id] || []).filter(hs => !hs.req || (hs.req === 'hiddenDoor' && state.perks && state.perks.hiddenDoorUnlocked)).forEach(hs => {
+        if (!talking) (ROOM_HOTSPOTS[r.id] || []).filter(hs => !hs.req || (hs.req === 'hiddenDoor' && state.perks && state.perks.hiddenDoorUnlocked) || (hs.req === 'hasHidden' && state.hiddenCache && state.hiddenCache[r.id] > 0)).forEach(hs => {
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.style.left = hs.x; btn.style.top = hs.y;
@@ -4051,6 +4062,12 @@
       document.getElementById('hudClockBadge').addEventListener('click', () => {
         const left = Math.max(0, PHASE_LIMIT - state.minutes);
         showToast(dayLabel() + '剩余行动时间：' + left + ' 分钟（至 ' + formatClock(PHASE_LIMIT) + '）', left <= 45 ? 'warn' : 'info');
+      });
+      const modBadge = document.getElementById('hudModifierBadge');
+      modBadge.style.cursor = 'pointer';
+      modBadge.addEventListener('click', () => {
+        const m = getMod();
+        showToast(m.label + '：' + m.desc, 'info');
       });
       document.getElementById('btnToggleViewMode').addEventListener('click', () => { state.viewMode = state.viewMode === 'cinematic' ? 'map' : 'cinematic'; saveState(); renderUI(); });
       document.getElementById('btnToggleTone').addEventListener('click', () => { state.intenseTone = !state.intenseTone; showToast(state.intenseTone ? '已切换为「浓郁」氛围模式' : '已切换为「克制」氛围模式', 'info'); saveState(); renderUI(); });
