@@ -156,6 +156,7 @@
     .feet { animation: feet 1.8s ease-out; } @keyframes feet { from { transform: translateX(-120px); } } .knob { transform-origin: 258px 96px; animation: knob 3s ease-in-out 1.6s infinite; } @keyframes knob { 40%, 60% { transform: rotate(-22deg); } }
     .fuse { height: 2px; background: var(--line); } .fuse i { display: block; height: 2px; background: var(--rose); transform-origin: left; }
     #appShell.tense::after { content: ""; position: fixed; inset: 0; z-index: 30; pointer-events: none; box-shadow: inset 0 0 120px 30px rgba(90,20,18,.55); animation: pulse 1s ease-in-out infinite; } @keyframes pulse { 50% { opacity: .45; } }
+    #btnReportBack { margin-top: 18px; } #sheetWill { margin-top: 12px; }
     #btnMomentMore { margin-bottom: 10px; } #negDialogueText { white-space: pre-line; }
     #moment { position: fixed; z-index: 45; inset: 0; left: 50%; width: 100%; max-width: 448px; transform: translateX(-50%); display: flex; flex-direction: column; background: var(--bg); animation: appear .5s ease-out; }
     #momentArt { position: relative; flex: 1; overflow: hidden; } #momentArt svg { display: block; width: 100%; height: 100%; } #momentArt::after { content: ""; position: absolute; inset: 60% 0 0; background: linear-gradient(180deg, rgba(18,17,15,0), var(--bg)); }
@@ -279,6 +280,7 @@
       <h3 class="sub">向她承诺</h3>
       <div id="sheetCondGrid" class="conds"></div>
       <label id="sheetLevBox" class="opt hidden"><span>开场亮出把柄<small id="sheetLevHint"></small></span><input id="chkSheetLev" type="checkbox" /></label>
+      <p id="sheetWill" class="note" aria-live="polite"></p>
       </div>
       <div id="sheetBtnContainer"></div>
     </div>
@@ -302,6 +304,7 @@
       </details>
       <textarea id="saveCodeInput" rows="2" placeholder="存档码" aria-label="存档码"></textarea>
       <div class="two"><button id="btnExportSave" type="button" class="btn line">导出存档</button><button id="btnImportSave" type="button" class="btn line">导入存档</button></div>
+      <button id="btnRestoreSave" type="button" class="opt hidden"><span>换回上一份进度<small>导入或重新开始之前的存档</small></span></button>
       <div class="acts"><div><button id="btnResetGame" type="button" class="rose hold-btn"><div class="hold-fill"></div><span>长按，从第一晚重新开始</span></button></div></div>
     </div>
   </div>
@@ -312,7 +315,7 @@
   </div>
 
   <div id="nightReportModal" class="veil center hidden">
-    <div class="sheet"><h2 id="reportTitle"></h2><div id="reportBody"></div><div id="reportEventChoices"></div></div>
+    <div class="sheet"><h2 id="reportTitle"></h2><div id="reportBody"></div><div id="reportEventChoices"></div><button id="btnReportBack" type="button" class="btn line">再待一会儿</button></div>
   </div>
 
   <div id="endingModal" class="veil center hidden">
@@ -323,7 +326,7 @@
     <img id="ageGateImg" alt="" />
     <div>
       <h1>夜约<small>伦理边界</small></h1>
-      <p>一座老宅，四位宾客，一场雨。<br />含成人主题与心理压迫情节，仅限年满 18 岁者。</p>
+      <p>一座老宅，一场雨，陆续到来的八位宾客。<br />含成人主题与心理压迫情节，仅限年满 18 岁者。</p>
       <button id="btnConfirmAge" type="button" class="btn">我已年满 18 岁，进入</button>
     </div>
   </div>
@@ -595,6 +598,7 @@
       };
       const PHASE_START = { night: 21 * 60, day: 10 * 60 };
       const PHASE_LIMIT = 360;
+      const PAGE_TITLE = document.title;
 
       const STEP_NAMES = ['试探', '接触', '深度', '结算', '余波'];
       const CHAR_COLORS = { lin: '#b9a7c9', shen: '#a3bda9', gu: '#d0ad74', xu: '#9bb4c4', jiang: '#8fb3b0', su: '#cf9276', wen: '#b3b28a', lu: '#8f9cc0' };
@@ -657,6 +661,12 @@
       let ripples = [];
       let sheetSelectedConds = [];
       let pendingNextPhase = null;
+
+      // 外来的存档码要完整、人物可识别，且不含标签字符
+      function validSave(p) {
+        return !!(p && p.player && ROOMS[p.player.zone] && Array.isArray(p.characters) && p.characters.length >= 4 && Array.isArray(p.records) && Array.isArray(p.logs) && p.dmThreads &&
+          p.characters.every(c => ASSETS.chars[c.id] && ROOMS[c.zone] && p.dmThreads[c.id] && Array.isArray(p.dmThreads[c.id].msgs)) && !/[<>]/.test(JSON.stringify(p)));
+      }
 
       function loadState() {
         try {
@@ -727,11 +737,11 @@
         const now = audioCtx.currentTime;
         const stormMult = state.modifierId === 'storm' ? 1.6 : 1.0;
         rainFilterNode.frequency.setTargetAtTime(r.rainCutoff, now, 0.25);
-        rainGainNode.gain.setTargetAtTime(state.soundEnabled ? r.rainVol * stormMult : 0, now, 0.25);
+        rainGainNode.gain.setTargetAtTime(state.soundEnabled && !document.hidden && !disguised() ? r.rainVol * stormMult : 0, now, disguised() || document.hidden ? 0.02 : 0.25);
       }
 
       function playTone(type) {
-        if (!state.soundEnabled) return;
+        if (!state.soundEnabled || disguised()) return;
         try {
           initAmbientRain();
           if (!audioCtx) return;
@@ -759,10 +769,11 @@
         } catch (e) {}
       }
 
-      function vibrate(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
-      function spawnRipple(nx, ny, color) { ripples.push({ nx, ny, r: 4, alpha: 0.85, color: color || '#ffffff' }); }
+      function vibrate(p) { try { if (!disguised() && navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
+      function spawnRipple(nx, ny, color) { if (ripples.length < 12) ripples.push({ nx, ny, r: 4, alpha: 0.85, color: color || '#ffffff' }); }
 
       function showToast(msg, level) {
+        if (disguised()) return;
         const box = document.getElementById('toastContainer');
         const el = document.createElement('div');
         el.className = 'toast ' + (level || 'info');
@@ -792,6 +803,7 @@
         const th = state.dmThreads[charId];
         if (!th) return;
         th.msgs.push({ from: 'them', time: formatClock(state.minutes), text });
+        if (th.msgs.length > 80) th.msgs.splice(0, th.msgs.length - 80);
         if (state.activeTab !== 'messages' || state.activeDmId !== charId) th.unread += 1;
         th.replied = false;
       }
@@ -1047,7 +1059,7 @@
 
       function stepNpcPatrol(dt) {
         tickScare(dt);
-        if (state.patrolPaused || (state.negotiation && state.negotiation.scare)) return;
+        if (state.patrolPaused || anyLayer() || (state.negotiation && state.negotiation.scare)) return;
         // 人多时各自走动更慢，谈话期间更慢，免得房间里总有人进出
         const speedMult = getMod().patrolSpeed * Math.min(1, 4 / state.characters.length) * (busy() ? 0.35 : 1);
         const zoneIds = Object.keys(ROOMS);
@@ -1862,8 +1874,7 @@
       }
       function tickScare(dt) {
         const sc = state.negotiation && state.negotiation.scare;
-        if (!sc || document.hidden || state.calmMode) return;
-        if (['disguiseOverlay', 'sheetSave'].some(id => !document.getElementById(id).classList.contains('hidden'))) return;
+        if (!sc || document.hidden || state.calmMode || anyLayer()) return;
         const before = Math.floor(sc.left);
         sc.left -= dt;
         const bar = document.getElementById('scareBar');
@@ -2209,10 +2220,11 @@
         closeSheet('sheetAction'); saveState(); renderUI();
       }
 
+      function displayFear(char) { return { risk_averse: 28, hedonist: -15 }[char.traitKey] ?? 10; }
       function triggerRooftopDisplay(charId, useLev) {
         const char = getChar(charId);
         if (!char || state.player.zone !== 'rooftop' || outOfTime()) return;
-        const comp = evaluateCompliance(char, [], useLev) - ({ risk_averse: 28, hedonist: -15 }[char.traitKey] ?? 10);
+        const comp = evaluateCompliance(char, [], useLev) - displayFear(char);
         if (comp < 52) {
           char.alert = Math.min(100, char.alert + 10);
           addLog(char.name + '拒绝在雨夜天台冒险展示（配合度 ' + Math.max(5, comp) + '%）。', 'warn');
@@ -2397,10 +2409,13 @@
         if (busy()) { showToast('请先结束当前谈话', 'warn'); return; }
         const nextPhase = state.phase === 'night' ? 'day' : 'night';
         const nextNight = state.phase === 'night' ? state.night + 1 : state.night;
-        const nextMod = NIGHT_MODIFIERS[Math.floor(Math.random() * NIGHT_MODIFIERS.length)];
+        // 退回再打开时，天气与事件不变
+        const nextMod = NIGHT_MODIFIERS.find(m => m.id === state.pendingMod) || NIGHT_MODIFIERS[Math.floor(Math.random() * NIGHT_MODIFIERS.length)];
+        state.pendingMod = nextMod.id;
         const evt = NIGHT_EVENTS.find(e => state.pendingEvent === e.id && (!e.when || e.when())) || pickEvent();
         state.pendingEvent = evt.id;
         pendingNextPhase = { nextPhase, nextNight, nextMod };
+        saveState();
 
         const restrained = state.characters.filter(c => c.restrained);
         const activeDebts = state.records.filter(r => r.type === 'debt' && !r.resolved).length;
@@ -2414,6 +2429,7 @@
         });
         const waiting = state.characters.filter(c => c.craving);
         if (waiting.length) facts.push('<span class="brass">' + waiting.map(c => c.name).join('、') + '还在等你回应</span>');
+        if (state.threat) facts.push('<span class="rose">还没答复' + getChar(state.threat.id).name + '，她会把你和' + getChar(state.threat.about).name + '的事说出去</span>');
         facts.push('未结债务 ' + activeDebts + ' · 把柄 ' + activeLev + ' · 证物 ' + state.discoveredClues.length + '/4');
         facts.push('接下来：' + nextMod.label + '。' + nextMod.desc);
         document.getElementById('reportBody').innerHTML =
@@ -2427,7 +2443,7 @@
           const m = ch.label.match(/^(.*?)（(.*)）$/);
           b.type = 'button'; b.className = 'opt';
           b.innerHTML = '<span>' + (m ? m[1] + '<small>' + m[2] + '</small>' : ch.label) + '</span>';
-          b.addEventListener('click', () => { ch.apply(); if (!state.seenEvents) state.seenEvents = []; state.seenEvents.push(evt.id); state.pendingEvent = null; confirmNightNext(); });
+          b.addEventListener('click', () => { ch.apply(); if (!state.seenEvents) state.seenEvents = []; state.seenEvents.push(evt.id); state.pendingEvent = null; state.pendingMod = null; confirmNightNext(); });
           choiceBox.appendChild(b);
         });
         document.getElementById('nightReportModal').classList.remove('hidden');
@@ -2484,6 +2500,18 @@
       }
 
       function openSheet(id) { document.getElementById(id).classList.remove('hidden'); }
+      // 任何弹层打开时，宅内时间静止；返回键与 Esc 先关最上面一层
+      const LAYERS = ['moment', 'sheetAction', 'sheetSave', 'endingModal', 'nightReportModal'];
+      function isOpen(id) { return !document.getElementById(id).classList.contains('hidden'); }
+      function disguised() { return isOpen('disguiseOverlay'); }
+      function anyLayer() { return disguised() || isOpen('ageGateModal') || LAYERS.some(isOpen); }
+      function goBack() {
+        if (disguised() || isOpen('ageGateModal')) return true;
+        const top = LAYERS.find(isOpen);
+        if (top) { document.getElementById(top).classList.add('hidden'); return true; }
+        if (state.activeTab !== 'scene') { state.activeTab = 'scene'; saveState(); renderUI(); return true; }
+        return false;
+      }
       function closeSheet(id) { document.getElementById(id).classList.add('hidden'); }
 
       function openActionSheet(charId) {
@@ -2501,6 +2529,17 @@
         document.getElementById('sheetLevBox').classList.toggle('hidden', levs.length === 0);
         document.getElementById('sheetLevHint').textContent = '你掌握 ' + levs.length + ' 条，她更可能让步，但信任会降低';
 
+        // 开口之前，先看她现在愿不愿意（与实际判定同一套算法）
+        const showWill = () => {
+          const no = sheetSelectedConds.filter(id => refusalReason(char, id)), ok = sheetSelectedConds.filter(id => !no.includes(id));
+          const v = evaluateCompliance(char, ok, levChk.checked), parts = [];
+          parts.push('<span class="' + (v < 52 ? 'rose' : 'brass') + '">配合 ' + v + (v < 52 ? '，现在开口会被拒绝' : '，她愿意谈') + '</span>');
+          if (no.length) parts.push('她不信「' + no.map(id => condLabel(id, char.id)).join('、') + '」');
+          if (state.player.zone === 'basement' && !char.restrained) parts.push(evaluateCompliance(char, [], levChk.checked) - 15 < 52 ? '不肯受限' : '肯受限');
+          if (state.player.zone === 'rooftop') parts.push(evaluateCompliance(char, [], levChk.checked) - displayFear(char) < 52 ? '不肯展示' : '肯展示');
+          document.getElementById('sheetWill').innerHTML = parts.join(' · ');
+        };
+        levChk.onchange = showWill;
         const grid = document.getElementById('sheetCondGrid');
         grid.innerHTML = '';
         CONDITIONS.forEach(c => {
@@ -2509,11 +2548,12 @@
           b.addEventListener('click', () => {
             const on = !sheetSelectedConds.includes(c.id);
             sheetSelectedConds = on ? [...sheetSelectedConds, c.id] : sheetSelectedConds.filter(x => x !== c.id);
-            b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+            b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); showWill();
           });
           grid.appendChild(b);
         });
 
+        showWill();
         const box = document.getElementById('sheetBtnContainer');
         box.innerHTML = '';
         const make = (parent, cls, html, fn, holdMode) => {
@@ -2590,6 +2630,7 @@
       }
 
       function drawCanvas(ts) {
+        if (state.viewMode !== 'map') ripples.length = 0;
         if (!ctx || !canvas) return;
         const dt = Math.min(0.1, (ts - lastTs) / 1000 || 0.016);
         lastTs = ts;
@@ -3012,6 +3053,7 @@
       document.getElementById('btnMomentClose').addEventListener('click', () => document.getElementById('moment').classList.add('hidden'));
       document.getElementById('btnToggleCalm').addEventListener('click', () => { state.calmMode = !state.calmMode; saveState(); renderUI(); });
       document.getElementById('btnToggleMoments').addEventListener('click', () => { state.momentsOff = !state.momentsOff; saveState(); renderUI(); });
+      document.getElementById('btnReportBack').addEventListener('click', () => { pendingNextPhase = null; closeSheet('nightReportModal'); });
       document.getElementById('btnBackToScene').addEventListener('click', () => { state.viewMode = 'cinematic'; saveState(); renderUI(); });
       document.querySelectorAll('#sheetAction, #sheetSave').forEach(v => v.addEventListener('click', e => { if (e.target === v) closeSheet(v.id); }));
       document.getElementById('btnDmSummon').addEventListener('click', summonViaDm);
@@ -3043,8 +3085,17 @@
       document.getElementById('btnAdvancePhase').addEventListener('click', openNightReport);
       document.getElementById('btnToggleSound').addEventListener('click', () => { state.soundEnabled = !state.soundEnabled; updateRainAcoustics(); saveState(); renderUI(); });
       document.getElementById('btnOpenSave').addEventListener('click', () => openSheet('sheetSave'));
-      document.getElementById('btnDisguise').addEventListener('click', () => document.getElementById('disguiseOverlay').classList.remove('hidden'));
-      document.getElementById('btnExitDisguise').addEventListener('click', () => document.getElementById('disguiseOverlay').classList.add('hidden'));
+      document.getElementById('btnDisguise').addEventListener('click', () => {
+        document.getElementById('disguiseOverlay').classList.remove('hidden');
+        document.getElementById('toastContainer').innerHTML = ''; document.title = '备忘录'; updateRainAcoustics();
+      });
+      document.getElementById('btnExitDisguise').addEventListener('click', () => {
+        document.getElementById('disguiseOverlay').classList.add('hidden'); document.title = PAGE_TITLE; updateRainAcoustics();
+      });
+      document.addEventListener('visibilitychange', updateRainAcoustics);
+      document.addEventListener('keydown', e => { if (e.key === 'Escape') goBack(); });
+      history.pushState({ in: 1 }, '');
+      window.addEventListener('popstate', () => { if (goBack()) history.pushState({ in: 1 }, ''); else history.back(); });
       document.querySelectorAll('[data-close-sheet]').forEach(b => b.addEventListener('click', () => closeSheet(b.dataset.closeSheet)));
       document.querySelectorAll('.nav-tab-btn').forEach(b => b.addEventListener('click', () => {
         state.activeTab = b.dataset.tab;
@@ -3064,18 +3115,32 @@
         } catch (e) { showToast('存档码已生成', 'info'); }
       });
 
+      // 导入与重新开始都会先留一份旧进度，可以换回来
+      const BACKUP_KEY = STORAGE_KEY + '_prev';
+      function readBackup() { try { return localStorage.getItem(BACKUP_KEY); } catch (e) { return null; } }
+      function showBackup() { document.getElementById('btnRestoreSave').classList.toggle('hidden', !readBackup()); }
+      function keepBackup() { try { localStorage.setItem(BACKUP_KEY, JSON.stringify(state)); } catch (e) {} showBackup(); }
+      document.getElementById('btnRestoreSave').addEventListener('click', () => {
+        try {
+          const old = JSON.parse(readBackup());
+          if (!validSave(old)) throw new Error('bad');
+          keepBackup(); state = old; saveState(); renderUI(); closeSheet('sheetSave'); showToast('已换回' + dayLabel() + '的进度', 'info');
+        } catch (e) { showToast('旧进度无法读取', 'danger'); }
+      });
+      showBackup();
+
       document.getElementById('btnImportSave').addEventListener('click', () => {
         const raw = document.getElementById('saveCodeInput').value.trim();
         if (!raw) { showToast('请先粘贴存档码', 'warn'); return; }
         try {
           const dec = JSON.parse(decodeURIComponent(escape(atob(raw))));
-          if (!dec || !dec.player || !Array.isArray(dec.characters)) throw new Error('bad');
-          state = dec; saveState(); renderUI(); closeSheet('sheetSave'); showToast('导入成功', 'info');
+          if (!validSave(dec)) throw new Error('bad');
+          keepBackup(); state = dec; saveState(); renderUI(); closeSheet('sheetSave'); showToast('导入成功', 'info');
         } catch (e) { showToast('存档码无效', 'danger'); }
       });
 
       bindHoldButton(document.getElementById('btnResetGame'), () => {
-        state = createInitialState(); saveState(); renderUI(); closeSheet('sheetSave'); showToast('已重置到第 1 晚 21:00', 'info');
+        keepBackup(); state = createInitialState(); saveState(); renderUI(); closeSheet('sheetSave'); showToast('已重置到第 1 晚 21:00', 'info');
       });
 
       let ageOk = false;
