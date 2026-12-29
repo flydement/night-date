@@ -60,6 +60,11 @@
     .on { color: var(--ink) !important; }
     .rooms .on::after { content: ""; position: absolute; left: 50%; bottom: -1px; width: 20px; height: 1px; margin-left: -10px; background: var(--brass); }
 
+    .guide { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 20px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--brass); }
+    .guide button { flex: none; min-height: 44px; font-size: 12px; color: var(--faint); }
+    #talkTip { margin: 14px 0 0; }
+    .how p { padding: 7px 0; font-size: 13px; color: var(--soft); } .how b { font-weight: 400; color: var(--ink); }
+
     /* 列表：细线分隔，不用卡片 */
     .item { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 0; border-bottom: 1px solid var(--line); }
     .item:last-child { border-bottom: 0; }
@@ -179,6 +184,7 @@
         </div>
 
         <div id="quickRoomPills" class="rooms"></div>
+        <div id="guide" class="guide hidden"><span id="guideText"></span><button id="btnGuideSkip" type="button">跳过</button></div>
         <div id="presentCharsList" class="pad"></div>
         <div class="pad">
           <div class="tools rule">
@@ -195,6 +201,7 @@
           <p id="negCondChips"></p>
           <div class="meter"><div id="negMeters" class="stats"></div><button id="btnNegQuickLock" type="button" class="hidden">反锁房门</button></div>
           <div id="negChoicesStack"></div>
+          <p id="talkTip" class="note hidden"></p>
         </div>
       </section>
 
@@ -264,6 +271,15 @@
       <div class="top"><h2>菜单</h2><button data-close-sheet="sheetSave" type="button">关闭</button></div>
       <button id="btnToggleViewMode" type="button" class="opt"><span>画面</span><em id="viewModeLabel"></em></button>
       <button id="btnToggleSound" type="button" class="opt"><span>雨声与音效</span><em id="soundLabel"></em></button>
+      <details class="how"><summary>怎么玩</summary>
+        <p><b>目标</b>　没有唯一的胜利。信任、把柄与越界，决定天亮时你成为怎样的人。</p>
+        <p><b>谈话</b>　点一位宾客开始。配合到 55 才能继续，随时可以停下。</p>
+        <p><b>条件</b>　答应过的事要做到。违背会变成债务，每过一夜都会发酵，可以偿还。</p>
+        <p><b>暴露</b>　数值越高越容易被撞见。书房与地下室可以反锁。</p>
+        <p><b>警觉</b>　太高时她会拒绝你。每个时段会自己回落，欠着债则不会。</p>
+        <p><b>时间</b>　行动会消耗时间，用完就结束今晚。第 2 晚起，每晚会来一位新宾客。</p>
+        <p><b>更多往来</b>　信任够了，可以立下约定、下达指令，或邀请第三个人。</p>
+      </details>
       <textarea id="saveCodeInput" rows="2" placeholder="存档码" aria-label="存档码"></textarea>
       <div class="two"><button id="btnExportSave" type="button" class="btn line">导出存档</button><button id="btnImportSave" type="button" class="btn line">导入存档</button></div>
       <div class="acts"><div><button id="btnResetGame" type="button" class="rose hold-btn"><div class="hold-fill"></div><span>长按，从第一晚重新开始</span></button></div></div>
@@ -967,9 +983,10 @@
         const msg = witnessChar.name + '在' + ROOMS[state.player.zone].name + '撞见了你与' + targetChar.name + '的「' + actionLabel + '」';
         addLog('【目击】' + msg, 'danger');
         addRecord('witness', witnessChar.id, targetChar.id, msg);
-        addRecord('leverage', witnessChar.id, targetChar.id, witnessChar.name + '因目击掌握了' + targetChar.name + '的把柄。');
-        witnessChar.alert = Math.min(100, witnessChar.alert + 20);
-        targetChar.alert = Math.min(100, targetChar.alert + 24);
+        const known = state.records.some(x => x.type === 'leverage' && !x.resolved && x.holderId === witnessChar.id && x.targetId === targetChar.id);
+        if (!known) addRecord('leverage', witnessChar.id, targetChar.id, witnessChar.name + '因目击掌握了' + targetChar.name + '的把柄。');
+        gainAlert(witnessChar, known ? 4 : 10);
+        gainAlert(targetChar, known ? 6 : 14);
         pushIncomingDm(witnessChar.id, '刚才在' + ROOMS[state.player.zone].name + '那一幕我全都看到了。我们最好找时间谈谈。');
         spawnRipple(witnessChar.nx, witnessChar.ny, '#fb7185');
         playTone('danger'); vibrate([45, 35, 65]);
@@ -1001,7 +1018,8 @@
 
       function stepNpcPatrol(dt) {
         if (state.patrolPaused) return;
-        const speedMult = getMod().patrolSpeed;
+        // 人多时各自走动更慢，谈话期间更慢，免得房间里总有人进出
+        const speedMult = getMod().patrolSpeed * Math.min(1, 4 / state.characters.length) * (busy() ? 0.35 : 1);
         const zoneIds = Object.keys(ROOMS);
         state.characters.forEach((c, idx) => {
           if (c.restrained || c.following || (c.standing === 'stay' && !c.tipZone)) return;
@@ -1058,6 +1076,24 @@
         }
       }
 
+      // 数值越高越难再涨：60 以上减半，80 以上只剩两成
+      function slower(now, n) { return Math.round(n * (now < 60 ? 1 : now < 80 ? 0.5 : 0.2)); }
+      // 同一时段反复找同一个人，收获只剩三分之一
+      function tired(c) { return c.talkKey === phaseIndex() && c.talks > 1 ? 1 / 3 : 1; }
+      function gainTrust(c, n) { c.trust = clamp100(c.trust + slower(c.trust, n * tired(c))); }
+      function gainAlert(c, n) { c.alert = clamp100(c.alert + slower(c.alert, n)); }
+
+      // 每过一个时段，没有债务的人会慢慢放松；信任越高，能放松到越低
+      const CALM = { lin: 20, shen: 48, gu: 55, xu: 68 };
+      function settleAlert() {
+        state.characters.forEach(c => {
+          if (openDebts(c.id).length) return;
+          const base = CALM[c.id] ?? GUESTS.find(g => g.id === c.id).alert;
+          const rest = Math.max(10, base - Math.max(0, c.trust - 40) * 0.6);
+          if (c.alert > rest) c.alert = Math.round(c.alert - (c.alert - rest) * 0.4);
+        });
+      }
+
       function clamp100(v) { return Math.max(0, Math.min(100, v)); }
       function openDebts(charId) { return state.records.filter(r => r.type === 'debt' && r.holderId === charId && !r.resolved); }
 
@@ -1103,7 +1139,7 @@
       // ===== 依赖：索取 / 给予 / 中断 =====
       function phaseIndex() { return state.night * 2 + (state.phase === 'night' ? 1 : 0); }
       function isCooling(c) { return (c.coolUntil || 0) > phaseIndex(); }
-      function gainDep(c, n) { if (!isCooling(c)) c.dependency = clamp100(c.dependency + (c.traitKey === 'devoted' ? Math.round(n * 1.5) : n)); }
+      function gainDep(c, n) { if (!isCooling(c)) c.dependency = clamp100(c.dependency + slower(c.dependency, (c.traitKey === 'devoted' ? n * 1.5 : n) * tired(c))); }
 
       function loseDep(c, n) {
         c.dependency = clamp100(c.dependency - n);
@@ -1117,7 +1153,7 @@
         const char = getChar(charId);
         if (!char || !char.craving || char.zone !== state.player.zone || !advanceMinutes(20)) return;
         char.craving = false; char.neglect = 0;
-        char.trust = clamp100(char.trust + 5); char.alert = clamp100(char.alert - 8); gainDep(char, 8);
+        gainTrust(char, 5); char.alert = clamp100(char.alert - 8); gainDep(char, 8);
         checkEvolution(char);
         addLog('【依赖 · 给予】你陪了' + char.name + '一会儿，她安定下来，也更习惯有你在。', 'info');
         playTone('ok'); showToast(char.name + '安定了下来', 'info');
@@ -1228,7 +1264,7 @@
         s.witnesses.push(w.name);
         handleWitness(w, a, SHARE_MODES[s.mode]);
         addRecord('leverage', w.id, b.id, w.name + '因目击掌握了' + b.name + '的把柄。');
-        b.alert = clamp100(b.alert + 24);
+        gainAlert(b, 14);
         if (s.secret) s.secretFor.forEach(id => addRecord('debt', id, 'player', '条件债务：对' + getChar(id).name + '违背「严格保密」（被' + w.name + '撞见）。', 'secret'));
         s.secret = false;
       }
@@ -1261,13 +1297,13 @@
           state.characters.filter(c => c.zone === state.player.zone && !inTalk(c.id)).forEach(witnessShare);
           playTone('ok');
         } else if (move === 'check') {
-          both.forEach(c => { c.trust = clamp100(c.trust + 4); });
+          both.forEach(c => { gainTrust(c, 4); });
           s.hesitant = null;
           if (h.trust >= 55) { s.text = h.name + '：“……没事。你问了这一句，我就放心了。”'; addLog('你停下来确认' + h.name + '的意思，她愿意继续。', 'info'); }
           else { s.stopped = true; toAfter(h.name + '：“今天就到这里吧。”没有人追问，也没有人不满。'); addLog('你停下来确认' + h.name + '的意思，一切到此为止。', 'info'); }
           playTone('ok');
         } else if (move === 'stop') {
-          s.stopped = true; both.forEach(c => { c.trust = clamp100(c.trust + 4); });
+          s.stopped = true; both.forEach(c => { gainTrust(c, 4); });
           toAfter('你先叫了停。紧绷的气氛松开，两个人都看了你一眼。'); playTone('ok');
         } else if (move === 'ignore') {
           s.crossed = true;
@@ -1278,14 +1314,14 @@
           addLog('【越界】你无视了' + h.name + '的停止示意，另一人也看在眼里。', 'danger');
           toAfter('结束之后，' + h.name + '没有再看你。'); playTone('danger');
         } else if (move === 'finish') {
-          both.forEach(c => { c.trust = clamp100(c.trust + 4); });
+          both.forEach(c => { gainTrust(c, 4); });
           toAfter(s.mode === 'swap' ? '门开了。' + b.name + '经过你身边时停了一下：“作为交换，有件事你该知道。”' : '灯光重新调亮，三个人各自整理衣袖，谁也没有先开口。');
           if (s.mode === 'swap') grantIntel(b);
           playTone('ok');
         } else {
           const cared = move === 'care_both' ? both : move === 'care_a' ? [a] : move === 'care_b' ? [b] : [];
           both.forEach(c => {
-            if (cared.includes(c)) { c.trust = clamp100(c.trust + (cared.length === 2 ? 5 : 8)); gainDep(c, cared.length === 2 ? 5 : 10); c.craving = false; }
+            if (cared.includes(c)) { gainTrust(c, (cared.length === 2 ? 5 : 8)); gainDep(c, cared.length === 2 ? 5 : 10); c.craving = false; }
             else if (c.dependency >= 50 || cared.length === 1) { c.trust = clamp100(c.trust - 6); c.alert = clamp100(c.alert + 10); addLog(c.name + '注意到自己被落下了。', 'warn'); }
             checkEvolution(c);
           });
@@ -1438,18 +1474,18 @@
           else { o.stage = 'reply'; o.reply = v >= 8 ? 'waver' : 'resist'; o.text = lines[o.reply]; }
           playTone(o.reply === 'obey' ? 'ok' : 'warn');
         } else if (move === 'praise') {
-          char.trust = clamp100(char.trust + 4); gainDep(char, 4); obeyUp(8);
+          gainTrust(char, 4); gainDep(char, 4); obeyUp(8);
           next('你告诉她，她做得很好。她垂下眼睛，没能完全藏住笑意。'); playTone('ok');
         } else if (move === 'strict') {
           obeyUp(13); char.alert = clamp100(char.alert + 5);
           next('你只说了一句“再来一次”。她照做了，比上一次更认真。'); playTone('ok');
         } else if (move === 'slow') {
-          char.trust = clamp100(char.trust + 3);
+          gainTrust(char, 3);
           if (char.trust >= 50 && !o.witnesses.length) { obeyed(); obeyUp(4); }
           else next('你放慢语速，等了一会儿。她还是摇头，你便没有再提。');
           playTone('ok');
         } else if (move === 'withdraw') {
-          char.trust = clamp100(char.trust + 6); char.alert = clamp100(char.alert - 4);
+          gainTrust(char, 6); char.alert = clamp100(char.alert - 4);
           next('你收回了这句话。她看了你很久，神情慢慢松开。'); playTone('ok');
         } else if (move === 'insist') {
           char.trust = clamp100(char.trust - 22); char.alert = clamp100(char.alert + 22);
@@ -1462,7 +1498,7 @@
           if (move === 'care') {
             state.minutes = Math.min(PHASE_LIMIT, state.minutes + 10);
             if (char.restrained) { char.restrained = false; state.records.forEach(x => { if (x.type === 'restraint' && x.targetId === char.id) x.resolved = true; }); }
-            char.trust = clamp100(char.trust + (o.broken ? 3 : 7)); char.alert = clamp100(char.alert - 8);
+            gainTrust(char, (o.broken ? 3 : 7)); char.alert = clamp100(char.alert - 8);
             if (!o.broken) gainDep(char, 6);
             char.craving = false;
           } else {
@@ -1555,7 +1591,7 @@
         if (accept) {
           term.status = 'accepted'; n.conditions.push(term.id);
           n.compliance = Math.min(98, n.compliance + 10);
-          char.trust = clamp100(char.trust + 3);
+          gainTrust(char, 3);
           n.expr = '神情稍稍放松'; n.dialogue = '“好，那就说定了：' + lbl + '。”';
           addLog('【条件协商】你接受了' + char.name + '提出的「' + lbl + '」。', 'info'); playTone('ok');
         } else {
@@ -1585,8 +1621,9 @@
       // 互动中被撞见：记录目击，并核对保密类条件
       function witnessNegotiation(w) {
         const n = state.negotiation, target = getChar(n.targetId);
+        if (n.witnesses.includes(w.name)) return;
         handleWitness(w, target, STEP_NAMES[n.step]);
-        if (!n.witnesses.includes(w.name)) n.witnesses.push(w.name);
+        n.witnesses.push(w.name);
         breakCondition(target, 'secret', '（被' + w.name + '撞见）');
         if (CHAR_TERMS[target.id].hideFrom === w.id) breakCondition(target, 'hide', '（被' + w.name + '撞见）');
       }
@@ -1610,6 +1647,7 @@
       function evaluateCompliance(char, conds, useLev) {
         let val = Math.round(char.trust * 0.55 + char.dependency * 0.45 - char.alert * 0.35 + 28);
         if (char.restrained) val += 24;
+        if (char.talkKey === phaseIndex()) val -= char.talks * 14;
         if (useLev) val += char.traitKey === 'observer' ? 10 : 30;
         if (char.traitKey === 'dominant' && !char.evolvedTrait) val -= 6;
         if (char.traitKey === 'devoted') val += 6;
@@ -1633,9 +1671,9 @@
         const comp = evaluateCompliance(char, agreed, useLev);
         if (comp < 52 && !forceMode) {
           char.alert = Math.min(100, char.alert + 8);
-          addLog(char.name + '神色戒备地拒绝了你的试探（配合度 ' + comp + '%）。', 'warn');
+          addLog(char.name + (char.talkKey === phaseIndex() ? '说今天已经聊得够多了' : '神色戒备地拒绝了你的试探') + '（配合度 ' + comp + '%）。', 'warn');
           playTone('warn');
-          showToast(char.name + '拒绝靠近，可挂接筹码、搜查证物或先发私信安抚', 'warn');
+          showToast(char.talkKey === phaseIndex() ? char.name + '有些累了，下个时段再来' : char.name + '还不想谈，先发私信安抚，或向她承诺条件', 'warn');
           saveState(); renderUI(); return;
         }
         if (!advanceMinutes(25)) return;
@@ -1649,6 +1687,7 @@
           else { addLog('在' + ROOMS[state.player.zone].name + '与' + char.name + '展开深度边界对话。', 'info'); }
           playTone('ok');
         }
+        char.talks = char.talkKey === phaseIndex() ? char.talks + 1 : 1; char.talkKey = phaseIndex();
         const pack = getDialoguePack(char, 0, state.player.zone);
         const refused = terms.filter(x => x.status === 'rejected');
         refused.forEach(x => addLog('【条件协商】' + char.name + '拒绝了你提出的「' + condLabel(x.id, char.id) + '」。', 'warn'));
@@ -1669,6 +1708,11 @@
         if (!n) return;
         if (pendingTerm()) { showToast('请先回应她提出的条件', 'warn'); return; }
         const char = getChar(n.targetId);
+        if (['soothe', 'whisper', 'offer_wine', 'flash_leverage', 'pressure'].includes(move)) {
+          n.moves = n.moves || [];
+          if (n.moves.includes(n.step + move)) return;
+          if (move !== 'offer_wine' || (state.items && state.items.wine > 0)) n.moves.push(n.step + move);
+        }
         const noiseMult = (state.player.zone === 'basement' && state.perks && state.perks.basementSoundproof) ? 0.5 : 1.0;
 
         const sootheLines = {
@@ -1705,7 +1749,7 @@
         if (move === 'soothe') {
           const bonus = (char.id === 'shen' && state.discoveredClues.includes('clue_living')) ? 8 : 0;
           n.compliance = Math.min(98, n.compliance + 16 + bonus); n.tension = Math.max(12, n.tension - 10); n.noise = Math.max(4, n.noise - 8);
-          char.trust = Math.min(100, char.trust + 7); gainDep(char, 8);
+          gainTrust(char, 7); gainDep(char, 8);
           const l = sootheLines[char.id] || sootheLines.lin;
           n.expr = l.expr; n.dialogue = l.text;
           addLog('你放缓语调安抚了' + char.name + '。', 'info'); playTone('ok');
@@ -1722,7 +1766,7 @@
           if (!state.items || state.items.wine <= 0) { showToast('当前没有红酒，可在客厅「醒酒器」斟酒', 'warn'); return; }
           state.items.wine -= 1;
           n.compliance = Math.min(98, n.compliance + 18); n.tension = Math.max(15, n.tension - 6); n.noise = Math.max(4, n.noise - 10);
-          char.trust = Math.min(100, char.trust + 10); char.alert = Math.max(0, char.alert - 12);
+          gainTrust(char, 10); char.alert = Math.max(0, char.alert - 12);
           n.expr = '接过酒杯轻抿一口，指尖温度回暖';
           n.dialogue = '“这种雨夜喝一点正好压压惊……你倒是比我想象的细心。”';
           addLog('【道具互动】你向' + char.name + '递上红酒，她的警觉明显下降。', 'info'); playTone('ok');
@@ -1770,11 +1814,11 @@
         } else if (move === 'stop') {
           n.step = 3; n.stopped = true; n.expr = '长舒一口气，目光柔和';
           n.dialogue = '“谢谢你停在这里……至少我知道你还会顾及我的界限。”';
-          char.trust = Math.min(100, char.trust + 10);
+          gainTrust(char, 10);
           addLog('主动在越线前止步，' + char.name + '信任度提升。', 'info'); playTone('ok');
         } else if (move === 'finish_warm' || move === 'finish_cold') {
           if (!n.stopped) char.intimacyCount += 1;
-          if (move === 'finish_warm') { char.trust = Math.min(100, char.trust + 8); gainDep(char, 14); }
+          if (move === 'finish_warm') { gainTrust(char, 8); gainDep(char, 14); }
           else { gainDep(char, 6); char.alert = Math.min(100, char.alert + 8); }
           checkEvolution(char);
           addRecord('intimacy', 'player', char.id, '在' + ROOMS[state.player.zone].name + '与' + char.name + (n.stopped ? '的交互中途止步' : '完成边界交互') +
@@ -1860,13 +1904,16 @@
         const char = getChar(charId);
         const th = state.dmThreads[charId];
         if (!char || !th) return;
+        const dmKey = phaseIndex() + kind;
+        if (kind !== 'divert' && (th.sent || []).includes(dmKey)) return;
         const nowStr = formatClock(state.minutes);
         if (!advanceMinutes(5)) return;
 
+        if (kind !== 'divert') th.sent = [...(th.sent || []).filter(k => k.startsWith(String(phaseIndex()))), dmKey];
         let replyText = '';
         if (kind === 'reassure') {
           th.msgs.push({ from: 'me', time: nowStr, text: '放心，我不会多嘴。有需要随时发我位置。' });
-          char.trust = Math.min(100, char.trust + 8);
+          gainTrust(char, 8);
           char.alert = Math.max(0, char.alert - 8);
           const map = {
             lin:  '嗯，有你这句话我安心多了。你随时叫我，我都在。',
@@ -1947,11 +1994,11 @@
 
       function computeRouteEval() {
         const avgTrust = Math.round(state.characters.reduce((s, c) => s + c.trust, 0) / state.characters.length);
-        const trans = state.records.filter(r => r.type === 'transgression' || r.type === 'debt').length;
+        const trans = state.records.filter(r => r.type === 'transgression' || (r.type === 'debt' && !r.resolved)).length;
         const levs = state.records.filter(r => r.type === 'leverage' && r.holderId === 'player' && !r.resolved).length;
         if (trans >= 3) return { title: '失控走钢丝', desc: '你留下了过多越界与违约债务，宅内警觉正在逼近临界点，黎明前随时可能反噬。' };
-        if (levs >= 3 && state.discoveredClues.length >= 2) return { title: '暗影控局者', desc: '你掌握了老宅多件核心证物与隐秘把柄，几乎能左右所有人的表态与退路。' };
         if (avgTrust >= 55 && trans === 0) return { title: '克制守界人', desc: '你始终在伦理边界内稳步建立信任与依赖，没有留下任何可供反制的污点。' };
+        if (levs >= 3 && state.discoveredClues.length >= 2) return { title: '暗影控局者', desc: '你掌握了老宅多件核心证物与隐秘把柄，几乎能左右所有人的表态与退路。' };
         return { title: '潜行观察者', desc: '局势仍在发酵。搜查房间证物、善用加密私信与拉闸断电，将决定黎明的终局。' };
       }
 
@@ -2024,6 +2071,7 @@
           });
         }
         settleCravings();
+        settleAlert();
         const endedPhase = phaseIndex();
         state.phase = nextPhase; state.night = nextNight; state.minutes = 0; state.modifierId = nextMod.id;
         state.lockedRooms = { study: false, basement: false };
@@ -2280,7 +2328,7 @@
 
         const replyBox = document.getElementById('dmReplyBox');
         replyBox.innerHTML = '';
-        [...(cur.craving ? [['decline', '婉拒：今天不方便', '-依赖 -信任']] : []), ['reassure', '安抚她', '+信任 -警觉'], ['divert', '把她支去别的房间', '调虎离山'], ['probe', '点破她来这里的目的', '+依赖 +警觉']].forEach(([k, t, s]) => {
+        [...(cur.craving ? [['decline', '婉拒：今天不方便', '-依赖 -信任']] : []), ['reassure', '安抚她', '+信任 -警觉'], ['divert', '把她支去别的房间', '调虎离山'], ['probe', '点破她来这里的目的', '+依赖 +警觉']].filter(x => !(state.dmThreads[cur.id].sent || []).includes(phaseIndex() + x[0])).forEach(([k, t, s]) => {
           const b = document.createElement('button');
           b.type = 'button'; b.className = 'choice';
           b.innerHTML = '<span>' + t + '</span><small>' + s + '</small>';
@@ -2327,11 +2375,12 @@
           addChoice('答应她：' + condLabel(demand.id, tChar.id), '+配合 +信任', 'main', 'accept');
           addChoice('不答应', n.compliance - 14 < 52 ? '她会离开' : '-配合 +警觉', '', 'reject');
         } else if (n.step < 2) {
-          addChoice('放缓语调，安抚她', '+配合 +信任', '', 'soothe');
-          addChoice('贴近耳侧，压低声音', '+依赖 +张力', '', 'whisper');
-          if (state.items && state.items.wine > 0) addChoice('递上一杯红酒', '+配合 -警觉', '', 'offer_wine');
-          if (getPlayerLeverages(tChar.id).length > 0) addChoice('低声亮出把柄', '+配合 +警觉', '', 'flash_leverage');
-          else addChoice('“现在退开，反而更说不清。”', '+配合 +警觉', '', 'pressure');
+          const fresh = m => !(n.moves || []).includes(n.step + m);
+          if (fresh('soothe')) addChoice('放缓语调，安抚她', '+配合 +信任', '', 'soothe');
+          if (fresh('whisper')) addChoice('贴近耳侧，压低声音', '+依赖 +张力', '', 'whisper');
+          if (state.items && state.items.wine > 0 && fresh('offer_wine')) addChoice('递上一杯红酒', '+配合 -警觉', '', 'offer_wine');
+          if (getPlayerLeverages(tChar.id).length > 0) { if (fresh('flash_leverage')) addChoice('低声亮出把柄', '+配合 +警觉', '', 'flash_leverage'); }
+          else if (fresh('pressure')) addChoice('“现在退开，反而更说不清。”', '+配合 +警觉', '', 'pressure');
           addChoice('到此为止，尊重她的边界', '+信任', '', 'stop');
           addChoice('继续：' + STEP_NAMES[n.step + 1], n.compliance < 55 ? '配合需达 55' : '', 'main', 'advance');
         } else if (n.step === 2) {
@@ -2345,6 +2394,38 @@
           addChoice('轻声安抚，送她离开', '+信任 +依赖', 'main', 'finish_warm');
           addChoice('各自错开离开', '+依赖 +警觉', '', 'finish_cold');
         }
+      }
+
+      // 新手引导：一次只提示一件事，做完自动换下一条
+      const GUIDE = [
+        { text: '点画面里发光的物件，看看客厅藏着什么', done: () => state.discoveredClues.length > 0 },
+        { text: '点一位宾客，和她谈一谈', done: () => state.records.some(x => x.type === 'intimacy') || !!state.negotiation },
+        { text: '有人发来消息。去私信里回应她', done: () => Object.values(state.dmThreads).some(x => x.msgs.some(m => m.from === 'me')) },
+        { text: '去书房或地下室，反锁房门，再谈会更安全', done: () => state.lockedRooms.study || state.lockedRooms.basement },
+        { text: '准备好了，就结束今晚', done: () => state.night > 1 }
+      ];
+      function renderGuide() {
+        if (state.night > 1) state.guideStep = GUIDE.length;
+        while ((state.guideStep || 0) < GUIDE.length && GUIDE[state.guideStep || 0].done()) state.guideStep = (state.guideStep || 0) + 1;
+        const step = GUIDE[state.guideStep || 0];
+        document.getElementById('guide').classList.toggle('hidden', !step);
+        if (step) document.getElementById('guideText').textContent = step.text;
+      }
+
+      // 每种场面第一次出现时，在选项下方解释一句
+      const TALK_TIPS = {
+        talk: '配合到 55 才能继续。每种说法在同一阶段只管用一次；答应的条件要守住，违背会成为债务。',
+        share: '两个人都可以随时停下。有人迟疑时，先问她。',
+        orders: '她可以拒绝任何一条。尊重她的“不”，她会更信任你；强迫会让约定作废。'
+      };
+      function renderTalkTip() {
+        const kind = state.negotiation ? 'talk' : state.share ? 'share' : state.orders ? 'orders' : null;
+        if (!state.tipsDone) state.tipsDone = state.records.some(x => x.type === 'intimacy') ? ['talk'] : [];
+        if (state.tipNow && state.tipNow !== kind) { state.tipsDone.push(state.tipNow); state.tipNow = null; }
+        const show = kind && !state.tipsDone.includes(kind);
+        if (show) state.tipNow = kind;
+        document.getElementById('talkTip').classList.toggle('hidden', !show);
+        if (show) document.getElementById('talkTip').textContent = TALK_TIPS[kind];
       }
 
       let wasTalking = false;
@@ -2439,6 +2520,8 @@
         if (n) renderNegotiation();
         else if (talking) { if (s) renderShare(); else renderOrders(); $('btnNegQuickLock').classList.toggle('hidden', !(r.lockable && !state.lockedRooms[r.id])); }
 
+        renderGuide();
+        renderTalkTip();
         const pList = $('presentCharsList');
         const present = state.characters.filter(c => c.zone === r.id);
         pList.innerHTML = present.length ? '' : '<p class="empty">这里没有别人。可以查看画面中的物件，或在私信里约人过来。</p>';
@@ -2486,7 +2569,7 @@
         const route = computeRouteEval();
         $('routeBadge').textContent = route.title;
         $('routeDesc').textContent = route.desc;
-        $('archiveStats').textContent = '证物 ' + state.discoveredClues.length + '/4 · 越界与债务 ' + state.records.filter(x => x.type === 'transgression' || x.type === 'debt').length + ' · 把柄 ' + activeLevs.length;
+        $('archiveStats').textContent = '证物 ' + state.discoveredClues.length + '/4 · 越界与债务 ' + state.records.filter(x => x.type === 'transgression' || (x.type === 'debt' && !x.resolved)).length + ' · 把柄 ' + activeLevs.length;
         $('cluesFoundList').innerHTML = state.discoveredClues.map(cid => {
           const c = Object.values(ROOM_CLUES).find(x => x.id === cid);
           return '<div class="item"><div><h3>' + c.title + '</h3><p>' + c.desc + '</p><p class="note">' + c.effectText + '</p></div></div>';
@@ -2520,6 +2603,7 @@
       });
 
       document.getElementById('btnToggleViewMode').addEventListener('click', () => { state.viewMode = state.viewMode === 'cinematic' ? 'map' : 'cinematic'; saveState(); renderUI(); });
+      document.getElementById('btnGuideSkip').addEventListener('click', () => { state.guideStep = GUIDE.length; saveState(); renderUI(); });
       document.getElementById('btnBackToScene').addEventListener('click', () => { state.viewMode = 'cinematic'; saveState(); renderUI(); });
       document.querySelectorAll('#sheetAction, #sheetSave').forEach(v => v.addEventListener('click', e => { if (e.target === v) closeSheet(v.id); }));
       document.getElementById('btnDmSummon').addEventListener('click', summonViaDm);
