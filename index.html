@@ -1019,6 +1019,9 @@
         p.hiddenCache = p.hiddenCache || {};
         p.memories = p.memories || {};
         p.touchKnown = p.touchKnown && typeof p.touchKnown === 'object' ? p.touchKnown : {};
+        const near = p.bonds && typeof p.bonds === 'object' ? p.bonds : {};
+        p.bonds = {};
+        (p.characters || []).forEach(c => { const b = near[c.id]; p.bonds[c.id] = b ? { n: Math.max(0, Math.floor(Number(b.n)) || 0), last: b.last && typeof b.last === 'object' ? b.last : null } : { n: Number(c.intimacyCount) || 0, last: null }; });
         p.afterglow = Array.isArray(p.afterglow) ? p.afterglow.filter(x => ASSETS.chars[x]) : [];
         const told = p.stories && typeof p.stories === 'object' ? p.stories : {};
         p.stories = {};
@@ -2885,6 +2888,76 @@
         };
         return (pack[actId] || {})[kind] || '';
       }
+      // 关系越深，她越不一样：熟悉（1 次）→ 放得开（3 次）→ 离不开（5 次）
+      const BOND_NAMES = ['', '熟悉了', '放得开了', '离不开了'];
+      const BOND_THING = { bind: '那圈带子', sm: '那个没用上的词', expose: '对楼那扇窗', counter: '吧台的凉', sip: '那口酒', lid: '琴盖的颤', pedal: '那个不肯落的音', seat: '那张太窄的椅子', bet: '那局没打完的赌', mirror: '镜子里的我们', last: '最后那一下', blind: '那片黑', ribbon: '那条丝带', feather: '那片羽毛', vibe: '那点细颤', slow: '你那样慢', mid: '你不紧不慢的样子', fast: '你那样急' };
+      const BOND = {
+        lin: { meet: ['这次她没有等你开口，自己把袖口解开了，解完才想起来脸红：“……我记得你喜欢这样。”', '她牵起你的手，熟门熟路地放到自己腰上，像把一把尺放回原处。“从这里开始，”她说，“我量过了，最近。”', '门还没关严，她已经贴了上来，额头抵着你的肩：“我白天什么都没画成。满张纸，都是你。”'],
+          recall: (z, x) => '“上次在' + z + '……”她声音很轻，“后来我一直在想' + x + '。想得把图都画反了。”',
+          want: ['她捏着你的衣角，鼓足勇气才抬头：“今天……能不能听我一次？”', '“这回我不等你安排了。”她把你按坐下来，自己先红了耳朵，手却没有停，“我想要这个。”'],
+          linger: ['她不再量了，闭着眼也知道你在哪儿。她的唇一路找下来，一处都没有走错。', '她把你的手拉到毛衣底下，按住，不许走：“这里没有画在图上，只有你知道。”', '她攀着你的肩，说了一个她从来不说的字：“还要。”说完，又说了一遍，一遍比一遍不讲道理。'],
+          peak: '她不再是那卷需要人展开的图纸。她自己起身，自己推开一扇又一扇门，拉着你一间一间跑过去，把所有的灯全都打开。整栋房子亮得像要飞起来，而她站在最亮的地方，喊你的名字，一点也不怕回声。' },
+        shen: { meet: ['她还是紧张，不过这次是笑着紧张的：“我今天没有带录音笔。我想，自己记就够了。”', '她踮脚搂住你的脖子，一口气亲了三下，才想起来问：“可以吗？”然后不等你答，又亲了一下。', '她把灯留着，直直地看着你，一颗一颗解自己的扣子：“以前我总关灯。现在，我想看着你看我。”'],
+          recall: (z, x) => '“我现在一经过' + z + '就会脸热。”她把滚烫的脸贴在你颈边，“都怪' + x + '。”',
+          want: ['她在你耳边说了一句话，说得太小声，你让她再说一次。她闭上眼，又说了一次，这回很清楚。', '“我列了一张单子。”她居然真的拿了出来，纸折得很小，“从第一条开始，好不好？”'],
+          linger: ['她主动吻下来，吻得又深又认真，像要把以前没敢的都补上。', '你逗她，停在半路。从前她会忍着，现在她抓住你的手，自己带了过去。', '“我不躲了，”她喘得厉害，眼睛却亮得惊人，“你看，我一点都不怕了。……再来。”'],
+          peak: '她早就学会了游泳，今晚她要往深处去。浪一个接一个地扑过来，她迎着，笑着，喊着，把你也一起拖进去。沉到最底下的时候，那里居然有光。她睁着眼睛，全都看见了。' },
+        gu: { meet: ['“老规矩。”她把眼镜摘了，放进你胸前的口袋，“今天你保管。”', '她进门时已经把头发散了下来，边走边脱外套，一路丢到你脚边：“我今天推了两个会。你最好值得。”', '她从背后抱住你，下巴搁在你肩上，一句话都没有说。算计了一整天的人，在你这里，懒得再算了。'],
+          recall: (z, x) => '“' + z + '那一笔，我复盘过了。”她的指尖在你胸口画着圈，“亏损的原因是' + x + '。建议……追加投入。”',
+          want: ['“今晚有一项议程。”她扯松你的领口，“只有一项，不接受修改。”', '她咬着你的耳垂，把想要的一字一句说完，末了补了一句：“别让我说第二遍。我会说得更难听。”'],
+          linger: ['她不再一笔一笔核对，整个人压过来，像把一辈子的存款一次取空。', '“这里，还有这里。”她抓着你的手，一处一处指给你看，像在移交全部的保险柜密码。', '你故意停下。她瞪着你，眼尾通红，声音全哑了：“……你敢停，我就让你破产。”'],
+          peak: '她不要账本了。她把它整个掀翻在地，数字哗啦啦滚得满屋都是，她踩着它们扑进你怀里。这一次没有盈亏，没有余额，只有两个人一起，痛痛快快地，把所有的明天都预支了。' },
+        xu: { meet: ['她锁好门，检查一遍，又检查一遍，然后把钥匙放进你手里：“这次，你拿着。”', '“五分钟到了我会说。”她说。五分钟到的时候，她把表扔进了抽屉。', '她什么都没有检查。她径直走向你，边走边解风衣，像一个终于到家的人。'],
+          recall: (z, x) => '“我去' + z + '查过，没有留下痕迹。”她停了停，“除了我脑子里。' + x + '，删不掉。”',
+          want: ['“我有一个问题，”她靠近，“你只能用行动回答。”', '“今天是独家专访。”她把你抵在墙上，手指点着你的胸口，“题目我定，时长我定，次数，也我定。”'],
+          linger: ['她吻你时不再听门外了。走廊里真有人走过，她只是把你搂得更紧。', '她把自己的手腕送到你唇边：“留一个。”从不肯留证据的人说，“留在这儿，我自己看。”', '“别管几点了。”她扣住你的后脑，不许你抬头，“今天的截稿时间，是天亮。”'],
+          peak: '这一次她没有找标题，也没有标点。整篇都是一口气写下来的，没有分段，没有停顿，写到纸外面去，写到桌上、墙上、你的背上。写完她把笔一扔，仰面躺着笑：“一个字都不改。”' },
+        jiang: { meet: ['她在琴凳上让出一半，拍了拍：“给你留的。”等你坐下，她干脆换了个地方坐，坐在你腿上。', '她哼着歌替你解扣子，每解一颗，换一个调，解到最后一颗，她忘了歌词。', '你一进门，她就把琴盖合上了：“今晚不弹给别人听了。”她捧住你的脸，“只给你一个人。”'],
+          recall: (z, x) => '“我把' + z + '那晚写成了曲子。”她把谱子藏到身后，“里面有一段，专门写' + x + '。……弹不出来，一弹手就软。”',
+          want: ['她牵着你的手，停在半路，红着脸说：“你猜，我想要哪一段？”没等你猜，她自己先说了。', '“以前总是问别人想听什么。”她跨坐上来，按住你的唇，“今天，我点歌。”'],
+          linger: ['她不再漏掉你等的那个音了。她把它弹得又重又长，看着你的反应，笑得有点坏。', '你们已经太熟，像练过千百遍的四手联弹，谁也不用数拍子，就知道下一下落在哪里。', '她不再咬着唇忍了。每一声都放了出来，高的，低的，断断续续的，比她弹过的任何曲子都好听。'],
+          peak: '她把整架琴都打开了。不是夜曲，是一场她从来不敢弹的、又快又疯的东西，左手追着右手，汗水滴在琴键上。弹到最高处，弦断了一根，她大笑着，没有停。' },
+        su: { meet: ['她隔着老远就朝你晃酒瓶：“老位置，老口味。”走近了才压低声音，“老毛病，想你。”', '她连酒都懒得倒了，直接对着瓶口喝一口，喂给你：“省一道工序。咱俩谁跟谁。”', '她难得没有笑，把你拉进门就抱住，抱了很久。“没事，”她闷声说，“就是突然发现，我不想跟别人喝了。”'],
+          recall: (z, x) => '“' + z + '那回，我记在酒单上了。”她眨眨眼，“年份：那一夜。余味：' + x + '。评分嘛……满分不够用。”',
+          want: ['“今天店主特选，不许换。”她拽着你的皮带往里走，回头笑，“也不许剩。”', '她把你推进椅子里，俯身撑住扶手，酒香把你围得严严实实：“我想了一整天，想得口干舌燥。你，负责。”'],
+          linger: ['她不玩花样了，捧住你的脸，吻得又凶又认真，像要把一整窖的好酒一夜喝光。', '她引着你的手，从系带到裙扣，一样一样教你怎么开她这一瓶。你早就会了，可她喜欢再教一次。', '“别停、别停。”她笑不出来了，手指在你背上抓出几道红，“谁停，谁是小狗……”'],
+          peak: '这一瓶她藏了很多年，跟谁都没提过。今晚她自己把瓶塞咬开了。酒冲出来，淋了你们满头满脸，又甜又烈，烧得整座酒窖都在晃。她搂着你的脖子，醉得一塌糊涂：“完了，”她说，“这辈子戒不掉了。”' },
+        wen: { meet: ['“我今天没有准备任何问题。”她把本子留在了门外，“只准备了我自己。”', '她一见你就笑了，伸手把你的衣领理好，又把它弄乱：“我以前劝别人克制。真是大言不惭。”', '她没有寒暄，直接把额头靠在你胸口。“说不出理由，”她说，“也不想找。抱我。”'],
+          recall: (z, x) => '“我诊断过自己了。”她靠在你耳边，“病因：' + z + '。症状：反复想起' + x + '。治疗方案……就是你。”',
+          want: ['“通常是我问别人想要什么。”她握住你的手，慢慢往下带，“现在我告诉你，我想要什么。”', '她把每一个要求都说得清楚、平静、完整，像在念处方。只有耳根，红得不像话。'],
+          linger: ['她睁着眼睛吻你。不是在观察，是舍不得闭上。', '“这里，慢一点。”“这里，重一点。”她教得很耐心，教到后来，话都说不成句了。', '她把脸埋进你颈窝，咬了一口，不轻。“对不起，”她喘着笑，“……没有对不起。”'],
+          peak: '没有玻璃，也没有记录的人了。她就是那场大火本身，烧掉了所有她替别人保管的秘密、所有得体的句子。火光里她仰起头，喊了出来，那声音又野又亮，她自己听见，愣了一下，然后笑着，又喊了一声。' },
+        lu: { meet: ['她在门边站定，没有巡视，也没有报告，只是把外套递给你，像交班：“今晚归你。”', '她反手关上门，顺势把你困在门和自己之间，嘴角难得弯了一下：“抓到了。”', '她在你面前从不佩剑了。她走过来，低下头，把后颈露给你，像一头认了主人的猛兽。'],
+          recall: (z, x) => '“' + z + '那次之后，我训练走神。”她面无表情，耳朵却红了，“原因是' + x + '。已自罚五十个俯卧撑。没有用。”',
+          want: ['“我有请求。”她站得笔直，说得像在汇报，可说到一半，目光就从你的眼睛滑到了嘴唇。', '她单手把你抱起来，放到桌沿，双手撑在你身侧，一字一顿：“今天，我要先手。”'],
+          linger: ['她不再试探距离，一步就进到最里面，稳、准、狠，吻得你往后仰，又被她一把捞了回来。', '你碰到她后颈，她整个人就低了下来，喉咙里滚出一声低低的、满足的声音，自己都没有察觉。', '“抱紧，”她哑着嗓子说，“别怕弄疼我。”停了一下，“……我喜欢。”'],
+          peak: '她扔掉了剑，扔掉了门，扔掉了所有要守的东西，像一匹终于冲出围栏的马，载着你，在没有边界的原野上狂奔。风大得听不见彼此的声音，她却在风里一遍一遍地喊你，直到天边亮起来。' }
+      };
+      function bondOf(id) { return (state.bonds && state.bonds[id]) || { n: 0, last: null }; }
+      function bondTier(id) { const n = bondOf(id).n; return n >= 5 ? 3 : n >= 3 ? 2 : n >= 1 ? 1 : 0; }
+      // 放得开以后，原本勉强的也愿意试；她明确拒绝的，始终是拒绝
+      function loosen(charId, kind) { return kind === 'cool' && bondTier(charId) >= 2 ? 'ok' : kind; }
+      function heatOf(id) { return bondTier(id) >= 2 ? BOND[id] : HEAT[id]; }
+      function bondGreeting(n, char) {
+        const tier = bondTier(char.id), b = bondOf(char.id);
+        if (!tier || !willing(n)) return;
+        if (n.step === 1) { n.dialogue = BOND[char.id].meet[tier - 1]; n.expr = ['还记得上一次', '熟稔地靠近你', '眼里只有你'][tier - 1]; return; }
+        if (n.step !== 2) return;
+        const last = b.last;
+        if (last && ROOMS[last.zone]) n.dialogue = BOND[char.id].recall(ROOMS[last.zone].name, BOND_THING[last.scene] || BOND_THING[last.toy] || BOND_THING[last.pace] || '你的手');
+        if (tier >= 2) {
+          const likes = [...ACT_PREF[char.id].like, ...MORE_PREF[char.id].like].filter(x => applySceneBias('like', x) === 'like'), pool = likes.filter(x => !last || x !== last.act);
+          n.wish = (pool.length ? pool : likes)[b.n % Math.max(1, (pool.length ? pool : likes).length)] || null;
+          if (n.wish) n.dialogue += '\n' + BOND[char.id].want[tier - 2];
+        }
+      }
+      function deepenBond(n, char) {
+        const old = bondTier(char.id), b = bondOf(char.id);
+        state.bonds = Object.assign({}, state.bonds, { [char.id]: { n: b.n + 1, last: { zone: state.player.zone, act: n.act, pace: n.pace || null, toy: n.toy || null, scene: n.scene || null } } });
+        const now = bondTier(char.id);
+        if (now > old) { addLog('【亲近】' + char.name + '和你' + BOND_NAMES[now] + '。', 'info'); addMemory(char.id, '她和你' + BOND_NAMES[now] + '。'); }
+      }
+
       // 束缚与支配：第一步总是先确认分寸，之后才谈别的
       const SCENE_STEPS = {
         bind: [['check', '试松紧'], ['wait', '让她等'], ['near', '差一点'], ['free', '解开她']],
@@ -3540,15 +3613,15 @@
         } else if (move.indexOf('act:') === 0) {
           const actId = move.slice(4);
           if (n.step !== 2 || !willing(n) || n.compliance < 55 || n.act || !(ACTS.some(x => x.id === actId) || MORE_ACTS.some(x => x.id === actId))) return;
-          resolveAsk(n, char, actId, applySceneBias(actPrefKind(char.id, actId), actId), 'actTried', 'act', 'actMood');
+          resolveAsk(n, char, actId, applySceneBias(loosen(char.id, actPrefKind(char.id, actId)), actId), 'actTried', 'act', 'actMood');
         } else if (move.indexOf('pace:') === 0) {
           const actId = move.slice(5);
           if (n.step !== 2 || !willing(n) || n.compliance < 55 || n.pace || !PACES.some(x => x.id === actId)) return;
-          resolveAsk(n, char, actId, applySceneBias(prefKind(PACE_PREF, char.id, actId), actId), 'paceTried', 'pace', 'paceMood');
+          resolveAsk(n, char, actId, applySceneBias(loosen(char.id, prefKind(PACE_PREF, char.id, actId)), actId), 'paceTried', 'pace', 'paceMood');
         } else if (move.indexOf('toy:') === 0) {
           const actId = move.slice(4);
           if (n.step !== 2 || !willing(n) || n.compliance < 55 || n.toy || !TOYS.some(x => x.id === actId)) return;
-          resolveAsk(n, char, actId, applySceneBias(prefKind(TOY_PREF, char.id, actId), actId), 'toyTried', 'toy', 'toyMood');
+          resolveAsk(n, char, actId, applySceneBias(loosen(char.id, prefKind(TOY_PREF, char.id, actId)), actId), 'toyTried', 'toy', 'toyMood');
         } else if (move.indexOf('scene:') === 0) {
           const actId = move.slice(6);
           const scene = SCENES.find(x => x.id === actId);
@@ -3563,6 +3636,7 @@
           n.step += 1; n.noise = Math.min(100, Math.round(n.noise + (state.player.zone === 'basement' ? 6 : 16) * noiseMult));
           const pack = getDialoguePack(char, n.step, state.player.zone);
           n.expr = pack.expr; n.dialogue = pack.text;
+          bondGreeting(n, char);
           spawnRipple(char.nx, char.ny, CHAR_COLORS[char.id]);
           if (n.step === 1 || n.step === 2) {
             state.characters.filter(c => c.zone === state.player.zone && c.id !== char.id).forEach(witnessNegotiation);
@@ -3573,13 +3647,17 @@
             const warm = n.actMood === 'like';
             gainTrust(char, warm ? 6 : n.actMood === 'cool' ? 1 : 4); gainDep(char, warm ? 8 : n.actMood === 'cool' ? 3 : 6);
             const extra = [n.pace && ('节奏：' + actLabel(n.pace)), n.toy && ('道具：' + actLabel(n.toy)), n.scene && ('场面：' + actLabel(n.scene))].filter(Boolean).join(' · ');
-            const peak = roomMoodLine() + '\n' + (extra ? extra + '\n' : '') + (n.sceneMood !== 'cool' && SCENE_AFTER[n.scene] ? SCENE_AFTER[n.scene] + '\n' : '') + (n.actMood === 'cool' || n.sceneMood === 'cool' ? '她到了，却像隔着一层没有化开的雨。\n' : '') + (n.found ? '你又回到她的' + findNamed(TOUCH, TOUCH_SECRET[char.id]).label + '。她早就在等。\n' : '') + ((n.sceneDone || []).length > 1 ? (n.scene === 'sm' ? '那个约好的词，她一直没有用上。' : n.sceneDone.includes('free') ? '她手腕上那圈浅红，成了今夜唯一的首饰。' : '带子还系着。她说，先别解。') + '\n' : '') + HEAT[char.id].peak;
+            const peak = roomMoodLine() + '\n' + (extra ? extra + '\n' : '') + (n.sceneMood !== 'cool' && SCENE_AFTER[n.scene] ? SCENE_AFTER[n.scene] + '\n' : '') + (n.actMood === 'cool' || n.sceneMood === 'cool' ? '她到了，却像隔着一层没有化开的雨。\n' : '') + (n.found ? '你又回到她的' + findNamed(TOUCH, TOUCH_SECRET[char.id]).label + '。她早就在等。\n' : '') + ((n.sceneDone || []).length > 1 ? (n.scene === 'sm' ? '那个约好的词，她一直没有用上。' : n.sceneDone.includes('free') ? '她手腕上那圈浅红，成了今夜唯一的首饰。' : '带子还系着。她说，先别解。') + '\n' : '') + heatOf(char.id).peak;
             n.dialogue = (warm ? '她伏在你肩上，比刚才更近。\n' : '她伏在你肩上，很久没有说话，心跳还没有慢下来。\n') + pack.text;
             if (state.momentsOff) n.dialogue = peak + '\n' + pack.text;
             else showMoment(artLampOut(char.id), '灯灭了', peak);
           } else if (n.step === 3 && willing(n) && n.act && n.actMood === 'cool') {
             n.dialogue = '她整理衣袖，语气淡了些。“下次，先问我想要哪一种。”\n' + pack.text;
           }
+        } else if (move === 'wish') {
+          if (n.step !== 2 || !n.wish || n.act || !willing(n) || n.compliance < 55) return;
+          resolveAsk(n, char, n.wish, 'like', 'actTried', 'act', 'actMood');
+          gainTrust(char, 3); gainDep(char, 3); n.expr = '得偿所愿，笑意藏也藏不住';
         } else if (move.indexOf('play:') === 0) {
           doSceneStep(n, char, move.slice(5));
         } else if (move.indexOf('touch:') === 0) {
@@ -3598,7 +3676,7 @@
         } else if (move === 'linger') {
           n.linger = n.linger || 0;
           if (n.step !== 2 || n.linger >= 3 || !willing(n) || n.compliance < 55) return;
-          n.dialogue = HEAT[char.id].linger[n.linger]; n.expr = ['视线落在你的唇上', '呼吸越来越乱', '指尖收紧，不肯松开'][n.linger];
+          n.dialogue = heatOf(char.id).linger[n.linger]; n.expr = ['视线落在你的唇上', '呼吸越来越乱', '指尖收紧，不肯松开'][n.linger];
           n.linger += 1; n.tension = Math.min(100, n.tension + 14); n.noise = Math.min(100, Math.round(n.noise + 12 * noiseMult));
           gainDep(char, 7); gainTrust(char, 3); checkEvolution(char);
           playTone('beat'); vibrate([20, 60, 20]);
@@ -3628,6 +3706,7 @@
           if (!n.stopped) char.intimacyCount += 1;
           if (move === 'finish_warm') { gainTrust(char, 8); gainDep(char, 14); }
           else { gainDep(char, 6); char.alert = Math.min(100, char.alert + 8); }
+          if (willing(n) && n.act && n.actMood !== 'cool') deepenBond(n, char);
           if (willing(n) && n.act && n.actMood !== 'cool') state.afterglow = [...(state.afterglow || []).filter(x => x !== char.id), char.id];
           checkEvolution(char);
           addRecord('intimacy', 'player', char.id, '在' + ROOMS[state.player.zone].name + '与' + char.name + (n.stopped ? '的交互中途止步' : '完成边界交互') +
@@ -4783,6 +4862,7 @@
           addChoice('继续：' + STEP_NAMES[n.step + 1], n.compliance < 55 ? '配合需达 55' : '', 'main', 'advance');
         } else if (n.step === 2) {
           if (willing(n) && n.compliance >= 55) {
+            if (n.wish && !n.act) addChoice('依她：' + actLabel(n.wish), '她想要的', '', 'wish');
             // 四类只展开一类；选定后收起，结果留在分类名上
             const scenes = SCENES.filter(sceneAvailable);
             const groups = [
@@ -5139,7 +5219,7 @@
           const mems = (state.memories && state.memories[c.id]) || [];
           const memHtml = mems.length ? '<p class="note" style="margin-top:4px">' + mems.slice(0, 2).map(m => '· ' + m).join('<br>') + '</p>' : '';
           return '<div class="item" style="align-items:flex-start"><button type="button" class="face" data-portrait="' + c.id + '" aria-label="查看' + c.name + '立绘"><img class="face" src="' + ASSETS.chars[c.id] + '" alt="" /></button><div><h3>' + c.name + '<small>' + c.role + ' · ' +
-          (c.evolvedTrait ? c.trait + ' → ' + c.evolvedTrait : c.trait) + (pr ? ' · ' + pr.name : '') + '</small></h3><p>' + c.bio + '</p>' + memHtml + statsHtml(c) + (storyOf(c).step ? '<button type="button" class="reread" data-reread="' + c.id + '">' + storyHint(c) + ' · 重读</button>' : '<p class="note" style="margin-top:4px">' + storyHint(c) + '</p>') + '</div></div>';
+          (c.evolvedTrait ? c.trait + ' → ' + c.evolvedTrait : c.trait) + (pr ? ' · ' + pr.name : '') + '</small></h3><p>' + c.bio + '</p>' + memHtml + statsHtml(c) + (bondTier(c.id) ? '<p class="note" style="margin-top:4px">亲近 ' + bondOf(c.id).n + ' 次 · ' + BOND_NAMES[bondTier(c.id)] + '</p>' : '') + (storyOf(c).step ? '<button type="button" class="reread" data-reread="' + c.id + '">' + storyHint(c) + ' · 重读</button>' : '<p class="note" style="margin-top:4px">' + storyHint(c) + '</p>') + '</div></div>';
         }).join('');
 
         const route = computeRouteEval();
