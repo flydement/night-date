@@ -254,6 +254,7 @@
 
         <div id="quickRoomPills" class="rooms"></div>
         <div id="guide" class="guide hidden"><span id="guideText"></span><button id="btnGuideSkip" type="button">跳过</button></div>
+        <div id="questBar" class="guide hidden" style="color:var(--soft)"><span id="questText"></span><button id="btnQuestCheck" type="button" style="color:var(--brass)">查看</button></div>
         <div id="presentCharsList" class="pad"></div>
         <div class="pad">
           <div class="tools rule">
@@ -284,9 +285,13 @@
 
       <section id="tabNetwork" class="page hidden">
         <h2>关系</h2>
-        <p>实线是依赖，虚线是把柄，彩线是宾客间的同盟与隔阂</p>
+        <p>实线是依赖，虚线是把柄，彩线是同盟与隔阂 · 点头像直达私信</p>
         <svg id="networkSvg" viewBox="0 0 350 210"></svg>
         <h3 class="sub">把柄</h3>
+        <div class="filters">
+          <button data-lev-filter="all" type="button" class="lev-filter-btn on">全部</button>
+          <button data-lev-filter="mine" type="button" class="lev-filter-btn">我持有的</button>
+        </div>
         <div id="leverageActionList"></div>
         <h3 class="sub">人物</h3>
         <div id="charDossierList"></div>
@@ -306,7 +311,7 @@
         </div>
         <div id="logsList"></div>
         <details><summary>跨晚记录</summary><div id="recordsList"></div></details>
-        <details><summary>跨周目图鉴</summary><div id="albumView"></div></details>
+        <details><summary>跨周目图鉴与徽章</summary><div id="albumView"></div></details>
       </section>
     </main>
 
@@ -338,8 +343,9 @@
 
   <div id="sheetSave" class="veil hidden">
     <div class="sheet">
-      <div class="top"><h2>菜单</h2><button data-close-sheet="sheetSave" type="button">关闭</button></div>
+      <div class="top"><div><h2>菜单</h2><p id="menuSummary" class="note" style="margin-top:2px"></p></div><button data-close-sheet="sheetSave" type="button">关闭</button></div>
       <button id="btnToggleViewMode" type="button" class="opt"><span>画面</span><em id="viewModeLabel"></em></button>
+      <button id="btnToggleTone" type="button" class="opt"><span>氛围强度<small>浓郁模式增强心跳节奏与心理张力反馈</small></span><em id="toneLabel"></em></button>
       <button id="btnToggleSound" type="button" class="opt"><span>雨声与音效</span><em id="soundLabel"></em></button>
       <button id="btnToggleMoments" type="button" class="opt"><span>过场画面</span><em id="momentsLabel"></em></button>
       <button id="btnToggleCalm" type="button" class="opt"><span>限时抉择</span><em id="calmLabel"></em></button>
@@ -796,6 +802,10 @@
         p.lockedRooms = Object.assign({ study: false, basement: false, balcony: false }, p.lockedRooms || {});
         p.chains = p.chains || {};
         p.pairShift = p.pairShift || {};
+        p.rumor = Math.max(0, Math.min(100, Number(p.rumor) || 0));
+        p.questsDone = Number(p.questsDone) || 0;
+        p.levFilter = p.levFilter === 'mine' ? 'mine' : 'all';
+        p.intenseTone = !!p.intenseTone;
         p.discoveredClues = Array.isArray(p.discoveredClues) ? p.discoveredClues : [];
         p.records = Array.isArray(p.records) ? p.records : [];
         p.logs = Array.isArray(p.logs) ? p.logs : [];
@@ -817,15 +827,76 @@
       function loadAlbum() {
         try {
           const raw = localStorage.getItem(ALBUM_KEY);
-          if (raw) return Object.assign({ endings: [], events: [], traits: [], moments: [], clues: [] }, JSON.parse(raw));
+          if (raw) return Object.assign({ endings: [], events: [], traits: [], moments: [], clues: [], badges: [] }, JSON.parse(raw));
         } catch (e) {}
-        return { endings: [], events: [], traits: [], moments: [], clues: [] };
+        return { endings: [], events: [], traits: [], moments: [], clues: [], badges: [] };
       }
       function markAlbum(cat, val) {
         if (!val) return;
         const a = loadAlbum();
         if (!Array.isArray(a[cat])) a[cat] = [];
         if (!a[cat].includes(val)) { a[cat].push(val); try { localStorage.setItem(ALBUM_KEY, JSON.stringify(a)); } catch (e) {} }
+      }
+      const BADGES = [
+        { id: 'first_clue', label: '初探端倪', test: () => state.discoveredClues.length >= 1 },
+        { id: 'all_clues', label: '蛛丝马迹', test: () => state.discoveredClues.length >= Object.keys(ROOM_CLUES).length },
+        { id: 'all_guests', label: '八人齐聚', test: () => state.characters.length >= 8 },
+        { id: 'clean_run', label: '克制守界', test: () => state.records.filter(r => r.type === 'intimacy').length >= 2 && !state.records.some(r => r.type === 'transgression' || (r.type === 'debt' && !r.resolved)) },
+        { id: 'secret_door', label: '暗门庇护', test: () => !!(state.perks && state.perks.hiddenDoorUnlocked) },
+        { id: 'trust_bond', label: '卸下防备', test: () => state.characters.some(c => c.trust >= 85) },
+        { id: 'quest_maker', label: '善解人意', test: () => (state.questsDone || 0) >= 2 },
+        { id: 'dawn_reach', label: '熬过长夜', test: () => !!state.dawnEnded }
+      ];
+      function evaluateBadges() {
+        const a = loadAlbum();
+        let unlocked = 0;
+        BADGES.forEach(b => {
+          if (!a.badges.includes(b.id) && b.test()) {
+            markAlbum('badges', b.id);
+            unlocked += 1;
+            showToast('解锁成就徽章：' + b.label, 'info');
+          }
+        });
+        return unlocked;
+      }
+      function bumpRumor(delta, reason) {
+        const before = state.rumor || 0;
+        state.rumor = Math.max(0, Math.min(100, before + delta));
+        if (before < 60 && state.rumor >= 60) {
+          addLog('【宅内风声】传闻开始蔓延（风声 ' + state.rumor + '），各处暴露风险上升。' + (reason ? '（' + reason + '）' : ''), 'warn');
+          showToast('宅内风声升至 ' + state.rumor + '，建议收敛或断电降温', 'warn');
+        }
+      }
+      function rollQuest() {
+        const pool = state.characters.filter(c => !c.restrained);
+        if (!pool.length) { state.quest = null; return; }
+        const c = pool[Math.floor(Math.random() * pool.length)];
+        const opts = [
+          { kind: 'coffee', label: c.name + '想要一杯餐厨现磨咖啡', zone: 'kitchen' },
+          { kind: 'lock', label: '在书房或露台反锁一次房门，留出安静空间', zone: 'study' },
+          { kind: 'visit', label: '去' + ROOMS[c.zone].name + '和' + c.name + '聊一聊', zone: c.zone }
+        ];
+        const undiscovered = Object.keys(ROOM_CLUES).find(z => !state.discoveredClues.includes(ROOM_CLUES[z].id));
+        if (undiscovered) opts.push({ kind: 'clue', label: '调查' + ROOMS[undiscovered].name + '的证物', zone: undiscovered });
+        const q = opts[Math.floor(Math.random() * opts.length)];
+        state.quest = { charId: c.id, kind: q.kind, label: q.label, zone: q.zone, done: false };
+      }
+      function checkQuest(kind, targetId) {
+        const q = state.quest;
+        if (!q || q.done || q.kind !== kind) return;
+        if (kind === 'coffee' && targetId !== q.charId) return;
+        if (kind === 'visit' && targetId !== q.charId) return;
+        q.done = true;
+        state.questsDone = (state.questsDone || 0) + 1;
+        const c = getChar(q.charId);
+        if (c) {
+          gainTrust(c, 10); c.alert = Math.max(0, c.alert - 10);
+          pushIncomingDm(c.id, '谢谢你记得这件事。今晚有你在，我安心多了。');
+        }
+        bumpRumor(-8);
+        addLog('【委托完成】完成了「' + q.label + '」，风声回落，关系更近一步。', 'info');
+        showToast('委托完成！风声 -8', 'info');
+        evaluateBadges();
       }
       function pairKey(a, b) { return [a, b].sort().join('+'); }
       function pairScore(a, b) { const k = pairKey(a, b); return (PAIR_BIAS[k] || 0) + ((state.pairShift && state.pairShift[k]) || 0); }
@@ -999,6 +1070,7 @@
         const others = state.characters.filter(c => c.zone === zoneId && !inTalk(c.id));
         if (others.length > 0) risk += 28;
         if (state.negotiation && zoneId === state.player.zone) risk += Math.round(state.negotiation.noise * 0.35);
+        risk += Math.round((state.rumor || 0) * 0.15);
         return Math.max(4, Math.min(98, risk));
       }
 
@@ -1033,6 +1105,7 @@
         }
         if (!advanceMinutes(10)) return;
         state.modifierId = 'blackout';
+        bumpRumor(-12);
         state.characters.forEach(c => c.alert = Math.min(100, c.alert + 10));
         addLog('【环境操控】你在地下室拉下了老式配电闸！全宅陷入昏暗，暴露风险骤降 22%，但全员警觉上升。', 'warn');
         pushIncomingDm('xu', '刚刚跳闸了？你在地下室动了配电箱吧。别玩太火。');
@@ -1154,6 +1227,7 @@
           gainDep(target, 12);
           const debt = state.records.find(r => r.type === 'debt' && r.holderId === target.id && !r.resolved);
           if (debt) debt.resolved = true;
+          bumpRumor(-8);
           checkEvolution(target);
           pushIncomingDm(target.id, '你真的愿意把这件事压下去？……好，算我欠你一个人情。');
           addLog('【私下交易】你向' + target.name + '归还了把柄筹码，换取了大幅信任与人情。', 'info');
@@ -1205,6 +1279,7 @@
         spawnRipple(state.player.nx, state.player.ny, '#fbbf24');
         playTone('ok');
         showToast('获得证物：' + clue.title + '（-15分钟）', 'info');
+        checkQuest('clue'); evaluateBadges();
         saveState(); renderUI();
       }
 
@@ -1289,6 +1364,7 @@
         pushIncomingDm(witnessChar.id, '刚才在' + ROOMS[state.player.zone].name + '那一幕我全都看到了。我们最好找时间谈谈。');
         spawnRipple(witnessChar.nx, witnessChar.ny, '#fb7185');
         playTone('danger'); vibrate([45, 35, 65]);
+        bumpRumor(14, '有人目击');
         showToast('' + witnessChar.name + '目击了现场！把柄已写入图谱', 'danger');
       }
 
@@ -2546,7 +2622,8 @@
             }
           }
         }
-        const noiseMult = (state.player.zone === 'basement' && state.perks && state.perks.basementSoundproof) ? 0.5 : 1.0;
+        const noiseMult = ((state.player.zone === 'basement' && state.perks && state.perks.basementSoundproof) ? 0.5 : 1.0) * (state.modifierId === 'storm' ? 0.65 : 1.0);
+        if (state.intenseTone && (move === 'whisper' || move === 'linger')) { n.tension = Math.min(100, n.tension + 4); vibrate([16, 42, 16]); }
 
         const sootheLines = {
           lin:  { expr: '轻轻点了点头，指尖松开毛衣袖口', text: '“你这样放慢节奏，我反而更容易听你的……你说下一步怎么做，我就照做。”' },
@@ -2611,6 +2688,7 @@
           n.expr = '捧着温热杯壁，神情放松下来';
           n.dialogue = '“刚好有点凉，谢谢。和你待着比我想象的轻松。”';
           addLog('【道具互动】你向' + char.name + '递上一杯热咖啡。', 'info'); playTone('ok');
+          checkQuest('coffee', char.id);
         } else if (move === 'give_flower') {
           if (!state.items || state.items.flower <= 0) { showToast('当前没有花束，可在花园「修剪绣球」', 'warn'); return; }
           state.items.flower -= 1;
@@ -2744,7 +2822,9 @@
             (n.scene ? '，场面：' + actLabel(n.scene) : '') +
             (n.conditions.length ? '，约定：' + n.conditions.map(id => condLabel(id, char.id)).join('、') : '') + '。');
           addLog('【归档】与' + char.name + '的本轮交互已写入跨晚档案。', 'info');
-          if (!n.stopped && !n.crossed) checkJealousy([char.id]);
+          if (!n.stopped && !n.crossed) { checkJealousy([char.id]); checkQuest('visit', char.id); }
+          if (n.crossed) bumpRumor(12, '越界违约');
+          evaluateBadges();
           state.negotiation = null; showToast('已归档至跨晚档案', 'info'); playTone('ok');
         }
         saveState(); renderUI();
@@ -2881,6 +2961,7 @@
         if (target) { target.trust = Math.max(0, target.trust - 30); target.alert = Math.min(100, target.alert + 30); checkEvolution(target); }
         state.characters.forEach(c => { if (c.id !== rec.targetId) c.alert = Math.min(100, c.alert + 12); });
         addLog('【把柄泄露】关于' + (target ? target.name : '目标') + '的秘密在宅内传开，全员警觉飙升！', 'danger');
+        bumpRumor(20, '把柄公开');
         if (target) pushIncomingDm(target.id, '是你把这件事捅出去的？好，这笔账我们慢慢算。');
         playTone('danger'); vibrate([50, 40, 70]); showToast('秘密已扩散！宅内关系网剧烈震荡', 'danger');
         saveState(); renderUI();
@@ -3087,11 +3168,15 @@
         applyRuleEffects();
         raiseCravings();
         raiseThreat();
+        bumpRumor(-6);
+        rollQuest();
+        evaluateBadges();
         pendingNextPhase = null;
         document.getElementById('nightReportModal').classList.add('hidden');
         updateRainAcoustics(); playTone('ok'); saveState(); renderUI();
         if (nextPhase === 'day' && nextNight >= 6 && !state.dawnEnded) {
           state.dawnEnded = true;
+          evaluateBadges();
           saveState();
           openEndingModal();
         }
@@ -3328,10 +3413,10 @@
           const from = pos[r.holderId] || pos.player, to = pos[r.targetId];
           if (to && from !== to) edges += line([from[0], from[1] + 5], [to[0], to[1] + 5], 'stroke="var(--brass)" stroke-dasharray="3 5"');
         });
-        const node = (p, label, img, id) => '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="30" fill="var(--bg)"/>' +
+        const node = (p, label, img, id) => '<g' + (id ? ' data-dm-jump="' + id + '" style="cursor:pointer"' : '') + '><circle cx="' + p[0] + '" cy="' + p[1] + '" r="30" fill="var(--bg)"/>' +
           (img ? '<clipPath id="clip_' + id + '"><circle cx="' + p[0] + '" cy="' + p[1] + '" r="26"/></clipPath><image href="' + img + '" x="' + (p[0] - 26) + '" y="' + (p[1] - 26) + '" width="52" height="52" clip-path="url(#clip_' + id + ')"/>' +
             '<text x="' + p[0] + '" y="' + (p[1] + 45) + '" text-anchor="middle" fill="var(--soft)" font-size="13">' + label + '</text>'
-            : '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="22" fill="none" stroke="var(--ink)" stroke-opacity=".4"/><text x="' + p[0] + '" y="' + (p[1] + 5) + '" text-anchor="middle" fill="var(--ink)" font-size="14">你</text>');
+            : '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="22" fill="none" stroke="var(--ink)" stroke-opacity=".4"/><text x="' + p[0] + '" y="' + (p[1] + 5) + '" text-anchor="middle" fill="var(--ink)" font-size="14">你</text>') + '</g>';
         document.getElementById('networkSvg').innerHTML = edges + node(pos.player, '你') + state.characters.map(c => node(pos[c.id], c.name, ASSETS.chars[c.id], c.id)).join('');
       }
 
@@ -3573,10 +3658,16 @@
         $('hudClockBadge').textContent = dayLabel() + ' ' + formatClock(state.minutes);
         $('hudModifierBadge').textContent = getMod().label;
         $('viewModeLabel').textContent = state.viewMode === 'cinematic' ? '实景' : '平面图';
+        $('toneLabel').textContent = state.intenseTone ? '浓郁' : '克制';
+        $('menuSummary').textContent = dayLabel() + ' · 风声 ' + (state.rumor || 0) + ' · 证物 ' + state.discoveredClues.length + '/' + Object.keys(ROOM_CLUES).length + ' · 委托 ' + (state.questsDone || 0);
         $('calmLabel').textContent = state.calmMode ? '关' : '开';
         $('momentsLabel').textContent = state.momentsOff ? '关' : '开';
         $('soundLabel').textContent = state.soundEnabled ? '开' : '关';
         $('btnTogglePausePatrol').textContent = state.patrolPaused ? '恢复走动' : '暂停走动';
+        const q = state.quest;
+        const showQ = !!(q && !q.done && state.guideStep >= GUIDE.length);
+        $('questBar').classList.toggle('hidden', !showQ);
+        if (showQ) $('questText').textContent = '委托：' + q.label;
 
         // 谈话时只留人物、台词与选项
         const s = state.share, o = state.orders, talking = !!(n || s || o);
@@ -3693,9 +3784,10 @@
         renderNetworkSvg();
 
         const activeLevs = state.records.filter(x => x.type === 'leverage' && !x.resolved);
+        const shownLevs = state.levFilter === 'mine' ? activeLevs.filter(x => x.holderId === 'player') : activeLevs;
         const levList = $('leverageActionList');
-        levList.innerHTML = activeLevs.length ? '' : '<p class="empty">还没有人的把柄。</p>';
-        activeLevs.forEach(rec => {
+        levList.innerHTML = shownLevs.length ? '' : '<p class="empty">' + (state.levFilter === 'mine' ? '你手里目前没有把柄。' : '还没有人的把柄。') + '</p>';
+        shownLevs.forEach(rec => {
           const row = document.createElement('div');
           row.className = 'item';
           row.innerHTML = '<div><p>' + rec.summary.replace(/^[^：]{2,6}：/, '') + '</p></div>';
@@ -3738,18 +3830,20 @@
         const route = computeRouteEval();
         $('routeBadge').textContent = route.title;
         $('routeDesc').textContent = route.desc;
-        $('archiveStats').textContent = '证物 ' + state.discoveredClues.length + '/' + Object.keys(ROOM_CLUES).length + ' · 越界与债务 ' + state.records.filter(x => x.type === 'transgression' || (x.type === 'debt' && !x.resolved)).length + ' · 把柄 ' + activeLevs.length;
+        $('archiveStats').textContent = '风声 ' + (state.rumor || 0) + ' · 证物 ' + state.discoveredClues.length + '/' + Object.keys(ROOM_CLUES).length + ' · 越界与债务 ' + state.records.filter(x => x.type === 'transgression' || (x.type === 'debt' && !x.resolved)).length + ' · 把柄 ' + activeLevs.length;
         $('cluesFoundList').innerHTML = state.discoveredClues.map(cid => {
           const c = Object.values(ROOM_CLUES).find(x => x.id === cid);
           return c ? '<div class="item"><div><h3>' + c.title + '</h3><p>' + c.desc + '</p><p class="note">' + c.effectText + '</p></div></div>' : '';
         }).join('') || '<p class="empty">还没有找到证物。</p>';
 
         const alb = loadAlbum();
+        const badgeNames = BADGES.filter(b => (alb.badges || []).includes(b.id)).map(b => b.label);
         $('albumView').innerHTML = '<div class="album-box">' +
           '<div class="album-card"><b>证物收集</b><strong>' + alb.clues.length + ' / ' + Object.keys(ROOM_CLUES).length + '</strong></div>' +
           '<div class="album-card"><b>夜末事件</b><strong>' + alb.events.length + ' / ' + NIGHT_EVENTS.length + '</strong></div>' +
-          '<div class="album-card"><b>倾向演变</b><strong>' + alb.traits.length + ' 种</strong></div>' +
+          '<div class="album-card"><b>成就徽章</b><strong>' + badgeNames.length + ' / ' + BADGES.length + '</strong></div>' +
           '<div class="album-card"><b>终局路线</b><strong>' + alb.endings.length + ' 项</strong></div>' +
+          '<div class="album-card full"><b>已解锁徽章</b><span>' + (badgeNames.length ? badgeNames.join(' · ') : '尚未解锁') + '</span></div>' +
           '<div class="album-card full"><b>过场剪影 · ' + alb.moments.length + ' 幕</b><span>' + (alb.moments.length ? alb.moments.join('、') : '尚未解锁') + '</span></div>' +
           (alb.endings.length ? '<div class="album-card full"><b>已达成终局</b><span>' + alb.endings.join('、') + '</span></div>' : '') +
           '</div>';
@@ -3762,6 +3856,7 @@
         [['tabScene', 'scene'], ['tabMessages', 'messages'], ['tabNetwork', 'network'], ['tabArchive', 'archive']].forEach(([id, k]) => $(id).classList.toggle('hidden', state.activeTab !== k));
         document.querySelectorAll('.nav-tab-btn').forEach(b => b.classList.toggle('on', b.dataset.tab === state.activeTab));
         document.querySelectorAll('.log-filter-btn').forEach(b => b.classList.toggle('on', b.dataset.logFilter === state.logFilter));
+        document.querySelectorAll('.lev-filter-btn').forEach(b => b.classList.toggle('on', b.dataset.levFilter === (state.levFilter || 'all')));
       }
 
       window.addEventListener('load', () => {
@@ -3786,6 +3881,15 @@
         showToast(dayLabel() + '剩余行动时间：' + left + ' 分钟（至 ' + formatClock(PHASE_LIMIT) + '）', left <= 45 ? 'warn' : 'info');
       });
       document.getElementById('btnToggleViewMode').addEventListener('click', () => { state.viewMode = state.viewMode === 'cinematic' ? 'map' : 'cinematic'; saveState(); renderUI(); });
+      document.getElementById('btnToggleTone').addEventListener('click', () => { state.intenseTone = !state.intenseTone; showToast(state.intenseTone ? '已切换为「浓郁」氛围模式' : '已切换为「克制」氛围模式', 'info'); saveState(); renderUI(); });
+      document.getElementById('btnQuestCheck').addEventListener('click', () => { if (state.quest && state.quest.zone) movePlayerTo(state.quest.zone); });
+      document.getElementById('networkSvg').addEventListener('click', e => {
+        const g = e.target.closest('[data-dm-jump]');
+        if (!g) return;
+        const cid = g.dataset.dmJump;
+        if (cid && state.dmThreads[cid]) { state.activeDmId = cid; state.activeTab = 'messages'; state.dmThreads[cid].unread = 0; saveState(); renderUI(); }
+      });
+      document.querySelectorAll('.lev-filter-btn').forEach(b => b.addEventListener('click', () => { state.levFilter = b.dataset.levFilter; saveState(); renderUI(); }));
       document.getElementById('btnGuideSkip').addEventListener('click', () => { state.guideStep = GUIDE.length; saveState(); renderUI(); });
       document.getElementById('btnMomentClose').addEventListener('click', () => document.getElementById('moment').classList.add('hidden'));
       document.getElementById('btnToggleCalm').addEventListener('click', () => { state.calmMode = !state.calmMode; saveState(); renderUI(); });
@@ -3802,6 +3906,7 @@
         state.lockedRooms[z] = true;
         addLog('【临场反应】你在互动间隙顺手反锁了' + ROOMS[z].name + '房门，阻断了走廊巡逻。', 'info');
         playTone('ok'); showToast('已顺手反锁' + ROOMS[z].name + '房门', 'info');
+        checkQuest('lock');
         saveState(); renderUI();
       });
       document.getElementById('btnToggleDoorLock').addEventListener('click', () => {
@@ -3810,6 +3915,7 @@
         if (!advanceMinutes(5)) return;
         state.lockedRooms[z] = !state.lockedRooms[z];
         addLog(ROOMS[z].name + (state.lockedRooms[z] ? '已反锁，可阻挡常规巡逻推门。' : '已解除反锁。'), 'info');
+        if (state.lockedRooms[z]) checkQuest('lock');
         playTone('ok'); saveState(); renderUI();
       });
       document.getElementById('btnListenStep').addEventListener('click', () => {
