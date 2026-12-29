@@ -207,9 +207,10 @@
     .fuse { height: 2px; background: var(--line); } .fuse i { display: block; height: 2px; background: var(--rose); transform-origin: left; }
     #appShell.tense::after { content: ""; position: fixed; inset: 0; z-index: 30; pointer-events: none; box-shadow: inset 0 0 120px 30px rgba(90,20,18,.55); animation: pulse 1s ease-in-out infinite; } @keyframes pulse { 50% { opacity: .45; } }
     #btnMomentMore { margin-bottom: 10px; } #negDialogueText { white-space: pre-line; }
-    #moment { position: fixed; z-index: 45; inset: 0; left: 50%; width: 100%; max-width: 448px; transform: translateX(-50%); display: flex; flex-direction: column; background: var(--bg); animation: appear .5s ease-out; }
-    #momentArt { position: relative; flex: 1; overflow: hidden; } #momentArt svg { display: block; width: 100%; height: 100%; } #momentArt::after { content: ""; position: absolute; inset: 60% 0 0; background: linear-gradient(180deg, rgba(18,17,15,0), var(--bg)); }
-    #moment > div:last-child { padding: 4px 28px calc(36px + env(safe-area-inset-bottom, 0px)); } #moment h2 { font: 400 26px/1.4 var(--serif); letter-spacing: .04em; } #moment p { min-height: 48px; margin: 8px 0 24px; color: #c9c1b3; }
+    #moment { --bg: #12110f; --ink: #ebe5da; --soft: #c9c1b3; --line: rgba(235,229,218,.12); position: fixed; z-index: 45; inset: 0; left: 50%; width: 100%; max-width: 448px; transform: translateX(-50%); display: flex; flex-direction: column; background: #12110f; color: #ebe5da; animation: appear .5s ease-out; }
+    #momentArt { position: relative; flex: 1; overflow: hidden; } #momentArt svg { display: block; width: 100%; height: 100%; } #momentArt::after { content: ""; position: absolute; inset: 60% 0 0; background: linear-gradient(180deg, rgba(18,17,15,0), #12110f); }
+    #moment > div:last-child { padding: 4px 28px calc(36px + env(safe-area-inset-bottom, 0px)); } #moment h2 { font: 400 26px/1.4 var(--serif); letter-spacing: .04em; color: #ebe5da; } #moment p { min-height: 48px; margin: 8px 0 24px; color: #c9c1b3; }
+    #moment .btn.line { color: #ebe5da; border-color: rgba(235,229,218,.24); background: none; }
     .lamp { animation: glow 4s ease-in-out infinite; } @keyframes appear { from { opacity: 0; } }
     .face.held { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px #b9605a, 0 0 0 5px var(--bg), 0 0 0 6px #b9605a; }
 
@@ -789,19 +790,24 @@
       let dmDivertOpen = false;
       let levHandoverId = null;
 
+      function normalizeState(p) {
+        p.items = Object.assign({ wine: 0, coffee: 0, flower: 0, noisebox: 0, sheetmusic: 0 }, p.items || {});
+        p.perks = Object.assign({ studyDimmed: false, poolDimmed: false, curtainDrawn: false, basementSoundproof: false, rooftopScouted: false, hiddenDoorUnlocked: false, hiddenDoorReady: false }, p.perks || {});
+        p.lockedRooms = Object.assign({ study: false, basement: false, balcony: false }, p.lockedRooms || {});
+        p.chains = p.chains || {};
+        p.pairShift = p.pairShift || {};
+        p.discoveredClues = Array.isArray(p.discoveredClues) ? p.discoveredClues : [];
+        p.records = Array.isArray(p.records) ? p.records : [];
+        p.logs = Array.isArray(p.logs) ? p.logs : [];
+        return p;
+      }
+
       function loadState() {
         try {
           const raw = localStorage.getItem(STORAGE_KEY);
           if (raw) {
             const p = JSON.parse(raw);
-            if (p && p.player && Array.isArray(p.characters) && p.dmThreads) {
-              p.items = Object.assign({ wine: 0, coffee: 0, flower: 0, noisebox: 0, sheetmusic: 0 }, p.items || {});
-              p.perks = Object.assign({ studyDimmed: false, poolDimmed: false, curtainDrawn: false, basementSoundproof: false, rooftopScouted: false, hiddenDoorUnlocked: false, hiddenDoorReady: false }, p.perks || {});
-              p.lockedRooms = Object.assign({ study: false, basement: false, balcony: false }, p.lockedRooms || {});
-              p.chains = p.chains || {};
-              p.pairShift = p.pairShift || {};
-              return p;
-            }
+            if (p && p.player && Array.isArray(p.characters) && p.dmThreads) return normalizeState(p);
           }
         } catch (e) {}
         return createInitialState();
@@ -3850,9 +3856,15 @@
         if (!raw) { showToast('请先粘贴存档码', 'warn'); return; }
         try {
           const dec = JSON.parse(decodeURIComponent(escape(atob(raw))));
-          if (!dec || !dec.player || !Array.isArray(dec.characters)) throw new Error('bad');
-          state = dec; saveState(); renderUI(); closeSheet('sheetSave'); showToast('导入成功', 'info');
+          if (!dec || !dec.player || !Array.isArray(dec.characters) || !dec.dmThreads) throw new Error('bad');
+          state = normalizeState(dec); saveState(); renderUI(); closeSheet('sheetSave'); showToast('导入成功', 'info');
         } catch (e) { showToast('存档码无效', 'danger'); }
+      });
+
+      window.addEventListener('keydown', e => {
+        if (e.key !== 'Escape') return;
+        const hide = id => { const el = document.getElementById(id); if (el && !el.classList.contains('hidden')) { el.classList.add('hidden'); return true; } return false; };
+        hide('disguiseOverlay') || hide('moment') || hide('endingModal') || hide('sheetSave') || hide('sheetAction');
       });
 
       bindHoldButton(document.getElementById('btnResetGame'), () => {
