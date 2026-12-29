@@ -857,6 +857,38 @@
           ]
         },
         {
+          id: 'evt_bar_tab', title: '最后一杯没有人认领',
+          text: '吧台上留着一杯调好的酒，杯沿抹了细盐，杯垫上写着：“给今晚最会装作没事的人。”',
+          choices: [
+            { label: '喝掉它，把杯垫收进口袋（顾言依赖+6，风声+3）', apply: () => { bump('gu', { dep: 6 }); bumpRumor(3); addLog('【夜末抉择】酒比想象中烈。你抬头时，顾言正把视线移开。', 'info'); } },
+            { label: '倒掉酒，洗净杯子（风声-6）', apply: () => { bumpRumor(-6); addLog('【夜末抉择】你把杯子倒扣在架上，像今晚谁也没来过。', 'info'); } }
+          ]
+        },
+        {
+          id: 'evt_music_dark', title: '无人的琴房响了一声',
+          text: '琴房没有开灯，琴键却轻轻响了一声。推开门，只有琴凳还是温的。',
+          choices: [
+            { label: '坐下来，把那个音弹完（全员警觉-5）', apply: () => { state.characters.forEach(c => { c.alert = clamp100(c.alert - 5); }); addLog('【夜末抉择】你接着那个音弹了下去。走廊尽头，有人停住了脚步。', 'info'); } },
+            { label: '循着余温找过去（林澈信任+6，警觉+3）', apply: () => { bump('lin', { trust: 6, alert: 3 }); addLog('【夜末抉择】林澈站在楼梯口，手指还悬着：“我只会那一个音。”', 'info'); } }
+          ]
+        },
+        {
+          id: 'evt_gaming_lobby', title: '还亮着的组队邀请',
+          text: '电竞房的屏幕没有关，一条组队邀请停在正中，倒计时只剩九秒，对方的头像是一扇花窗。',
+          choices: [
+            { label: '点下接受（沈微信任+8，依赖+4）', apply: () => { bump('shen', { trust: 8, dep: 4 }); addLog('【夜末抉择】耳机里安静了很久，才传来沈微很轻的一声：“……是你啊。”', 'info'); } },
+            { label: '让它倒数到零（沈微警觉-6）', apply: () => { bump('shen', { alert: -6 }); addLog('【夜末抉择】你替她关掉屏幕，没有提起这件事。', 'info'); } }
+          ]
+        },
+        {
+          id: 'evt_gym_mirror', title: '镜墙上的字',
+          text: '健身房的镜子蒙着一层水汽，有人用指尖写了一行字，正在慢慢往下淌：“你看的是我，还是镜子？”',
+          choices: [
+            { label: '在下面写：你（许诺信任+7，警觉-4）', apply: () => { bump('xu', { trust: 7, alert: -4 }); addLog('【夜末抉择】第二天镜子擦得很干净，只有那个字被留了下来。', 'info'); } },
+            { label: '把整面镜子擦干净（风声-5）', apply: () => { bumpRumor(-5); addLog('【夜末抉择】水汽散去，镜子里只剩你自己。', 'info'); } }
+          ]
+        },
+        {
           id: 'evt_kitchen_wine', title: '岛台上的半杯冰美式',
           text: '餐厨灯还留着一盏，大理石岛台上放着半杯未喝完的冰美式，杯垫下压着一只未拆封的信笺。',
           choices: [
@@ -1864,6 +1896,22 @@
         playTone('ok'); saveState(); renderUI();
       }
 
+      // 没在谈话时，她们会来找你：越依赖你越常来，正等你回应的更急，警觉高的会避开
+      function drawToPlayer(c) {
+        if (busy() || c.standing === 'avoid' || c.alert > 78) return 0;
+        const company = state.characters.filter(o => o.zone === state.player.zone).length;
+        return Math.max(0, 0.1 + c.dependency * 0.003 + (c.craving ? 0.15 : 0) - (c.alert > 60 ? 0.05 : 0)) / (1 + company * 1.5);
+      }
+      const ENTER_LINES = {
+        lin: ['“……我没有打扰你吧？”', '“这间屋子的门，比图纸上窄两厘米。”'],
+        shen: ['“原来有人在。那我……可以坐一会儿吗？”', '“外面太安静了，我有点待不住。”'],
+        gu: ['“别紧张，我只是路过。”', '“你总能挑到最值钱的位置。”'],
+        xu: ['“这里没有别人？那正好。”', '“继续，当我不存在。”'],
+        jiang: ['“我听见脚步声，猜是你。”', '“可以只待着，不说话吗？”'],
+        su: ['“一个人多没意思，算我一个。”', '“我就知道你在这儿。”'],
+        wen: ['“你看起来在等人。”', '“不用起身，我自己找地方坐。”'],
+        lu: ['“例行看看。……好吧，也不全是例行。”', '“门没锁。下次记得。”']
+      };
       function stepNpcPatrol(dt) {
         tickScare(dt);
         if (state.patrolPaused || anyLayer() || (state.negotiation && state.negotiation.scare)) return;
@@ -1886,7 +1934,8 @@
             c.tipZone = null;
             if (!tip && candidates.length === 0) return;
             const haunt = HAUNTS[c.id];
-            const nextZ = tip || (candidates.includes(haunt) && Math.random() < 0.28 ? haunt : candidates[Math.floor(Math.random() * candidates.length)]);
+            const come = candidates.includes(state.player.zone) && !state.lockedRooms[state.player.zone] && Math.random() < drawToPlayer(c);
+            const nextZ = tip || (come ? state.player.zone : candidates.includes(haunt) && Math.random() < 0.28 ? haunt : candidates[Math.floor(Math.random() * candidates.length)]);
             if (state.lockedRooms[nextZ] && nextZ === state.player.zone) {
               addLog('门外传来' + c.name + '轻拧门把的声响，但房门已反锁。', 'warn');
               spawnRipple(ROOMS[nextZ].x + ROOMS[nextZ].w * 0.5, ROOMS[nextZ].y, '#fbbf24');
@@ -1912,7 +1961,10 @@
               } else if (state.orders && state.orders.stage !== 'after') {
                 witnessOrders(c);
               } else {
-                addLog(c.name + '走进了' + ROOMS[nextZ].name + '。', 'info');
+                const lines = ENTER_LINES[c.id], say = lines[Math.floor(Math.random() * lines.length) % lines.length];
+                c.patrolCd = 10 + Math.random() * 6;
+                addLog(c.name + '走进了' + ROOMS[nextZ].name + '：' + say, 'info');
+                if (!busy()) showToast(c.name + '：' + say, 'info');
               }
               saveState(); renderUI();
             } else if (c.id === 'shen' && state.rules && state.rules.shen && Math.random() < 0.65) {
