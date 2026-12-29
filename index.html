@@ -88,6 +88,11 @@
     .rooms sup { margin-left: 2px; font-size: 10px; line-height: 0; color: var(--brass); }
     .on { color: var(--ink) !important; }
     .rooms .on::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 22px; height: 2px; margin-left: -11px; background: var(--brass); border-radius: 2px; }
+    .priv-rooms { display: flex; gap: 6px; overflow-x: auto; padding: 8px 16px; border-bottom: 1px solid var(--line); scrollbar-width: none; }
+    .priv-rooms::-webkit-scrollbar { display: none; }
+    .priv-rooms button { flex: none; min-height: 30px; padding: 0 10px; border-radius: 14px; border: 1px solid var(--line); font-size: 12px; color: var(--soft); white-space: nowrap; }
+    .priv-rooms button.on { border-color: var(--brass); color: var(--ink) !important; background: rgba(205,168,115,.12); }
+    .priv-rooms sup { margin-left: 3px; font-size: 10px; color: var(--brass); }
     .priv-tag { display: inline-block; margin-left: 6px; padding: 2px 6px; border-radius: 2px; border: 1px solid rgba(205,168,115,.28); font: 10px/1.2 -apple-system, "PingFang SC", sans-serif; color: var(--brass); vertical-align: middle; }
     .priv-tag.public { color: var(--soft); border-color: var(--line); }
     .priv-tag.private { color: var(--rose); border-color: rgba(213,138,130,.32); }
@@ -253,6 +258,7 @@
         </div>
 
         <div id="quickRoomPills" class="rooms"></div>
+        <div id="privateRoomPills" class="priv-rooms" aria-label="专属私室"></div>
         <div id="guide" class="guide hidden"><span id="guideText"></span><button id="btnGuideSkip" type="button">跳过</button></div>
         <div id="questBar" class="guide hidden" style="color:var(--soft)"><span id="questText"></span><button id="btnQuestCheck" type="button" style="color:var(--brass)">查看</button></div>
         <div id="presentCharsList" class="pad"></div>
@@ -445,6 +451,7 @@
         lu:    { name: '安保值房',   base: 'kitchen' }
       };
 
+      const PUBLIC_ROOM_IDS = ['rooftop', 'balcony', 'living', 'kitchen', 'garden', 'pool', 'study', 'basement'];
       const ROOMS = {
         rooftop:  { id: 'rooftop',  name: '天台',   privacy: 'public',  trait: '开阔·展示', x: 0.03, y: 0.04, w: 0.45, h: 0.21, baseExposure: { day: 84, night: 60 }, lockable: false, rainCutoff: 1450, rainVol: 0.040, atmoDay: '阳光穿过薄云洒满石面，视野开阔，远处山色与园景一览无余。', atmo: '细雨打湿冷灰色石面，远处高楼灯火隔着雨雾若隐若现，每一次停驻都暴露在视线边缘。' },
         balcony:  { id: 'balcony',  name: '露台',   privacy: 'private', trait: '套房·私密', x: 0.52, y: 0.04, w: 0.45, h: 0.21, baseExposure: { day: 34, night: 22 }, lockable: true,  rainCutoff: 780,  rainVol: 0.022, atmoDay: '白色纱帘随微风轻扬，暖阳铺满木质露台，二楼套房的门廊安静而私密。', atmo: '夜风掀动薄纱，远山灯火沉入暮色，推开套房玻璃门便与楼下喧嚣隔绝。' },
@@ -453,7 +460,27 @@
         garden:   { id: 'garden',   name: '花园',   privacy: 'public',  trait: '散步·偶遇', x: 0.03, y: 0.52, w: 0.45, h: 0.21, baseExposure: { day: 64, night: 44 }, lockable: false, rainCutoff: 1100, rainVol: 0.030, atmoDay: '绣球与橄榄树在午后日光里轻晃，玻璃凉亭透气明亮，适合远离室内耳目散步。', atmo: '庭院灯串在雨幕中晕出微光，石径寂静，玻璃凉亭成了一处半透明的避风角。' },
         pool:     { id: 'pool',     name: '泳池',   privacy: 'semi',    trait: '水声·掩护', x: 0.52, y: 0.52, w: 0.45, h: 0.21, baseExposure: { day: 52, night: 36 }, lockable: false, rainCutoff: 960,  rainVol: 0.026, atmoDay: '无边泳池泛着清澈碧蓝波光，躺椅沐浴在日光里，潺潺水声天然遮掩低语。', atmo: '水下暖灯映出摇曳波纹，热气与夜风交织，池畔木廊安静得只剩水声。' },
         study:    { id: 'study',    name: '书房',   privacy: 'semi',    trait: '半私密',    x: 0.03, y: 0.76, w: 0.45, h: 0.20, baseExposure: { day: 40, night: 24 }, lockable: true,  rainCutoff: 420,  rainVol: 0.016, atmoDay: '高窗光线柔和地落在书案上，厚木门隔绝了大厅喧闹，可随时反锁。', atmo: '高耸书架隔出半暗的私密角落，空气里有旧纸与威士忌的气味，厚木门可从内侧反锁。' },
-        basement: { id: 'basement', name: '地下室', privacy: 'private', trait: '封闭·限制', x: 0.52, y: 0.76, w: 0.45, h: 0.20, baseExposure: { day: 14, night: 8  }, lockable: true,  rainCutoff: 180,  rainVol: 0.008, atmoDay: '远离地面日光的石砌酒窖与密室，空气凉爽安静，铁箍木门合上后几乎隔音。', atmo: '昏黄钨丝灯悬在拱形石顶下，沉重的铁箍木门合上后，外界雨声与脚步声彻底消失。' }
+        basement: { id: 'basement', name: '地下室', privacy: 'private', trait: '封闭·限制', x: 0.52, y: 0.76, w: 0.45, h: 0.20, baseExposure: { day: 14, night: 8  }, lockable: true,  rainCutoff: 180,  rainVol: 0.008, atmoDay: '远离地面日光的石砌酒窖与密室，空气凉爽安静，铁箍木门合上后几乎隔音。', atmo: '昏黄钨丝灯悬在拱形石顶下，沉重的铁箍木门合上后，外界雨声与脚步声彻底消失。' },
+        room_player: { id: 'room_player', name: '你的主卧', privacy: 'private', isPersonal: true, owner: 'player', bgScene: 'balcony', x: 0.52, y: 0.04, w: 0.45, h: 0.21, baseExposure: { day: 10, night: 6 }, lockable: true, rainCutoff: 360, rainVol: 0.012, atmoDay: '属于你的主卧套房，阳光柔和，床头抽屉与暗格可以安全藏匿秘密。', atmo: '关上门便隔绝整栋别墅的视线。这里是你最安静的落脚处，可小憩片刻或藏匿隐私。' },
+        room_lin:    { id: 'room_lin',    name: '东翼测绘间', privacy: 'private', isPersonal: true, owner: 'lin',   bgScene: 'study',   x: 0.03, y: 0.76, w: 0.45, h: 0.20, baseExposure: { day: 16, night: 10 }, lockable: true, rainCutoff: 400, rainVol: 0.014, atmoDay: '林澈的房间整洁克制，长桌上摊着未收起的建筑草图与铅笔。', atmo: '台灯照亮一角图纸，空气里有松木与旧纸的淡香。' },
+        room_shen:   { id: 'room_shen',   name: '花窗客房',   privacy: 'private', isPersonal: true, owner: 'shen',  bgScene: 'garden',  x: 0.03, y: 0.52, w: 0.45, h: 0.21, baseExposure: { day: 16, night: 10 }, lockable: true, rainCutoff: 460, rainVol: 0.016, atmoDay: '花窗滤进明亮光线，梳妆台旁放着沈微随身的小包与展览手册。', atmo: '窗帘半拉着，床头小灯温暖而安静，像是怕惊扰什么。' },
+        room_gu:     { id: 'room_gu',     name: '奢享套房',   privacy: 'private', isPersonal: true, owner: 'gu',    bgScene: 'balcony', x: 0.52, y: 0.04, w: 0.45, h: 0.21, baseExposure: { day: 16, night: 10 }, lockable: true, rainCutoff: 380, rainVol: 0.014, atmoDay: '顾言的套房宽敞讲究，桌上的文件夹与密码本摆得一丝不苟。', atmo: '暖灯勾勒出极简线条，酒杯旁压着一只合上的笔记本。' },
+        room_xu:     { id: 'room_xu',     name: '顶楼观景房', privacy: 'private', isPersonal: true, owner: 'xu',    bgScene: 'rooftop', x: 0.03, y: 0.04, w: 0.45, h: 0.21, baseExposure: { day: 18, night: 12 }, lockable: true, rainCutoff: 600, rainVol: 0.020, atmoDay: '许诺的房间视野极佳，墙边靠着相机包与几叠整理好的资料夹。', atmo: '窗外雨色冷峻，房间里只有相机指示灯在偶尔闪动。' },
+        room_jiang:  { id: 'room_jiang',  name: '琴房偏厅',   privacy: 'private', isPersonal: true, owner: 'jiang', bgScene: 'living',  x: 0.03, y: 0.28, w: 0.45, h: 0.21, baseExposure: { day: 16, night: 10 }, lockable: true, rainCutoff: 440, rainVol: 0.015, atmoDay: '阳光落在琴键与谱架上，江晚常在这里独自练琴。', atmo: '弱音踏板下，琴房偏厅安静得能听见钟表走动。' },
+        room_su:     { id: 'room_su',     name: '酒窖私邸',   privacy: 'private', isPersonal: true, owner: 'su',    bgScene: 'basement',x: 0.52, y: 0.76, w: 0.45, h: 0.20, baseExposure: { day: 14, night: 8 },  lockable: true, rainCutoff: 240, rainVol: 0.010, atmoDay: '恒温木架上陈列着苏棠私藏的珍稀酒款，空气凉爽醇厚。', atmo: '酒架阴影幽深，一盏琥珀色壁灯映着几只未拆封的酒瓶。' },
+        room_wen:    { id: 'room_wen',    name: '静思茶室',   privacy: 'private', isPersonal: true, owner: 'wen',   bgScene: 'garden',  x: 0.03, y: 0.52, w: 0.45, h: 0.21, baseExposure: { day: 16, night: 10 }, lockable: true, rainCutoff: 420, rainVol: 0.014, atmoDay: '温以宁的茶室素净通透，蒲团与矮案间飘着淡淡白茶香气。', atmo: '热气袅袅，墙角的沙漏安静地往下淌着细沙。' },
+        room_lu:     { id: 'room_lu',     name: '安保值房',   privacy: 'private', isPersonal: true, owner: 'lu',    bgScene: 'kitchen', x: 0.52, y: 0.28, w: 0.45, h: 0.21, baseExposure: { day: 14, night: 8 },  lockable: true, rainCutoff: 360, rainVol: 0.012, atmoDay: '陆昭的值房利落极简，桌角放着对讲机、手套与出入登记表。', atmo: '屏幕微光映着半掩的门扉，整条走廊的动静都在她掌控中。' }
+      };
+
+      const PRIVATE_SECRETS = {
+        room_lin:   { label: '测绘抽屉', target: 'lin',   summary: '私室发现：林澈在抽屉夹层藏着一叠标红的旧宅改造批注。', toast: '在东翼测绘间发现了林澈的隐藏草图！' },
+        room_shen:  { label: '梳妆暗格', target: 'shen',  summary: '私室发现：沈微梳妆暗格里收着一张未寄出的检举信草稿。', toast: '在花窗客房发现了沈微的未寄信件！' },
+        room_gu:    { label: '密码夹层', target: 'gu',    summary: '私室发现：顾言笔记本夹页记录着一笔海外匿名账户流水。', toast: '在奢享套房发现了顾言的匿名账户记录！' },
+        room_xu:    { label: '相机背包', target: 'xu',    summary: '私室发现：许诺相机存储卡里备份着今晚所有人的到宅时间。', toast: '在顶楼观景房发现了许诺的备份存储卡！' },
+        room_jiang: { label: '琴凳暗屉', target: 'jiang', summary: '私室发现：江晚琴凳里压着一张印有陌生姓名的收款回执。', toast: '在琴房偏厅发现了江晚的收款回执！' },
+        room_su:    { label: '酒架夹缝', target: 'su',    summary: '私室发现：苏棠私藏着一份原厂酒庄的原始发货单。', toast: '在酒窖私邸发现了苏棠的原始酒单！' },
+        room_wen:   { label: '茶柜底层', target: 'wen',   summary: '私室发现：温以宁茶柜底层收着一份加密的宾客心理评估表。', toast: '在静思茶室发现了温以宁的加密评估表！' },
+        room_lu:    { label: '值班日志', target: 'lu',    summary: '私室发现：陆昭的值班日志里夹着屋主亲笔签发的指令便签。', toast: '在安保值房发现了屋主给陆昭的便签！' }
       };
 
       const ROOM_CLUES = {
@@ -511,7 +538,21 @@
           { x: '64%', y: '58%', label: '露台茶几', action: 'search' },
           { x: '44%', y: '42%', label: '拉合纱帘', action: 'draw_curtain' },
           { x: '22%', y: '52%', label: '远眺山景', action: 'inspect', msg: '从二楼露台俯瞰泳池与花园，整座别墅的动向尽收眼底。' }
-        ]
+        ],
+        room_player: [
+          { x: '30%', y: '54%', label: '床头暖灯', action: 'rest_nap' },
+          { x: '66%', y: '52%', label: '暗格藏隐私', action: 'hide_secret' },
+          { x: '48%', y: '36%', label: '取回隐私', action: 'retrieve_secret' },
+          { x: '82%', y: '44%', label: '窗边观景', action: 'peek_hall' }
+        ],
+        room_lin:   [{ x: '34%', y: '54%', label: '测绘抽屉', action: 'explore_private' }, { x: '68%', y: '48%', label: '藏匿隐私', action: 'hide_secret' }],
+        room_shen:  [{ x: '34%', y: '54%', label: '梳妆暗格', action: 'explore_private' }, { x: '68%', y: '48%', label: '藏匿隐私', action: 'hide_secret' }],
+        room_gu:    [{ x: '34%', y: '54%', label: '密码夹层', action: 'explore_private' }, { x: '68%', y: '48%', label: '藏匿隐私', action: 'hide_secret' }],
+        room_xu:    [{ x: '34%', y: '54%', label: '相机背包', action: 'explore_private' }, { x: '68%', y: '48%', label: '藏匿隐私', action: 'hide_secret' }],
+        room_jiang: [{ x: '34%', y: '54%', label: '琴凳暗屉', action: 'explore_private' }, { x: '68%', y: '48%', label: '藏匿隐私', action: 'hide_secret' }],
+        room_su:    [{ x: '34%', y: '54%', label: '酒架夹缝', action: 'explore_private' }, { x: '68%', y: '48%', label: '藏匿隐私', action: 'hide_secret' }],
+        room_wen:   [{ x: '34%', y: '54%', label: '茶柜底层', action: 'explore_private' }, { x: '68%', y: '48%', label: '藏匿隐私', action: 'hide_secret' }],
+        room_lu:    [{ x: '34%', y: '54%', label: '值班日志', action: 'explore_private' }, { x: '68%', y: '48%', label: '藏匿隐私', action: 'hide_secret' }]
       };
 
       const NIGHT_MODIFIERS = [
@@ -697,6 +738,38 @@
             { label: '替她拟一份滴水不漏的回复（陆昭信任+10，全员警觉-6）', apply: () => { bump('lu', { trust: 10, dep: 6 }); everyone({ alert: -6 }, 'lu'); state.chains.gate = 'done'; addLog('【连续事件】陆昭把你的回复发了出去，屋主暂时不会再问。', 'info'); } },
             { label: '让她顺便试探屋主在防着谁（获温以宁或顾言线索）', apply: () => { const t = getChar('wen') ? 'wen' : 'gu'; gainSecret(t, '值夜线索：屋主特别叮嘱陆昭留意' + getChar(t).name + '的去向。'); bump('lu', { alert: 6 }); state.chains.gate = 'done'; addLog('【连续事件】你从陆昭口中套出屋主真正盯防的对象。', 'warn'); } }
           ]
+        },
+        {
+          id: 'evt_garden_tea', title: '玻璃凉亭里的明信片',
+          text: '花园凉亭藤椅缝里滑出一张未写邮票的明信片，背面只有四个字：“别信顾言。”',
+          choices: [
+            { label: '收进你的主卧暗格（宅内风声-4，获新线索）', apply: () => { bumpRumor(-4); gainSecret('gu', '匿名明信片：有人提醒你提防顾言在宅内的动向。'); addLog('【夜末抉择】你收好了明信片，没有声张。', 'info'); } },
+            { label: '随手放在餐桌正中（全员警觉+6，风声+6）', apply: () => { everyone({ alert: 6 }); bumpRumor(6); addLog('【夜末抉择】第二天早起时，明信片已经不见了。', 'warn'); } }
+          ]
+        },
+        {
+          id: 'evt_pool_echo', title: '泳池边漂浮的发卡',
+          text: '午夜池灯微亮，水面漂着一枚银色发卡。刚才有谁在这里待了很久。',
+          choices: [
+            { label: '悄悄放在最信任的人门前（林澈信任+10、依赖+6）', apply: () => { bump('lin', { trust: 10, dep: 6 }); addMemory('lin', '归还了遗落在泳池边的发卡'); addLog('【夜末抉择】发卡悄无声息地回到了它原本的位置。', 'info'); } },
+            { label: '替对方抹去痕迹（全员警觉-6，风声-6）', apply: () => { everyone({ alert: -6 }); bumpRumor(-6); addLog('【夜末抉择】你收起发卡，没有留下任何猜测空间。', 'info'); } }
+          ]
+        },
+        {
+          id: 'evt_kitchen_wine', title: '岛台上的半杯冰美式',
+          text: '餐厨灯还留着一盏，大理石岛台上放着半杯未喝完的冰美式，杯垫下压着一只未拆封的信笺。',
+          choices: [
+            { label: '替她温上一杯热咖啡（获咖啡 1，风声-4）', apply: () => { state.items.coffee = Math.min(2, (state.items.coffee || 0) + 1); bumpRumor(-4); addLog('【夜末抉择】你换下了冰冷的杯子，自己留了一杯热咖啡。', 'info'); } },
+            { label: '拆开看一眼（沈微信任-4，获顾言动态线索）', apply: () => { bump('shen', { trust: -4 }); gainSecret('gu', '餐厨便签：顾言明早会提前核对书房账册。'); addLog('【夜末抉择】你读完便签，又照原样折好。', 'warn'); } }
+          ]
+        },
+        {
+          id: 'evt_balcony_wind', title: '纱帘后的轻声',
+          text: '二楼露台的纱帘被夜风掀起一角，隐约传来压低声音的通话：“……明天雨停之前，我只要一个名字。”',
+          choices: [
+            { label: '轻轻关上玻璃门离开（许诺信任+8，风声-4）', apply: () => { bump('xu', { trust: 8 }); bumpRumor(-4); addLog('【夜末抉择】你没有偷听下去，对方很快注意到了你的克制。', 'info'); } },
+            { label: '停在门边记下这句话（全员警觉+4，获新把柄）', apply: () => { everyone({ alert: 4 }); gainSecret('xu', '露台窃听：许诺在通话中索要一名宾客的真实姓名。'); addLog('【夜末抉择】你在廊道阴影里停了十秒，记下了关键词。', 'warn'); } }
+          ]
         }
       ];
 
@@ -802,6 +875,9 @@
         p.lockedRooms = Object.assign({ study: false, basement: false, balcony: false }, p.lockedRooms || {});
         p.chains = p.chains || {};
         p.pairShift = p.pairShift || {};
+        p.exploredRooms = Array.isArray(p.exploredRooms) ? p.exploredRooms : [];
+        p.hiddenCache = p.hiddenCache || {};
+        p.memories = p.memories || {};
         p.rumor = Math.max(0, Math.min(100, Number(p.rumor) || 0));
         p.questsDone = Number(p.questsDone) || 0;
         p.levFilter = p.levFilter === 'mine' ? 'mine' : 'all';
@@ -810,6 +886,12 @@
         p.records = Array.isArray(p.records) ? p.records : [];
         p.logs = Array.isArray(p.logs) ? p.logs : [];
         return p;
+      }
+      function addMemory(charId, text) {
+        if (!charId || !text) return;
+        state.memories = state.memories || {};
+        const arr = state.memories[charId] || (state.memories[charId] = []);
+        if (!arr.includes(text)) { arr.unshift(text); if (arr.length > 4) arr.pop(); }
       }
 
       function loadState() {
@@ -1193,6 +1275,50 @@
           addLog('【细节互动 · 露台】你将二楼白色纱帘' + (state.perks.curtainDrawn ? '拉合遮挡视线，露台暴露风险 -12%。' : '重新拉开通风。'), 'info');
           playTone('ok'); showToast(state.perks.curtainDrawn ? '纱帘已拉合（暴露 -12%）' : '纱帘已拉开', 'info');
           saveState(); renderUI();
+        } else if (action === 'rest_nap') {
+          if (!advanceMinutes(30)) return;
+          bumpRumor(-6);
+          settleAlert();
+          addLog('【主卧小憩】你在你的主卧休息了 30 分钟，宅内风声稍有平息。', 'info');
+          playTone('ok'); showToast('小憩 30 分钟，风声 -6', 'info');
+          saveState(); renderUI();
+        } else if (action === 'explore_private') {
+          const z = state.player.zone, sec = PRIVATE_SECRETS[z];
+          if (!sec) return;
+          state.exploredRooms = state.exploredRooms || [];
+          if (state.exploredRooms.includes(z)) { showToast('这里已经翻看过了', 'info'); return; }
+          if (!advanceMinutes(15)) return;
+          state.exploredRooms.push(z);
+          addRecord('leverage', 'player', sec.target, sec.summary);
+          const owner = getChar(sec.target);
+          if (owner && (owner.zone === z || owner.trust < 55)) {
+            owner.alert = clamp100(owner.alert + 10);
+            bumpRumor(6, '翻找私室');
+          }
+          addLog('【私室探索 · ' + ROOMS[z].name + '】' + sec.summary, 'warn');
+          playTone('ok'); showToast(sec.toast, 'info');
+          evaluateBadges(); saveState(); renderUI();
+        } else if (action === 'hide_secret') {
+          const z = state.player.zone;
+          const lev = state.records.find(r => r.type === 'leverage' && r.holderId === 'player' && !r.resolved && !r.hiddenIn);
+          if (!lev) { showToast('目前没有可藏匿的未结把柄或隐私', 'info'); return; }
+          if (!advanceMinutes(5)) return;
+          lev.hiddenIn = z;
+          state.hiddenCache = state.hiddenCache || {};
+          state.hiddenCache[z] = (state.hiddenCache[z] || 0) + 1;
+          bumpRumor(-8);
+          addLog('【藏匿隐私 · ' + ROOMS[z].name + '】你将一份把柄秘密藏进了' + ROOMS[z].name + '，宅内风声随之回落。', 'info');
+          playTone('ok'); showToast('已藏进' + ROOMS[z].name + '（风声 -8）', 'info');
+          saveState(); renderUI();
+        } else if (action === 'retrieve_secret') {
+          const z = state.player.zone;
+          const hidden = state.records.filter(r => r.type === 'leverage' && !r.resolved && r.hiddenIn === z);
+          if (!hidden.length) { showToast('这里没有藏匿的隐私', 'info'); return; }
+          hidden.forEach(r => { r.hiddenIn = null; });
+          if (state.hiddenCache) state.hiddenCache[z] = 0;
+          addLog('【取回隐私 · ' + ROOMS[z].name + '】你取回了藏在' + ROOMS[z].name + '的 ' + hidden.length + ' 份秘密。', 'info');
+          playTone('ok'); showToast('已取回 ' + hidden.length + ' 份秘密', 'info');
+          saveState(); renderUI();
         }
       }
 
@@ -1371,6 +1497,17 @@
       function movePlayerTo(zoneId) {
         if (busy()) { showToast('谈话还没结束，暂时不能离开', 'warn'); return; }
         if (zoneId === state.player.zone) return;
+        const targetRoom = ROOMS[zoneId];
+        if (!targetRoom) return;
+        if (targetRoom.isPersonal && targetRoom.owner !== 'player') {
+          const owner = getChar(targetRoom.owner);
+          if (owner && owner.zone === zoneId && owner.trust < 50 && !willingToMeet(owner)) {
+            owner.alert = clamp100(owner.alert + 4);
+            addLog('【敲门被拒】' + owner.name + '在「' + targetRoom.name + '」内婉拒了你。', 'warn');
+            showToast(owner.name + '现在不想让人进她的房间', 'warn');
+            playTone('warn'); saveState(); renderUI(); return;
+          }
+        }
         if (!advanceMinutes(5)) return;
         state.player.zone = zoneId;
         const dst = roomCenter(zoneId, 0);
@@ -1396,7 +1533,7 @@
         if (state.patrolPaused || (state.negotiation && state.negotiation.scare)) return;
         // 人多时各自走动更慢，谈话期间更慢，免得房间里总有人进出
         const speedMult = getMod().patrolSpeed * Math.min(1, 4 / state.characters.length) * (busy() ? 0.35 : 1);
-        const zoneIds = Object.keys(ROOMS);
+        const zoneIds = PUBLIC_ROOM_IDS;
         state.characters.forEach((c, idx) => {
           if (c.restrained || c.following || (c.standing === 'stay' && !c.tipZone)) return;
           if (inTalk(c.id)) return;
@@ -3286,14 +3423,16 @@
             showToast(char.name + '还不愿带你进她的私人房间', 'warn');
             playTone('warn');
           } else {
+            const pZone = ROOMS['room_' + char.id] ? 'room_' + char.id : pRoom.base;
             advanceMinutes(10);
-            state.player.zone = pRoom.base; char.zone = pRoom.base; char.following = false;
-            const dst = roomCenter(pRoom.base, 0); state.player.tx = dst.nx; state.player.ty = dst.ny;
-            const cdst = roomCenter(pRoom.base, 1); char.tx = cdst.nx; char.ty = cdst.ny;
-            if (ROOMS[pRoom.base].lockable) state.lockedRooms[pRoom.base] = true;
+            state.player.zone = pZone; char.zone = pZone; char.following = false;
+            const dst = roomCenter(pZone, 0); state.player.tx = dst.nx; state.player.ty = dst.ny;
+            const cdst = roomCenter(pZone, 1); char.tx = cdst.nx; char.ty = cdst.ny;
+            if (ROOMS[pZone].lockable) state.lockedRooms[pZone] = true;
             gainTrust(char, 5); char.alert = Math.max(0, char.alert - 8);
-            addLog('【私人区域】' + char.name + '领你走进了她的「' + pRoom.name + '」，关上门后外界声音渐远。', 'info');
-            showToast('已受邀进入' + char.name + '的「' + pRoom.name + '」', 'info');
+            addMemory(char.id, '曾邀你进入「' + ROOMS[pZone].name + '」独处');
+            addLog('【私人区域】' + char.name + '领你走进了她的「' + ROOMS[pZone].name + '」，关上门后外界声音渐远。', 'info');
+            showToast('已受邀进入' + char.name + '的「' + ROOMS[pZone].name + '」', 'info');
             playTone('ok');
           }
           closeSheet('sheetAction'); saveState(); renderUI();
@@ -3348,7 +3487,7 @@
           ctx.beginPath(); ctx.moveTo(w * 0.5, h * 0.08); ctx.lineTo(w * 0.5, h * 0.92); ctx.stroke();
           ctx.setLineDash([]);
 
-          Object.values(ROOMS).forEach(r => {
+          PUBLIC_ROOM_IDS.map(id => ROOMS[id]).forEach(r => {
             const rx = r.x * w, ry = r.y * h, rw = r.w * w, rh = r.h * h;
             const isHere = state.player.zone === r.id;
             ctx.fillStyle = isDay ? (isHere ? '#f0e6d5' : '#e6ddd0') : (isHere ? '#25211c' : '#1b1917');
@@ -3462,7 +3601,7 @@
           return;
         }
         if (dmDivertOpen) {
-          const zones = Object.keys(ROOMS).filter(z => z !== state.player.zone && z !== cur.zone);
+          const zones = PUBLIC_ROOM_IDS.filter(z => z !== state.player.zone && z !== cur.zone);
           zones.forEach(zid => {
             const b = document.createElement('button');
             b.type = 'button'; b.className = 'choice';
@@ -3679,10 +3818,11 @@
         $('cinematicStageBox').classList.toggle('hidden', showMap);
         $('canvasStageBox').classList.toggle('hidden', !showMap);
         if (showMap && wasMapHidden) setTimeout(resizeCanvas, 20);
+        const bgKey = r.bgScene || r.id;
         $('cinematicStageBox').classList.toggle('talk', !!(n || o));
-        $('cinematicStageBox').classList.toggle('day-src', !talking && ['garden', 'pool', 'kitchen', 'balcony'].includes(r.id));
+        $('cinematicStageBox').classList.toggle('day-src', !talking && ['garden', 'pool', 'kitchen', 'balcony'].includes(bgKey));
         $('cinematicStageBox').classList.toggle('dark', !talking && state.modifierId === 'blackout');
-        const src = n || o ? ASSETS.chars[n ? n.targetId : o.id] : ASSETS.scenes[r.id];
+        const src = n || o ? ASSETS.chars[n ? n.targetId : o.id] : ASSETS.scenes[bgKey];
         if ($('sceneBgImg').getAttribute('src') !== src) $('sceneBgImg').src = src;
 
         const exp = computeExposure(r.id);
@@ -3702,7 +3842,19 @@
           $('sceneExposurePct').textContent = STEP_NAMES[n.step] + ' · 心率 ' + bpm;
         } else {
           $('sceneZoneName').innerHTML = r.name + '<span class="priv-tag ' + r.privacy + '">' + PRIVACY_LABEL[r.privacy] + '</span>';
-          $('sceneAtmosphereText').textContent = state.phase === 'day' && r.atmoDay ? r.atmoDay : r.atmo;
+          const hereChars = state.characters.filter(c => c.zone === r.id);
+          let banter = '';
+          if (hereChars.length >= 2) {
+            for (let i = 0; i < hereChars.length && !banter; i++) {
+              for (let j = i + 1; j < hereChars.length; j++) {
+                if (pairScore(hereChars[i].id, hereChars[j].id) >= 6) {
+                  banter = ' · ' + hereChars[i].name + '与' + hereChars[j].name + '相谈颇洽';
+                  break;
+                }
+              }
+            }
+          }
+          $('sceneAtmosphereText').textContent = (state.phase === 'day' && r.atmoDay ? r.atmoDay : r.atmo) + banter;
           $('sceneExposurePct').textContent = (state.lockedRooms[r.id] ? '已反锁 · ' : '') + '暴露 ' + exp + '%';
         }
         $('sceneExposurePct').className = !talking && exp >= 65 ? 'rose' : '';
@@ -3713,7 +3865,9 @@
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.style.left = hs.x; btn.style.top = hs.y;
-          btn.className = 'spot' + (hs.action === 'search' && ROOM_CLUES[r.id] && state.discoveredClues.includes(ROOM_CLUES[r.id].id) ? ' done' : '');
+          const isDone = (hs.action === 'search' && ROOM_CLUES[r.id] && state.discoveredClues.includes(ROOM_CLUES[r.id].id)) ||
+            (hs.action === 'explore_private' && (state.exploredRooms || []).includes(r.id));
+          btn.className = 'spot' + (isDone ? ' done' : '');
           btn.textContent = hs.label;
           btn.addEventListener('click', () => {
             if (hs.action === 'search') searchCurrentRoom();
@@ -3726,13 +3880,26 @@
 
         const pillsEl = $('quickRoomPills');
         pillsEl.innerHTML = '';
-        ['rooftop', 'balcony', 'living', 'kitchen', 'garden', 'pool', 'study', 'basement'].forEach(zid => {
+        PUBLIC_ROOM_IDS.forEach(zid => {
           const cnt = state.characters.filter(c => c.zone === zid).length;
           const b = document.createElement('button');
           b.type = 'button'; b.className = zid === r.id ? 'on' : '';
           b.innerHTML = ROOMS[zid].name + (cnt ? '<sup>' + cnt + '</sup>' : '');
           b.addEventListener('click', () => movePlayerTo(zid));
           pillsEl.appendChild(b);
+        });
+
+        const privEl = $('privateRoomPills');
+        privEl.innerHTML = '';
+        ['room_player', ...state.characters.map(c => 'room_' + c.id).filter(zid => ROOMS[zid])].forEach(zid => {
+          const rm = ROOMS[zid];
+          const cnt = state.characters.filter(c => c.zone === zid).length;
+          const hid = (state.hiddenCache && state.hiddenCache[zid]) || 0;
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = zid === r.id ? 'on' : '';
+          b.innerHTML = rm.name + (cnt ? '<sup>' + cnt + '</sup>' : hid ? '<sup>藏' + hid + '</sup>' : '');
+          b.addEventListener('click', () => movePlayerTo(zid));
+          privEl.appendChild(b);
         });
 
         const lockBtn = $('btnToggleDoorLock');
@@ -3746,6 +3913,8 @@
         if (state.items && state.items.flower > 0) held.push('花束 ' + state.items.flower);
         if (state.items && state.items.noisebox > 0) held.push('白噪音器 ' + state.items.noisebox);
         if (state.items && state.items.sheetmusic > 0) held.push('旧唱片 ' + state.items.sheetmusic);
+        const totalHid = state.records.filter(x => x.type === 'leverage' && !x.resolved && x.hiddenIn).length;
+        if (totalHid > 0) held.push('已藏隐私 ' + totalHid);
         if (state.perks && state.perks.studyDimmed) held.push('书房已调暗');
         if (state.perks && state.perks.poolDimmed) held.push('池灯已调暗');
         if (state.perks && state.perks.curtainDrawn) held.push('露台已拉帘');
@@ -3790,8 +3959,9 @@
         shownLevs.forEach(rec => {
           const row = document.createElement('div');
           row.className = 'item';
-          row.innerHTML = '<div><p>' + rec.summary.replace(/^[^：]{2,6}：/, '') + '</p></div>';
-          if (rec.holderId === 'player') {
+          const hidNote = rec.hiddenIn && ROOMS[rec.hiddenIn] ? '（藏于' + ROOMS[rec.hiddenIn].name + '）' : '';
+          row.innerHTML = '<div><p>' + rec.summary.replace(/^[^：]{2,6}：/, '') + (hidNote ? '<span class="brass">' + hidNote + '</span>' : '') + '</p></div>';
+          if (rec.holderId === 'player' && !rec.hiddenIn) {
             if (levHandoverId === rec.id) {
               const pick = document.createElement('div');
               pick.className = 'pair'; pick.style.flexWrap = 'wrap'; pick.style.gap = '10px 14px';
@@ -3823,8 +3993,10 @@
 
         $('charDossierList').innerHTML = state.characters.map(c => {
           const pr = CHAR_PRIVATE_ROOMS[c.id];
+          const mems = (state.memories && state.memories[c.id]) || [];
+          const memHtml = mems.length ? '<p class="note" style="margin-top:4px">' + mems.slice(0, 2).map(m => '· ' + m).join('<br>') + '</p>' : '';
           return '<div class="item" style="align-items:flex-start"><img class="face" src="' + ASSETS.chars[c.id] + '" alt="" /><div><h3>' + c.name + '<small>' + c.role + ' · ' +
-          (c.evolvedTrait ? c.trait + ' → ' + c.evolvedTrait : c.trait) + (pr ? ' · ' + pr.name : '') + '</small></h3><p>' + c.bio + '</p>' + statsHtml(c) + '</div></div>';
+          (c.evolvedTrait ? c.trait + ' → ' + c.evolvedTrait : c.trait) + (pr ? ' · ' + pr.name : '') + '</small></h3><p>' + c.bio + '</p>' + memHtml + statsHtml(c) + '</div></div>';
         }).join('');
 
         const route = computeRouteEval();
