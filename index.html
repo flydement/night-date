@@ -27,7 +27,8 @@
     .serif { font-family: var(--serif); }
     .soft { color: var(--soft); } .rose { color: var(--rose); } .brass { color: var(--brass); }
 
-    #appShell { position: relative; max-width: 448px; min-height: 100vh; margin: 0 auto; background: var(--bg); color: var(--ink); padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); transition: background .35s ease, color .35s ease; }
+    #appShell { position: relative; max-width: 448px; min-height: 100vh; margin: 0 auto; background: var(--bg); color: var(--ink); padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+    #appShell.ready { transition: background .35s ease, color .35s ease; }
     body.is-day { background: #e8e0d3; color-scheme: light; }
     body.is-day, #appShell.is-day { --bg: #f6f2eb; --raise: #ebe4d8; --line: rgba(45, 38, 28, .12); --ink: #241f19; --soft: #5c5346; --faint: #847969; --brass: #9e6f31; --rose: #b85349; color: var(--ink); }
     body.is-day .hud, #appShell.is-day .hud { background: linear-gradient(180deg, rgba(246,242,235,.94), rgba(246,242,235,.72) 64%, rgba(246,242,235,0)); text-shadow: 0 1px 4px rgba(255,255,255,.8); color: #241f19; }
@@ -154,6 +155,7 @@
     .choice.bad { color: var(--rose); }
     .ask-tabs { display: flex; border-bottom: 1px solid var(--line); margin-bottom: 8px; } .ask-tabs button { flex: 1; text-align: center; min-height: 52px; padding: 6px 2px; font-size: 14px; color: var(--soft); border-bottom: 1px solid transparent; margin-bottom: -1px; } .ask-tabs small { display: block; margin-top: 1px; font-size: 11px; color: var(--faint); } .ask-tabs .on { color: var(--ink); border-color: var(--brass); } .ask-tabs .done small { color: var(--brass); } .ask-tabs .cool small { color: var(--rose); }
     .act-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 4px 0 8px; }
+    .act-row.n1 { grid-template-columns: 1fr; } .act-row.n2 { grid-template-columns: repeat(2, 1fr); }
     .act-row.n3 { grid-template-columns: repeat(3, 1fr); }
     .act-row.n4 { grid-template-columns: repeat(4, 1fr); }
     .act-row button { min-height: 48px; padding: 6px 2px; border: 1px solid var(--line); border-radius: 3px; text-align: center; font-size: 15px; }
@@ -2611,7 +2613,15 @@
         { id: 'expose', label: '露出', hint: '天台', rooms: ['rooftop'] },
         { id: 'bind', label: '束缚', hint: '地下室', rooms: ['basement'] },
         { id: 'sm', label: '支配', hint: '地下室', rooms: ['basement'] },
-        { id: 'urine', label: '饮用', hint: '先问', rooms: ['basement', 'study', 'balcony'] }
+        { id: 'urine', label: '饮用', hint: '先问', rooms: ['basement', 'study', 'balcony'] },
+        { id: 'counter', label: '坐上吧台', hint: '声响 +8', rooms: ['bar'], noise: 8 },
+        { id: 'sip', label: '渡一口酒', hint: '同一杯', rooms: ['bar'] },
+        { id: 'lid', label: '琴盖上', hint: '声响 +10', rooms: ['music'], noise: 10 },
+        { id: 'pedal', label: '踩住延音', hint: '声响 -15', rooms: ['music'], noise: -15 },
+        { id: 'seat', label: '同一张椅', hint: '挤一挤', rooms: ['gaming'] },
+        { id: 'bet', label: '赌一局', hint: '输家听话', rooms: ['gaming'], noise: 4 },
+        { id: 'mirror', label: '对着镜子', hint: '看着自己', rooms: ['gym'] },
+        { id: 'last', label: '最后一组', hint: '声响 +8', rooms: ['gym'], noise: 8 }
       ];
       const ACT_PREF = {
         lin:   { like: ['mouth', 'hand'], ok: ['foot'], cool: ['sex'], no: ['anal'] },
@@ -2662,6 +2672,34 @@
         su:    { like: ['expose'], ok: ['bind', 'sm'], cool: ['urine'], no: [] },
         wen:   { like: [], ok: ['bind'], cool: ['expose', 'sm', 'urine'], no: [] },
         lu:    { like: ['sm', 'bind'], ok: [], cool: ['expose'], no: ['urine'] }
+      };
+      // 新房间的场面：各人的态度，以及合她心意时只属于她的那一句
+      const ROOM_PREF = {
+        lin:   { like: ['pedal', 'seat'], ok: ['sip', 'lid', 'last'], cool: ['mirror', 'bet'], no: ['counter'] },
+        shen:  { like: ['sip', 'seat'], ok: ['pedal', 'bet'], cool: ['lid', 'last'], no: ['counter', 'mirror'] },
+        gu:    { like: ['bet', 'counter'], ok: ['sip', 'mirror', 'lid'], cool: ['seat', 'last'], no: ['pedal'] },
+        xu:    { like: ['mirror', 'pedal'], ok: ['sip', 'bet'], cool: ['seat', 'last', 'lid'], no: ['counter'] },
+        jiang: { like: ['lid', 'pedal'], ok: ['sip', 'seat'], cool: ['bet', 'mirror', 'counter'], no: ['last'] },
+        su:    { like: ['counter', 'sip', 'bet'], ok: ['lid', 'mirror', 'seat', 'last'], cool: ['pedal'], no: [] },
+        wen:   { like: ['mirror', 'sip'], ok: ['pedal', 'lid', 'seat'], cool: ['counter', 'bet'], no: ['last'] },
+        lu:    { like: ['last', 'mirror'], ok: ['bet', 'seat'], cool: ['counter', 'lid', 'pedal'], no: ['sip'] }
+      };
+      Object.keys(ROOM_PREF).forEach(id => Object.keys(ROOM_PREF[id]).forEach(k => SCENE_PREF[id][k].push(...ROOM_PREF[id][k])));
+      const SCENE_LIKE = {
+        lin: { pedal: '她替你踩住踏板，一直没有松。那个音越拉越长，像一条她不想画完的线。', seat: '她量了量椅子，又量了量你：“坐得下。”说完，把自己算进了余下的那几厘米。' },
+        shen: { sip: '她闭着眼凑过来，酒没有洒。睁开时耳朵已经红了：“……原来是甜的。”', seat: '她缩进你怀里，像躲进一扇刚好够一个人藏的窗。屏幕暗下去，她没有起身。' },
+        gu: { bet: '她输得毫无破绽，像早就算好了这笔账：“愿赌服输。你说吧，要什么。”', counter: '她把账本推到一边，自己坐了上去，比你高出半头：“现在，换你抬头看我。”' },
+        xu: { mirror: '她盯着镜子，像在看一段不会发表的素材：“别关灯。这一条，我只留给自己。”', pedal: '余音漫过门缝，也漫过她的防备。她贴着你耳边说：“这下，谁也录不到了。”' },
+        jiang: { lid: '她靠上琴盖，满屋的弦跟着轻轻一颤：“听见了吗？它们也在替我紧张。”', pedal: '“别松。”她按着你的膝盖，让那个和弦一直亮着，“松了，今晚就真的结束了。”' },
+        su: { counter: '她把酒杯往后一推，坐得比哪瓶酒都显眼：“店里最贵的在这儿。先尝，后付。”', sip: '她含着酒来找你，一滴也没浪费。末了舔了舔唇角：“这一口，不记账。”', bet: '她故意输了最后一回合，手柄一扔：“哎呀，栽了。你可别手软。”' },
+        wen: { mirror: '她在镜子里看着你的眼睛：“你看，她什么都没有藏。”过了一会儿才承认，“……我是说我。”', sip: '她先观察你咽下去的样子，才接过剩下的半口：“好了，现在我们有同一个秘密。”' },
+        lu: { last: '她撑着没有倒，只把重量一点点让给你。数到十的时候，她说：“再来一个。”', mirror: '她背靠着你，仍看着镜子里的门：“我替你守着。……你专心。”' }
+      };
+      const SCENE_AFTER = {
+        counter: '吧台上倒着一只空杯，慢慢滚了半圈，没有掉下去。', sip: '杯沿留着两个唇印，叠在一起，分不出先后。',
+        lid: '满屋琴弦都响了，久久没有一根肯先安静。', pedal: '踏板松开，那个音才肯落地，像雪停。',
+        seat: '椅子慢慢转了半圈，屏幕上的倒计时早已走完。', bet: '屏幕上写着“平局”，谁也没有再去看。',
+        mirror: '镜子蒙上一层雾，把两个人一起收了起来。', last: '计数停在没人记得的那一下，只剩两种呼吸，渐渐合成一种。'
       };
       const ACT_REACT = {
         lin: {
@@ -2772,8 +2810,18 @@
         return (scene.rooms || []).includes(state.player.zone);
       }
       function moreReact(char, actId, kind) {
+        const own = kind === 'like' && SCENE_LIKE[char.id] && SCENE_LIKE[char.id][actId];
+        if (own) return own;
         const name = char.name;
         const pack = {
+          counter: { like: '', ok: name + '试了试台面的凉意，扶着你的肩坐了上去。', cool: name + '坐上去了，眼睛却一直数着门外的脚步。', no: '“太显眼了。我不要坐在那儿，换一种，或者停。”' },
+          sip: { like: '', ok: name + '接过那口酒，咽得很慢，像在想要不要还给你。', cool: name + '抿了一下就退开：“酒是好酒。”她没有说别的。', no: '“我不喝别人递到嘴边的东西。这个不要。”' },
+          lid: { like: '', ok: name + '靠上琴盖，低低一阵弦鸣，她自己先笑了。', cool: name + '听见琴弦响，肩膀跟着一紧：“……会被听见的。”', no: '“别在琴上。换个地方，或者停。”' },
+          pedal: { like: '', ok: name + '听着那个音慢慢变淡，呼吸也跟着放轻。', cool: name + '等着余音散去，兴致也跟着散了一点。', no: '“把脚拿开。我不想用声音盖住什么。”' },
+          seat: { like: '', ok: name + '挤了进来，椅子轻轻一沉，谁都没有再调整坐姿。', cool: name + '坐得很直，像随时准备站起来。', no: '“太挤了。让我自己坐，或者停。”' },
+          bet: { like: '', ok: name + '拿起手柄：“一局。输了可以反悔，这条先说好。”', cool: name + '打得心不在焉，赢了也没有提要求。', no: '“我不拿这个打赌。换一种，或者停。”' },
+          mirror: { like: '', ok: name + '看了一眼镜子，又看了一眼，这次没有移开。', cool: name + '避开镜子，把脸埋进你肩上。', no: '“别让我看着。转过去，或者停。”' },
+          last: { like: '', ok: name + '咬着唇撑到最后一下，然后整个人落进你手里。', cool: name + '撑到一半就松了劲：“……今天算了吧。”', no: '“我没力气陪你逞强。停一下。”' },
           kiss: { like: name + '把吻接得很稳，像终于等到这一下。', ok: name + '回吻了一下，没有退。', cool: name + '让你吻了，眼睛却还看着别处。', no: '“先别吻。换一种，或者停。”' },
           caress: { like: name + '把呼吸交给你的掌心，一下比一下松。', ok: name + '没有躲开这阵慢触。', cool: name + '忍着，肩线却没有真正松开。', no: '“这样抚，我不想要。停，或者换。”' },
           hold: { like: name + '整个人靠过来，像终于找到可以停靠的地方。', ok: name + '让你抱着，心跳慢慢对齐。', cool: name + '被抱着，手臂却还隔着一点距离。', no: '“先别抱这么紧。我想停一下。”' },
@@ -2850,6 +2898,31 @@
         return SVG_OPEN + '400' + SVG_FIT + windowSvg('dimming') + '<g class="leaving">' + (figures || '<g transform="translate(0 40)">' + pairSvg(id, 30, 30, 7) + '</g>') + '</g>' +
           '<g class="arriving"><path d="M0 344h390v56H0z" fill="#0b0a09"/><path d="M0 344h390" stroke="#cda873" stroke-opacity=".28"/><path d="M186 296h16v48h-16z" fill="#3a2f26"/><path d="M194 296v-9" stroke="#0a0908" stroke-width="2"/><circle cx="194" cy="286" r="2.400" fill="#d9784f"/><path class="smoke" d="M194 280c-14-20 14-34 2-56s12-34 0-58" fill="none" stroke="#cfd8da" stroke-opacity=".4" stroke-width="2" stroke-linecap="round"/>' +
           '<g fill="none" stroke="#a9b4b6" stroke-opacity=".7" stroke-width="1.600"><path d="M112 262h34c2 24-4 36-17 38-13-2-19-14-17-38zM129 300v42M115 343h28"/><path d="M302 336c-24 2-36-3-38-16 2-13 14-19 38-18zM264 320h-40M223 307v27"/></g><path d="M114 280h30c-2 12-7 18-15 19-8-1-13-7-15-19z" fill="#7a2f33"/><path d="M296 341c22-3 46 0 50 3h-60z" fill="#7a2f33"/></g></svg>';
+      }
+      // 新房间的剪影：只画两个人靠近的影子，和那间屋子的光
+      function artRoomScene(zone, id) {
+        const rand = k => { const v = Math.sin(k * 12.9898) * 43758.5453; return v - Math.floor(v); };
+        const pair = '<g transform="translate(0 48)">' + pairSvg(id, 44, 30, 6) + '</g>';
+        const open = SVG_OPEN + '400' + SVG_FIT, floor = '<path d="M0 372h390v28H0z" fill="#0a0908"/>';
+        if (zone === 'bar') {
+          let s = '';
+          for (let row = 0; row < 3; row++) for (let i = 0; i < 20; i++) {
+            const k = row * 20 + i, h = 34 + rand(k) * 18, x = 8 + i * 19.4, y = 88 + row * 82;
+            s += '<path d="M' + x + ' ' + y + 'v-' + (h * .62).toFixed(1) + 'l4-7v-' + (h * .3).toFixed(1) + 'h4v' + (h * .3).toFixed(1) + 'l4 7v' + (h * .62).toFixed(1) + 'z" fill="' + ['#a8642a', '#5d2a1c', '#3f5136', '#c08a45', '#6d3f22'][Math.floor(rand(k + 99) * 5)] + '" opacity="' + (.55 + rand(k + 7) * .45).toFixed(2) + '"/>';
+          }
+          return open + '<defs><radialGradient id="bGlow" cy=".45"><stop offset="0" stop-color="#8d5526"/><stop offset="1" stop-color="#1b100a"/></radialGradient></defs><rect width="390" height="400" fill="url(#bGlow)"/>' + s + '<path d="M0 89h390M0 171h390M0 253h390" stroke="#f0c27c" stroke-width="2.500"/>' + pair + '<path d="M0 334h390v66H0z" fill="#0b0908"/><path d="M0 334h390" stroke="#f0c27c" stroke-width="2"/><path d="M318 296h20l-3 22h-14zM328 318v13M320 332h16" fill="#c98b45" stroke="#e2b77a" stroke-width="1.500"/></svg>';
+        }
+        if (zone === 'music') {
+          let s = '';
+          for (let i = 0; i < 17; i++) s += '<path d="M' + (20 + i * 21) + ' 326L' + (86 + i * 13) + ' ' + (200 + Math.abs(i - 6)) + '" stroke="#e2c08a" stroke-opacity="' + (.16 + (i % 3) * .08).toFixed(2) + '"/>';
+          return open + '<defs><linearGradient id="mMoon" x2="0" y2="1"><stop stop-color="#4b6480"/><stop offset="1" stop-color="#161b22"/></linearGradient></defs><rect width="390" height="400" fill="#171a1f"/><path d="M62 0h266v330H62z" fill="url(#mMoon)"/><circle cx="198" cy="150" r="118" fill="#9fb6c8" opacity=".2"/><circle cx="198" cy="150" r="74" fill="#dfe6ea" opacity=".9"/><path d="M128 0v330M195 0v330M262 0v330M62 110h266M62 220h266" stroke="#12100f" stroke-width="5"/><path d="M0 0h70c-10 130 12 250-10 400H0zM390 0h-70c10 130-12 250 10 400h60z" fill="#32100f"/><path d="M4 326L78 190C170 176 330 196 388 326z" fill="#4a2f1d"/><path d="M4 326L78 190C170 176 330 196 388 326" fill="none" stroke="#cda873" stroke-opacity=".7" stroke-width="2"/>' + s + pair + '<path d="M0 326h390v74H0z" fill="#0a0908"/><path d="M0 326h390" stroke="#cda873" stroke-opacity=".55"/></svg>';
+        }
+        if (zone === 'gaming') {
+          const hex = (x, y, q, c) => '<path d="M' + [0, 1, 2, 3, 4, 5].map(k => (x + q * Math.cos(Math.PI / 3 * k + Math.PI / 6)).toFixed(1) + ' ' + (y + q * Math.sin(Math.PI / 3 * k + Math.PI / 6)).toFixed(1)).join('L') + 'z" fill="none" stroke="' + c + '" stroke-width="3"/>';
+          const H = [[74, 70, 0], [144, 70, 1], [246, 70, 0], [316, 70, 2], [39, 130, 1], [351, 130, 1]].map(a => hex(a[0], a[1], 36, ['#a45cff', '#46c8ff', '#ff5c8e'][a[2]])).join('');
+          return open + '<defs><radialGradient id="gA" cx=".12" cy=".4"><stop stop-color="#5a2fb4"/><stop offset="1" stop-color="#0e0b1b" stop-opacity="0"/></radialGradient><radialGradient id="gB" cx=".9" cy=".5"><stop stop-color="#17719e"/><stop offset="1" stop-color="#0e0b1b" stop-opacity="0"/></radialGradient><radialGradient id="gC"><stop stop-color="#c4b3f0"/><stop offset="1" stop-color="#3d2a78" stop-opacity="0"/></radialGradient></defs><rect width="390" height="400" fill="#0e0b1b"/><rect width="390" height="400" fill="url(#gA)"/><rect width="390" height="400" fill="url(#gB)"/><ellipse cx="195" cy="210" rx="150" ry="140" fill="url(#gC)" opacity=".75"/>' + H + pair + floor + '<path d="M0 372h390" stroke="#46c8ff" stroke-width="2"/></svg>';
+        }
+        return open + '<defs><linearGradient id="yM" x2=".4" y2="1"><stop stop-color="#8f938f"/><stop offset=".5" stop-color="#5c605e"/><stop offset="1" stop-color="#2a2c2b"/></linearGradient></defs><rect width="390" height="400" fill="#1a1917"/><path d="M34 34h322v300H34z" fill="url(#yM)"/><path d="M34 34h322v300H34z" fill="none" stroke="#cda873" stroke-opacity=".5" stroke-width="2"/><path d="M70 0l40 34M200 0v34M330 0l-40 34" stroke="#f3e3c6" stroke-width="4"/><path d="M60 334L190 34h34L94 334zM262 334L356 118v70l-62 146z" fill="#fff" opacity=".07"/><g transform="translate(96 78) scale(.56)" opacity=".5">' + pairSvg(id, 44, 30, 6) + '</g><g transform="translate(34 20)">' + pair + '</g><path d="M0 344h390v56H0z" fill="#0b0a09"/><path d="M0 344h390" stroke="#cda873" stroke-opacity=".3"/></svg>';
       }
       function setHero(key, art) {
         const hero = document.getElementById('heroArt');
@@ -3294,6 +3367,8 @@
           if (n.step !== 2 || !willing(n) || n.compliance < 55 || n.scene || !scene || !sceneAvailable(scene)) return;
           resolveAsk(n, char, actId, applySceneBias(prefKind(SCENE_PREF, char.id, actId), actId), 'sceneTried', 'scene', 'sceneMood');
           if (n.scene === 'expose') n.noise = Math.min(100, n.noise + 10);
+          if (n.scene === actId && scene.noise) n.noise = Math.max(0, Math.min(100, n.noise + scene.noise));
+          if (n.scene === actId && SCENE_AFTER[actId] && n.sceneMood !== 'cool') showMoment(artRoomScene(state.player.zone, char.id), char.name + ' · ' + scene.label, moreReact(char, actId, n.sceneMood));
         } else if (move === 'advance') {
           if (n.compliance < 55 && n.step < 2) { showToast('当前配合度不足 55%，请先用安抚、耳语、递酒或亮牌提升配合度', 'warn'); playTone('warn'); return; }
           if (n.step === 2 && willing(n) && n.compliance >= 55 && !n.act) { showToast('先选她愿意的方式，或就此停下', 'warn'); playTone('warn'); return; }
@@ -3310,7 +3385,7 @@
             const warm = n.actMood === 'like';
             gainTrust(char, warm ? 6 : n.actMood === 'cool' ? 1 : 4); gainDep(char, warm ? 8 : n.actMood === 'cool' ? 3 : 6);
             const extra = [n.pace && ('节奏：' + actLabel(n.pace)), n.toy && ('道具：' + actLabel(n.toy)), n.scene && ('场面：' + actLabel(n.scene))].filter(Boolean).join(' · ');
-            const peak = roomMoodLine() + '\n' + (extra ? extra + '\n' : '') + (n.actMood === 'cool' || n.sceneMood === 'cool' ? '她到了，却像隔着一层没有化开的雨。\n' : '') + HEAT[char.id].peak;
+            const peak = roomMoodLine() + '\n' + (extra ? extra + '\n' : '') + (n.sceneMood !== 'cool' && SCENE_AFTER[n.scene] ? SCENE_AFTER[n.scene] + '\n' : '') + (n.actMood === 'cool' || n.sceneMood === 'cool' ? '她到了，却像隔着一层没有化开的雨。\n' : '') + HEAT[char.id].peak;
             n.dialogue = (warm ? '她伏在你肩上，比刚才更近。\n' : '她伏在你肩上，很久没有说话，心跳还没有慢下来。\n') + pack.text;
             if (state.momentsOff) n.dialogue = peak + '\n' + pack.text;
             else showMoment(artLampOut(char.id), '灯灭了', peak);
@@ -4356,7 +4431,7 @@
               { key: 'act', name: '动作', rows: [['动作，先问她', ACTS, 5], ['更多，先问她', MORE_ACTS, 4]] },
               { key: 'pace', name: '节奏', rows: [['节奏，先问她', PACES, 3]] },
               { key: 'toy', name: '道具', rows: [['道具，先问她', TOYS, 4]] },
-              ...(scenes.length ? [{ key: 'scene', name: '场面', rows: [['场面，先问她', scenes, scenes.length >= 4 ? 4 : 3]] }] : [])
+              ...(scenes.length ? [{ key: 'scene', name: '场面', rows: [['场面，先问她', scenes, scenes.length >= 4 ? 4 : scenes.length]] }] : [])
             ];
             const open = groups.find(g => g.key === n.askTab && !n[g.key]) || (n.act ? null : groups[0]);
             const tabs = document.createElement('div');
@@ -4892,6 +4967,7 @@
       let ageOk = false;
       try { ageOk = localStorage.getItem(AGE_KEY) === '1'; } catch (e) {}
       document.getElementById('ageGateImg').src = ASSETS.scenes.living;
+      requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById('appShell').classList.add('ready')));
       if (!ageOk) document.getElementById('ageGateModal').classList.remove('hidden');
       document.getElementById('btnConfirmAge').addEventListener('click', () => {
         try { localStorage.setItem(AGE_KEY, '1'); } catch (e) {}
