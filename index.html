@@ -98,6 +98,7 @@
     .priv-rooms button { min-height: 58px; padding: 8px 4px; text-align: center; font-size: 13px; color: var(--soft); }
     .priv-rooms small { display: block; margin-top: 2px; font-size: 11px; color: var(--faint); } .priv-rooms small.in { color: var(--brass); }
     .priv-rooms button.on { color: var(--ink) !important; background: rgba(205,168,115,.08); }
+    #inviteBar { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: calc(100% - 40px); min-height: 52px; margin: 0 20px; border-bottom: 1px solid var(--line); text-align: left; font: 400 15px/1.4 var(--serif); color: var(--brass); } #inviteBar em { flex: none; font: normal 12px/1 -apple-system, "PingFang SC", sans-serif; }
     #questActive { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 54px; margin: 0 20px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; } #questActive p { font-size: 12px; color: var(--faint); } #questActive button { flex: none; min-height: 44px; font-size: 13px; color: var(--brass); }
     #questOffers { border-bottom: 1px solid var(--line); padding-bottom: 12px; } #questOffers .opt:last-child { border-bottom: 0; }
     .priv-tag { display: inline-block; margin-left: 6px; padding: 2px 6px; border-radius: 2px; border: 1px solid rgba(205,168,115,.28); font: 10px/1.2 -apple-system, "PingFang SC", sans-serif; color: var(--brass); vertical-align: middle; }
@@ -301,6 +302,7 @@
         <div id="questOffers" class="pad hidden"><div id="questOptions"></div><p class="note">完成后，委托人信任 +10、警觉 -10，宅内风声 -8。</p></div>
         <div id="guide" class="guide hidden"><span id="guideText"></span><button id="btnGuideSkip" type="button">跳过</button></div>
         <div id="questActive" class="hidden"><div><span id="questTitle"></span><p id="questText"></p></div><button id="btnQuestCheck" type="button"></button></div>
+        <button id="inviteBar" type="button" class="hidden"></button>
         <div id="presentCharsList" class="pad"></div>
         <p id="sceneBanter" class="note pad hidden"></p>
         <div class="pad">
@@ -1022,6 +1024,8 @@
         const near = p.bonds && typeof p.bonds === 'object' ? p.bonds : {};
         p.bonds = {};
         (p.characters || []).forEach(c => { const b = near[c.id]; p.bonds[c.id] = b ? { n: Math.max(0, Math.floor(Number(b.n)) || 0), last: b.last && typeof b.last === 'object' ? b.last : null } : { n: Number(c.intimacyCount) || 0, last: null }; });
+        const iv = p.invite;
+        p.invite = iv && ASSETS.chars[iv.id] && (p.characters || []).some(c => c.id === iv.id) && ROOMS[iv.zone] ? { id: iv.id, zone: iv.zone, knock: !!iv.knock, done: !!iv.done } : null;
         p.afterglow = Array.isArray(p.afterglow) ? p.afterglow.filter(x => ASSETS.chars[x]) : [];
         const told = p.stories && typeof p.stories === 'object' ? p.stories : {};
         p.stories = {};
@@ -1911,6 +1915,7 @@
         addLog('前往' + ROOMS[zoneId].name + (targetRoom.isPersonal && targetRoom.owner !== 'player' ? '，' + ownerName(targetRoom) + '的房间' : '') + (followers.length ? '（' + followers.join('、') + '随行）' : '') + '。', 'info');
         updateRainAcoustics();
         playTone('ok'); saveState(); renderUI();
+        meetInvite();
       }
 
       // 没在谈话时，她们会来找你：越依赖你越常来，正等你回应的更急，警觉高的会避开
@@ -1938,6 +1943,8 @@
         state.characters.forEach((c, idx) => {
           if (c.restrained || c.following || (c.standing === 'stay' && !c.tipZone)) return;
           if (inTalk(c.id)) return;
+          const inv = liveInvite();
+          if (inv && inv.id === c.id && !inv.knock) return;
           // 门从里面反锁着，屋里的人不会自己离开
           if (c.zone === state.player.zone && state.lockedRooms[c.zone]) { c.tipZone = null; return; }
           c.patrolCd -= dt * speedMult;
@@ -1947,7 +1954,8 @@
             if (c.traitKey === 'risk_averse') candidates = candidates.filter(z => z !== 'rooftop');
             if (c.standing === 'avoid') candidates = candidates.filter(z => z !== state.player.zone && !state.characters.some(o => o.zone === z && o.alert >= 65));
             candidates = candidates.filter(z => !state.lockedRooms[z] || c.alert > 78);
-            const tip = c.tipZone && c.tipZone !== c.zone && (!state.lockedRooms[c.tipZone] || c.tipZone === state.player.zone) ? c.tipZone : null;
+            if (inv) candidates = candidates.filter(z => z !== inv.zone);
+            const tip = c.tipZone && !(inv && inv.zone === c.tipZone) && c.tipZone !== c.zone && (!state.lockedRooms[c.tipZone] || c.tipZone === state.player.zone) ? c.tipZone : null;
             c.tipZone = null;
             if (!tip && candidates.length === 0) return;
             const haunt = HAUNTS[c.id];
@@ -2958,6 +2966,122 @@
         if (now > old) { addLog('【亲近】' + char.name + '和你' + BOND_NAMES[now] + '。', 'info'); addMemory(char.id, '她和你' + BOND_NAMES[now] + '。'); }
       }
 
+      // 她主动来找你：放得开以后，会约你去某处，或者在夜里来敲你的房门
+      const INVITE_ZONES = { lin: ['music', 'room_lin'], shen: ['gaming', 'room_shen'], gu: ['bar', 'room_gu'], xu: ['gym', 'room_xu'], jiang: ['music', 'room_jiang'], su: ['bar', 'basement'], wen: ['study', 'room_wen'], lu: ['gym', 'room_lu'] };
+      const INVITE = {
+        lin: { dm: z => '我在' + z + '。灯只留了一盏。……你不来，我就把它关了。', knock: '你今晚回自己房间吗？……我可能会走错门。',
+          wait: '她跪坐在那盏灯旁边，毛衣是反着穿的，自己还没发现。看见你，她松了口气，又立刻紧张起来：“我算过了，这里最不容易被人听见。”',
+          door: '敲门声很轻，两下，隔了很久，又一下。她抱着图纸站在门口，图纸是倒着的：“我……来请教一扇门。”她看着你身后的床，声音越来越小，“怎么关。”',
+          lead: '“别动，我想自己来。”她的指尖从你的眉骨开始，一寸一寸往下量，量到喉结停一停，量到心口停一停，再往下，她咬着唇，没有停。',
+          rest: '她枕着你的腿，听你翻完了整本图册。“这样也很好，”她说，“我以前不知道，什么都不做也可以算约会。”', miss: '灯我关了。没关系，我一个人也坐得挺好。……下次别让我等太久。' },
+        shen: { dm: z => '我在' + z + '，一个人。我刚才对着门练了三遍怎么开口，还是发消息比较快：你来。', knock: '今晚打雷的话，我可以去你那里吗？……天气预报说不打雷。我就是问问。',
+          wait: '她听见脚步就站了起来，又坐下，又站起来。最后她把心一横，走过来拉住你的衣襟：“我准备了很多话，看见你，全忘了。”',
+          door: '你打开门，她披着外套，里面只有一条很薄的睡裙，光着脚。“没有打雷。”她仰头看你，眼睛亮亮的，“我骗你的。让我进去好不好？”',
+          lead: '她把你按坐下来，自己站在你两膝之间，学着你从前的样子，先吻耳后，再吻颈侧。“我记得每一步，”她在你耳边喘着说，“我是好学生。”',
+          rest: '她钻进你外套里，只露出头顶。你们数了一会儿雨，数到两百多，她睡着了。', miss: '我等到第四首歌放完。不怪你，是我没有说清楚有多想见你。' },
+        gu: { dm: z => z + '，现在。带上你自己，别的都不用。迟到按分钟计息。', knock: '今晚别锁门。不是请求，是通知。',
+          wait: '她背对着你坐，长发已经放了下来，听见脚步也不回头，只抬手看了看表：“晚了两分钟。”她转过来，解开领口的第一颗扣子，“过来，还债。”',
+          door: '她没有敲门，直接拧开了。衬衫是整整齐齐的，除了，只有衬衫。她把门在身后带上，挑眉：“看什么？我来对账。”',
+          lead: '她抽掉你的领带，用它蒙住你的眼睛。“现在由我说了算。”接下来的每一下，都落在你完全没有想到的地方，而她在笑。',
+          rest: '她靠在你肩上看完了一份报表，一个字都没看进去。“浪费时间。”她说着，又往你怀里挪了挪。', miss: '我等了四十分钟。这笔账我记下了，利息很高。你最好亲自来还。' },
+        xu: { dm: z => z + '。我查过了，这个钟点没有人经过。看完删掉，然后跑过来。', knock: '你房间的走廊有一段监控死角，我今晚刚好要去确认一下。',
+          wait: '她从暗处一把将你拉过去，抵在墙上，先捂住你的嘴，听了三秒。“安全。”她松开手，换成了唇。',
+          door: '门刚开一条缝，她就闪了进来，反手落锁，背靠着门喘气。“没人看见。”她把风衣解开，底下什么线索都没有，“现在，你可以随便搜了。”',
+          lead: '她把你的双手拉到她腰后扣住：“不许动，不许问。”她的唇沿着你的颈线往下走，走得很慢，像在一行一行读一份只给她看的绝密文件。',
+          rest: '她靠着你，把今天看见的事一件件说给你听，一件都没有打算发表。', miss: '那里后来有人来了。我躲在窗帘后面，还在想，要是你在，躲着也挺好。' },
+        jiang: { dm: z => '我在' + z + '，弹了一首曲子，每次弹到该你进来的地方，我就停下来等。', knock: '你睡得着吗？我睡不着。我想，也许你那边的床，声音好听一点。',
+          wait: '她听见你的脚步，手指在空中落下一个和弦。“你走路的节奏，我隔着两道门就能听出来。”她朝你张开手臂，“快一点，已经慢了一整个乐章了。”',
+          door: '她抱着枕头站在门外，头发散着，像刚从一个梦里走出来：“我的房间太安静了。”她把脸埋进枕头，闷闷地说，“我想听你的声音。各种各样的。”',
+          lead: '她让你躺好，把你当成一架琴，十指从肩头弹到腰间，每碰到一处你出声的地方，就停下来，再弹一次，又一次，直到找准那个调。',
+          rest: '她伏在你胸口，用指尖替你的心跳打拍子，越打越慢，最后和你一起睡着了。', miss: '那首曲子我弹完了，结尾留了空。等你来，再填上。' },
+        su: { dm: z => '老娘在' + z + '，开了瓶最好的。你再不来，我就一个人喝完，然后去走廊里喊你名字。', knock: '今晚打烊早。老板娘亲自送货上门，概不退换。',
+          wait: '她坐在高处晃着腿，鞋早就踢飞了一只。“哟，来啦。”她把酒杯举高，不给你，“想喝？自己上来拿。”',
+          door: '她倚在门框上，一手拎着酒，一手拎着高跟鞋，睡袍的带子系得敷衍至极。“送货的。”她拿酒瓶点了点你的胸口，“签收吧，用嘴签。”',
+          lead: '她把一点酒倒在你锁骨上，俯身，一滴一滴地收回去，收得很慢，还抬眼看你：“别抖啊。洒了的，还得重来。”',
+          rest: '你们把那瓶酒喝完了，说了半宿没正经的话。最后她靠着你，忽然正经地说了句：“谢谢啊。”', miss: '行啊，放我鸽子。那瓶酒我喝了，你那份也喝了，现在头疼。你得来哄我。' },
+        wen: { dm: z => '我在' + z + '。不谈话，不分析，也不喝茶。你明白我的意思。', knock: '临床上，深夜去敲一个人的门，通常说明当事人已经没有别的办法了。我今晚大概就是那位当事人。',
+          wait: '她没有起身，只是把眼镜摘下来，合上，放到手够不着的地方。“我想了很多委婉的说法，”她看着你，“后来觉得，都不如你走近一点。”',
+          door: '她站在门外，衣着得体，神情镇定，只有一只手把另一只手的手指都捏白了。“我数了走廊的步数，”她说，“四十七步，每一步都来得及回头。”她往前走了第四十八步。',
+          lead: '她让你坐着别动，替你解开衣扣，一边解一边轻声告诉你，接下来她要碰哪里。她说到做到，只是每一次，都比说好的多停了一会儿。',
+          rest: '她没有问你在想什么。你们各看各的书，脚在毯子底下挨着，一晚上也没有分开。', miss: '我等的时候想，也许你有别的事。我理解。……我不太想总是这么理解。' },
+        lu: { dm: z => z + '。你来，我卸岗。不来，我守到天亮。', knock: '今晚我巡你那条走廊。你的门，我会多检查一遍。',
+          wait: '她站在正中间，军姿一样笔直，听见你进来，肩膀明显松了下去。“你到了。”她说完，大步走过来，把你整个抱离了地面。',
+          door: '三下敲门声，间隔分秒不差。她站在门外，额发还湿着，制服外套下只有背心。“例行检查，”她说，喉结动了动，“……里面。所有角落。”',
+          lead: '她单手把你的手腕固定在头顶，另一只手沿着你的腰线慢慢巡过去，每到一处就低声问：“这里，可以？”听到你答，她才往下一处去，嗓音一次比一次哑。',
+          rest: '她让你靠着，自己坐得笔直，一只手一直放在你头发上。你醒来时天快亮了，她的手还在。', miss: '守到天亮。没事，习惯了。……只是第一次觉得夜里很长。' }
+      };
+      function inviteZoneName(z) { return ROOMS[z].isPersonal ? (ROOMS[z].owner === 'player' ? '你的门口' : '我的房间') : ROOMS[z].name; }
+      function inviteReady(c) { return bondTier(c.id) >= 2 && c.trust >= 60 && c.alert < 60 && !c.restrained && !c.following && !openDebts(c.id).length && c.standing !== 'stay' && !isCooling(c); }
+      function raiseInvite() {
+        const old = state.invite;
+        state.invite = null;
+        if (old && !old.done) {
+          const c = getChar(old.id);
+          if (c && !c.restrained) { pushIncomingDm(c.id, INVITE[c.id].miss); c.trust = clamp100(c.trust - 2); addLog(c.name + '等了你很久，后来自己回去了。', 'info'); }
+          return;
+        }
+        const list = state.characters.filter(inviteReady), fresh = list.filter(c => c.id !== state.lastInvite), pool = fresh.length ? fresh : list;
+        if (!pool.length || Math.random() > 0.65) return;
+        const c = pool[Math.floor(Math.random() * pool.length) % pool.length], knock = state.phase === 'night' && state.player.zone !== 'room_player' && Math.random() < 0.4;
+        const zones = INVITE_ZONES[c.id].filter(z => ROOMS[z] && z !== state.player.zone), zone = knock ? 'room_player' : zones[Math.floor(Math.random() * zones.length) % zones.length];
+        if (!zone) return;
+        state.lastInvite = c.id; state.invite = { id: c.id, zone, knock, done: false };
+        if (!knock) {
+          // 她要的是独处，其他人先被支开
+          state.characters.filter(o => o.id !== c.id && o.zone === zone && !o.restrained && !o.following).forEach(o => { o.zone = zone === 'living' ? 'garden' : 'living'; });
+          c.zone = zone; c.tipZone = null;
+        }
+        pushIncomingDm(c.id, knock ? INVITE[c.id].knock : INVITE[c.id].dm(inviteZoneName(zone)));
+        addLog(knock ? c.name + '问起你今晚睡在哪里。' : c.name + '约你去' + ROOMS[zone].name + '。', 'info');
+      }
+      function liveInvite() { const v = state.invite; return v && !v.done && getChar(v.id) && !getChar(v.id).restrained ? v : null; }
+      function inviteBlocked(v) { return state.characters.some(o => o.id !== v.id && o.zone === v.zone); }
+      function meetInvite() {
+        const v = liveInvite();
+        if (!v || busy() || state.player.zone !== v.zone) return;
+        const c = getChar(v.id);
+        if (!v.knock && c.zone !== v.zone) return;
+        if (inviteBlocked(v)) { showToast(c.name + '看了一眼旁边的人，没有说话', 'info'); return; }
+        closeSheet('sheetAction');
+        showMoment(v.knock ? artDoor() : artPair(c.id, 1), c.name + (v.knock ? '来敲门了' : '在等你'), v.knock ? INVITE[c.id].door : INVITE[c.id].wait, null, true);
+        const box = document.getElementById('momentChoices');
+        [[v.knock ? '让她进来' : '走过去', '15 分钟', () => acceptInvite(true)], ['什么也不做，抱着她', '20 分钟', () => acceptInvite(false)]].forEach(([a, b, fn]) => {
+          const el = document.createElement('button');
+          el.type = 'button'; el.className = 'opt'; el.innerHTML = '<span>' + a + '</span><em>' + b + '</em>'; el.addEventListener('click', fn); box.appendChild(el);
+        });
+        document.getElementById('btnMomentClose').classList.add('hidden');
+        box.firstChild.focus({ preventScroll: true });
+      }
+      function acceptInvite(stay) {
+        const v = liveInvite();
+        if (!v || busy() || !advanceMinutes(stay ? 15 : 20)) return;
+        const c = getChar(v.id);
+        v.done = true; c.zone = v.zone; c.craving = false; c.tipZone = null; state.dmThreads[c.id].unread = 0;
+        document.getElementById('moment').classList.add('hidden');
+        if (!stay) {
+          gainTrust(c, 7); gainDep(c, 4); c.alert = clamp100(c.alert - 10); checkEvolution(c);
+          addMemory(c.id, '那晚你什么也没做，只是抱着她。'); addLog('你抱着' + c.name + '，待了很久。', 'info');
+          saveState(); renderUI(); showMoment(artPair(c.id, 3), c.name, INVITE[c.id].rest, null, true); return;
+        }
+        c.talks = c.talkKey === phaseIndex() ? c.talks + 1 : 1; c.talkKey = phaseIndex();
+        state.negotiation = { targetId: c.id, step: 1, compliance: Math.max(78, evaluateCompliance(c, [], false)), tension: 52, noise: v.zone === 'basement' ? 10 : 22, forced: false, invited: true, terms: [], conditions: [], violated: [], witnesses: [], stopped: false, expr: '是她先开的口', dialogue: BOND[c.id].meet[Math.max(1, bondTier(c.id)) - 1] };
+        addLog('这一次，是' + c.name + '先来找你的。', 'info'); playTone('beat'); vibrate([20, 60, 20]);
+        saveState(); renderUI();
+      }
+      function declineInvite() {
+        const v = liveInvite(); if (!v) return;
+        v.done = true;
+        const c = getChar(v.id); state.dmThreads[c.id].msgs.push({ from: 'me', time: formatClock(state.minutes), text: '这次不行。改天，我去找你。' });
+        pushIncomingDm(c.id, '好。你说的，改天。'); state.dmThreads[c.id].unread = 0; saveState(); renderUI();
+      }
+      function renderInvite() {
+        const v = liveInvite(), bar = document.getElementById('inviteBar');
+        bar.classList.toggle('hidden', !v || busy());
+        if (!v) return;
+        const c = getChar(v.id), here = state.player.zone === v.zone;
+        bar.innerHTML = '<span>' + (v.knock ? c.name + '今晚会来敲你的门' : c.name + '在' + (ROOMS[v.zone].isPersonal ? '她的房间' : ROOMS[v.zone].name) + '等你') + '</span><em>' + (here ? (inviteBlocked(v) ? '还有别人' : '去她身边') : v.knock ? '回主卧' : '过去') + '</em>';
+      }
+
       // 束缚与支配：第一步总是先确认分寸，之后才谈别的
       const SCENE_STEPS = {
         bind: [['check', '试松紧'], ['wait', '让她等'], ['near', '差一点'], ['free', '解开她']],
@@ -3654,6 +3778,10 @@
           } else if (n.step === 3 && willing(n) && n.act && n.actMood === 'cool') {
             n.dialogue = '她整理衣袖，语气淡了些。“下次，先问我想要哪一种。”\n' + pack.text;
           }
+        } else if (move === 'her_way') {
+          if (n.step !== 1 || !n.invited || n.herWay || !willing(n)) return;
+          n.herWay = true; n.dialogue = INVITE[char.id].lead; n.expr = '目光一刻也没有离开你';
+          n.tension = Math.min(100, n.tension + 18); gainDep(char, 5); gainTrust(char, 2); playTone('beat'); vibrate([20, 60, 20]);
         } else if (move === 'wish') {
           if (n.step !== 2 || !n.wish || n.act || !willing(n) || n.compliance < 55) return;
           resolveAsk(n, char, n.wish, 'like', 'actTried', 'act', 'actMood');
@@ -4273,6 +4401,7 @@
         });
         const waiting = state.characters.filter(c => c.craving);
         if (waiting.length) facts.push('<span class="brass">' + waiting.map(c => c.name).join('、') + '还在等你回应</span>');
+        if (liveInvite()) facts.push('<span class="brass">' + getChar(state.invite.id).name + (state.invite.knock ? '还没等到你回房间' : '还在' + (ROOMS[state.invite.zone].isPersonal ? '她的房间' : ROOMS[state.invite.zone].name) + '等你') + '</span>');
         if (state.threat) facts.push('<span class="rose">还没答复' + getChar(state.threat.id).name + '，她会把你和' + getChar(state.threat.about).name + '的事说出去</span>');
         facts.push('未结债务 ' + activeDebts + ' · 把柄 ' + activeLev + ' · 证物 ' + state.discoveredClues.length + '/' + Object.keys(ROOM_CLUES).length);
         facts.push('接下来：' + nextMod.label + '。' + nextMod.desc);
@@ -4325,6 +4454,7 @@
         applyRuleEffects();
         raiseCravings();
         raiseThreat();
+        raiseInvite();
         Object.keys(state.hiddenCache || {}).forEach(zid => {
           if (!state.hiddenCache[zid] || zid === 'room_player' || !ROOMS[zid] || !ROOMS[zid].owner) return;
           const owner = getChar(ROOMS[zid].owner);
@@ -4754,6 +4884,15 @@
           });
           return;
         }
+        if (liveInvite() && state.invite.id === cur.id) {
+          [['go', state.invite.knock ? '回主卧等她' : '现在过去', '5 分钟'], ['no', '这次不行，改天', '她会明白']].forEach(([k, label, s]) => {
+            const b = document.createElement('button');
+            b.type = 'button'; b.className = 'choice'; b.innerHTML = '<span>' + label + '</span><small>' + s + '</small>';
+            b.addEventListener('click', () => { if (k === 'no') { declineInvite(); return; } if (busy()) { showToast('先结束眼前的谈话', 'warn'); return; } const z = state.invite.zone; state.dmThreads[cur.id].unread = 0; state.activeTab = 'scene'; if (state.player.zone === z) { renderUI(); meetInvite(); } else movePlayerTo(z); renderUI(); });
+            replyBox.appendChild(b);
+          });
+          return;
+        }
         if (dmDivertOpen) {
           const zones = PUBLIC_ROOM_IDS.filter(z => z !== state.player.zone && z !== cur.zone);
           zones.forEach(zid => {
@@ -4835,6 +4974,7 @@
           addChoice('不答应', n.compliance - 14 < 52 ? '她会离开' : '-配合 +警觉', '', 'reject');
         } else if (n.step < 2) {
           const fresh = m => !(n.moves || []).includes(n.step + m);
+          if (n.step === 1 && n.invited && !n.herWay && willing(n)) addChoice('别动，由她来', '+依赖 +张力', '', 'her_way');
           const nearNow = n.step === 1 && willing(n) && n.compliance >= 55;
           if (canTouch(n)) {
             const row = document.createElement('div');
@@ -4857,7 +4997,7 @@
           if (state.items && state.items.noisebox > 0 && fresh('use_noise')) addChoice('打开白噪音器', '声响 -24', '', 'use_noise');
           if (state.items && state.items.sheetmusic > 0 && fresh('play_music')) addChoice('放一张旧唱片', '+配合 +张力', '', 'play_music');
           if (getPlayerLeverages(tChar.id).length > 0) { if (fresh('flash_leverage')) addChoice('低声亮出把柄', '+配合 +警觉', '', 'flash_leverage'); }
-          else if (fresh('pressure')) addChoice('“现在退开，反而更说不清。”', '+配合 +警觉', '', 'pressure');
+          else if (!n.invited && fresh('pressure')) addChoice('“现在退开，反而更说不清。”', '+配合 +警觉', '', 'pressure');
           addChoice('到此为止，尊重她的边界', '+信任', '', 'stop');
           addChoice('继续：' + STEP_NAMES[n.step + 1], n.compliance < 55 ? '配合需达 55' : '', 'main', 'advance');
         } else if (n.step === 2) {
@@ -5155,6 +5295,7 @@
         if (!busy()) setHero('');
         renderGuide();
         renderTalkTip();
+        renderInvite();
         const pList = $('presentCharsList');
         const present = state.characters.filter(c => c.zone === r.id);
         pList.innerHTML = present.length ? '' : '<p class="empty">这里没有别人。可以查看画面中的物件，或在私信里约人过来。</p>';
@@ -5316,6 +5457,7 @@
       document.getElementById('btnGuideSkip').addEventListener('click', () => { state.guideStep = GUIDE.length; saveState(); renderUI(); });
       document.getElementById('btnMomentClose').addEventListener('click', () => document.getElementById('moment').classList.add('hidden'));
       document.getElementById('btnToggleCalm').addEventListener('click', () => { state.calmMode = !state.calmMode; saveState(); renderUI(); });
+      document.getElementById('inviteBar').addEventListener('click', () => { const v = liveInvite(); if (!v) return; if (state.player.zone === v.zone) meetInvite(); else movePlayerTo(v.zone); });
       document.getElementById('btnToggleMoments').addEventListener('click', () => { state.momentsOff = !state.momentsOff; saveState(); renderUI(); });
       document.getElementById('btnReportBack').addEventListener('click', () => { pendingNextPhase = null; closeSheet('nightReportModal'); });
       document.getElementById('btnBackToScene').addEventListener('click', () => { state.viewMode = 'cinematic'; saveState(); renderUI(); });
