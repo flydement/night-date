@@ -1018,6 +1018,8 @@
         p.exploredRooms = Array.isArray(p.exploredRooms) ? p.exploredRooms : [];
         p.hiddenCache = p.hiddenCache || {};
         p.memories = p.memories || {};
+        p.touchKnown = p.touchKnown && typeof p.touchKnown === 'object' ? p.touchKnown : {};
+        p.afterglow = Array.isArray(p.afterglow) ? p.afterglow.filter(x => ASSETS.chars[x]) : [];
         const told = p.stories && typeof p.stories === 'object' ? p.stories : {};
         p.stories = {};
         Object.keys(ASSETS.chars).forEach(id => {
@@ -2850,6 +2852,90 @@
         };
         return (pack[actId] || {})[kind] || '';
       }
+      // 触碰：每个人都有一处自己不肯先说的地方，找到了，以后都会记得
+      const TOUCH = [
+        { id: 'wrist', label: '手腕' }, { id: 'ear', label: '耳后' }, { id: 'nape', label: '后颈' },
+        { id: 'collar', label: '锁骨' }, { id: 'back', label: '脊背' }, { id: 'waist', label: '腰侧' }
+      ];
+      const TOUCH_SECRET = { lin: 'nape', shen: 'ear', gu: 'wrist', xu: 'collar', jiang: 'back', su: 'waist', wen: 'collar', lu: 'nape' };
+      const TOUCH_LINE = {
+        lin: {
+          wrist: '她把手腕翻过来给你，脉搏贴着你的拇指，像一条细细的、标着尺寸的线。', ear: '你的呼吸碰到她耳后，她缩了一下，又自己靠回来：“……再近一点也可以。”',
+          nape: '你的唇落在她后颈，她整个人忽然软了，手撑住墙才没有滑下去。“这里……”她声音都散了，“连我自己都不知道。”', collar: '你沿着她的锁骨慢慢划过去，她仰起头，把那道浅浅的弧完整地让给你。',
+          back: '你的掌心隔着毛衣往下走，她的背一节一节放松，像有人在依次关灯。', waist: '你揽住她的腰，她轻轻吸了口气，没有躲，只是把你的手往里又带了半寸。' },
+        shen: {
+          wrist: '她的手很凉。你握久了一点，凉意才一点点退到指尖，退出去。', ear: '你在她耳后说了一个字，她就抓紧了你的衣襟。那一小片皮肤红得很快，一路红到领口里面。“别停，”她说完，自己先捂住了嘴。',
+          nape: '你拨开她颈后的碎发，她低着头不敢动，睫毛却一直在颤。', collar: '她解开了最上面一颗扣子，动作很小，像在问你可不可以。你的指尖替她答了。',
+          back: '她把脸埋在你肩上，由着你的手在背上慢慢画圈。雷声响起时，她忘了害怕。', waist: '你的手停在她腰间，她屏住呼吸，数了三下，才敢把重量交过来。' },
+        gu: {
+          wrist: '你低头，吻在她手腕内侧。她算过无数笔账的手忽然失了力，笔掉在地上，谁也没有去捡。“……这里不许告诉别人。”她的声音哑了。', ear: '她侧过头，任你咬住耳垂，嘴角还带着笑：“继续。我在考核你。”',
+          nape: '她的发髻被你拆开，长发落了你一手。她没有拦：“弄乱了，你负责。”', collar: '你的唇经过她的锁骨，她扬了扬下巴，像在批准一份文件，可喉咙轻轻动了一下。',
+          back: '你顺着她笔直的脊线往下，衬衫一点点皱了。她向来不许衣服起皱。', waist: '她握住你放在她腰上的手，不是推开，是按紧：“别这么客气。”' },
+        xu: {
+          wrist: '你摘下她的表，那一圈皮肤比别处更白，也更怕痒。她瞪了你一眼，没有把手抽回去。', ear: '你凑近时她先侧耳听了门外，确定没有脚步，才肯听你。',
+          nape: '她把后颈交给你，自己盯着门。过了一会儿，她闭上了眼，门就不重要了。', collar: '你的指尖划进她风衣的领口，停在锁骨那道浅窝里。她忽然抓住你的手，不是要你停。“就这儿，”她咬着牙说，“……该死，你怎么查到的。”',
+          back: '她的背一直绷着，像随时要跑。你慢慢地，把那根弦一寸寸松下来。', waist: '你摸到她腰后的录音笔。她自己抽出来，扔到远处的沙发上：“碍事。”' },
+        jiang: {
+          wrist: '你握着她弹琴的手腕，感到底下有节拍。你一收紧，它就快一拍。', ear: '你在她耳边哼她常弹的那一段，她跟着轻轻吸气，慢了半拍。',
+          nape: '你的唇碰到她后颈细软的发根，她肩膀一抖，笑了：“痒……别走。”', collar: '她低头看着你的手指落在锁骨上，一下，一下，像在替她试音。',
+          back: '你的指腹沿着她的脊背一路弹下来，她弓起身子，喉咙里漏出一个从没写进谱子的音。她把脸藏进手臂里：“……再弹一遍。”', waist: '你扶住她的腰，她顺势坐到你身上，裙摆盖住了你们两个人的膝盖。' },
+        su: {
+          wrist: '她腕上有淡淡的酒香。你低头去闻，她就把手抬高，让你追着她。', ear: '她主动把耳朵凑过来：“说点不能让别人听的。”你说了。她笑得浑身发颤。',
+          nape: '她把长发拢到一边，露出后颈，回头看你：“看够了？看够了就动手。”', collar: '一滴酒从她唇边滑到锁骨。她没有擦，挑着眉看你，等你想办法。',
+          back: '她背上那根系带打的是活结。她说是随手系的，可你一碰就开了。', waist: '你的手贴上她腰侧，她的笑忽然断了，倒吸一口气，整个人撞进你怀里。“……哎，”她难得有点慌，“那儿不行。我是说，别停。”' },
+        wen: {
+          wrist: '她任你握着手腕，先观察你，后来忘了观察。', ear: '你碰到她耳后，她轻声说：“心率大概上升了二十。”停了停，“三十。”',
+          nape: '她替自己解开了发簪。头发落下来的时候，她看起来年轻了，也没有那么镇定了。', collar: '你吻到她锁骨时，她正要说一句很完整的话。那句话断在一半，再也没有接上。她的手插进你的发间，轻轻往下按：“不分析了……这里。”',
+          back: '你的手在她背后慢慢上移，她呼出一口很长的气，像把一整天别人的心事都放了下来。', waist: '她扶着你的手，放到腰上，像在教你，又像在求你。' },
+        lu: {
+          wrist: '她腕上有旧伤，你用拇指慢慢揉开。她看着你，一直没有说话，手却越来越沉。', ear: '你靠近她耳边，她本能地要格挡，手抬到一半，改成搂住你的脖子。',
+          nape: '那是她从不让人靠近的地方。你的掌心覆上去，她浑身一震，然后，第一次，她先低下了头。“……你赢了，”她贴着你的颈窝说，“继续。”', collar: '她解开领口，动作利落得像卸甲，只是解到最后一颗，慢了下来。',
+          back: '她背上的肌肉在你手下一层层松开。你数到第几节脊骨时，她闷哼了一声。', waist: '你揽住她的腰，她反手扣住你，力气大得吓人，随即放轻：“抱歉。……抱紧点。”' }
+      };
+      // 谁来主导：各有各的甘愿
+      const LEAD = [{ id: 'her', label: '让她来' }, { id: 'you', label: '交给我' }];
+      const LEAD_LIKE = { lin: 'you', shen: 'you', gu: 'her', xu: 'her', jiang: 'you', su: 'her', wen: 'you', lu: 'you' };
+      const LEAD_LINE = {
+        lin: { you: '“你说怎么做，我就怎么做。”她把毛衣从头顶褪下来，叠好，放在一边，然后认真地看着你，等下一句。', her: '她想了很久，才试着把你按在墙上，手还在抖：“……这样，对吗？”见你点头，她的胆子一下子大了。' },
+        shen: { you: '她闭上眼，把手松开，任由你一颗一颗解下去。每一颗，她都轻轻“嗯”一声，像在点头。', her: '“我来？”她脸红得厉害，还是俯下身来，头发垂在你们之间，成了一道帘子。帘子里只剩呼吸。' },
+        gu: { her: '她抽走你的腰带，绕在自己手上，一圈，两圈。“现在，”她在你耳边说，“每一步都要等我批准。”', you: '她挑眉，向后一靠，把双手枕到脑后：“行，让我看看你值多少。”没过多久，她就把手抽出来，抓紧了你。' },
+        xu: { her: '她跨坐上来，按住你的肩：“我问，你不许说话。”她的问题全都不是用嘴问的，也没有打算让你答。', you: '她把主动权交出来的时候，像在交一份原件。“轻一点，”她说，又很快改口，“……也不用太轻。”' },
+        jiang: { you: '她躺在你身下，像一架掀开了盖的琴。“随便你弹什么，”她轻声说，“今天我不挑曲子。”', her: '她起初弹得很轻，后来忘了听众，只顾着自己的那一段。你第一次看见她这样，头发乱了，也不去理。' },
+        su: { her: '她一把将你推倒，居高临下，慢条斯理地解着自己的裙扣：“急什么？好酒，都是最后才上的。”', you: '“哟，长本事了。”她笑着躺下去，笑到一半就变了调，手在身后胡乱地抓，碰倒了一只空杯。' },
+        wen: { you: '她把眼镜递给你，像交出一件工具。“今晚不用我照顾任何人，”她说，“是吧？”你吻住了剩下的话。', her: '她很慢，每一步都停下来看你的反应，再决定下一步。你被她看得无处可藏，她微微笑了：“原来是这里。”' },
+        lu: { you: '她站得笔直，让你亲手卸下每一件。卸完了，她像少了一层骨头，靠过来，声音很低：“接下来的，你说了算。”', her: '她把你抵在门上，单手锁住你的双腕，过头顶。力道刚好是挣得开的。“随时喊停，”她说，然后吻了下来。' }
+      };
+      const PILLOW = {
+        lin: '她枕着你的手臂，用指尖在你胸口画了一间小小的房间。画完，把自己画了进去。', shen: '她裹着你的外套，只露出眼睛：“我现在说话会不会很奇怪？……那我不说了，你抱着就好。”',
+        gu: '她懒得去找眼镜，眯着眼看你，用脚背慢慢蹭着你的小腿：“这笔先挂账。明晚来取。”', xu: '她破天荒没有先穿鞋。她把头搁在你肩上，说：“再十分钟。”十分钟以后，她又说了一遍。',
+        jiang: '她小声哼着什么，哼到一半睡着了，手还握着你的两根手指，像握着没弹完的和弦。', su: '她拿你的胸口当枕头，伸手去够那半杯酒，喂了你一口，又自己喝了一口：“困了。不许走。”',
+        wen: '她把脸贴在你颈边，很久才开口：“不用说什么。我听了一辈子别人说话，现在想听你心跳。”', lu: '她背对着你，把你的手拉过来环在自己身前，扣紧。“这样，”她说，“我也有人守着了。”'
+      };
+      const MORNING = {
+        lin: '我今天画图，线总是画歪。一低头就想起你碰过的地方……今晚还能见到你吗？', shen: '醒来的时候枕头上有你的味道。我又躺了十分钟，没有开灯。', gu: '衬衫少了一颗扣子。你欠我的，今晚亲手缝回去。',
+        xu: '我在脖子上系了丝巾，有人问我是不是冷。都怪你。看完删掉。', jiang: '早上练琴，弹到一半脸红了。她们问我怎么了，我说，琴房太热。', su: '酒窖里凉，可我一上午都在出汗。你说，这事怪谁？',
+        wen: '今天听人说话，走神了三次。都是同一件事，同一个人。', lu: '今早练剑，慢了半拍。对镜子一看，肩上有你的牙印。……我没有遮。'
+      };
+      function touchKnown(id) { return !!(state.touchKnown && state.touchKnown[id]); }
+      function canTouch(n) { return n.step === 1 && willing(n) && n.compliance >= 55 && (n.touched || []).length < 3; }
+      function doTouch(n, char, place) {
+        if (!canTouch(n) || !TOUCH_LINE[char.id][place] || (n.touched || []).includes(place)) return;
+        n.touched = [...(n.touched || []), place];
+        const hit = TOUCH_SECRET[char.id] === place, label = findNamed(TOUCH, place).label;
+        n.dialogue = TOUCH_LINE[char.id][place];
+        if (hit) {
+          const first = !touchKnown(char.id);
+          state.touchKnown = Object.assign({}, state.touchKnown, { [char.id]: true }); n.found = true;
+          n.tension = Math.min(100, n.tension + 22); n.compliance = Math.min(98, n.compliance + 8); gainDep(char, first ? 8 : 4); gainTrust(char, 3);
+          n.expr = '呼吸乱了，忘了掩饰'; playTone('beat'); vibrate([20, 50, 30]);
+          if (first) { addMemory(char.id, '她最受不住的地方，是' + label + '。'); showToast('你找到了她的秘密：' + label, 'info'); }
+        } else {
+          n.tension = Math.min(100, n.tension + 8); gainDep(char, 2);
+          n.expr = n.touched.length > 1 ? '眼神慢慢软下来' : '没有躲开，目光落在你手上'; playTone('ok'); vibrate(12);
+        }
+        addLog('你碰了碰' + char.name + '的' + label + (hit ? '，她再也藏不住。' : '。'), 'info');
+      }
+
       function resolveAsk(n, char, actId, kind, bagTried, bagKey, bagMood) {
         n[bagTried] = n[bagTried] || [];
         if (n[bagTried].includes(actId) || n[bagKey]) return;
@@ -3396,13 +3482,26 @@
             const warm = n.actMood === 'like';
             gainTrust(char, warm ? 6 : n.actMood === 'cool' ? 1 : 4); gainDep(char, warm ? 8 : n.actMood === 'cool' ? 3 : 6);
             const extra = [n.pace && ('节奏：' + actLabel(n.pace)), n.toy && ('道具：' + actLabel(n.toy)), n.scene && ('场面：' + actLabel(n.scene))].filter(Boolean).join(' · ');
-            const peak = roomMoodLine() + '\n' + (extra ? extra + '\n' : '') + (n.sceneMood !== 'cool' && SCENE_AFTER[n.scene] ? SCENE_AFTER[n.scene] + '\n' : '') + (n.actMood === 'cool' || n.sceneMood === 'cool' ? '她到了，却像隔着一层没有化开的雨。\n' : '') + HEAT[char.id].peak;
+            const peak = roomMoodLine() + '\n' + (extra ? extra + '\n' : '') + (n.sceneMood !== 'cool' && SCENE_AFTER[n.scene] ? SCENE_AFTER[n.scene] + '\n' : '') + (n.actMood === 'cool' || n.sceneMood === 'cool' ? '她到了，却像隔着一层没有化开的雨。\n' : '') + (n.found ? '你又回到她的' + findNamed(TOUCH, TOUCH_SECRET[char.id]).label + '。她早就在等。\n' : '') + HEAT[char.id].peak;
             n.dialogue = (warm ? '她伏在你肩上，比刚才更近。\n' : '她伏在你肩上，很久没有说话，心跳还没有慢下来。\n') + pack.text;
             if (state.momentsOff) n.dialogue = peak + '\n' + pack.text;
             else showMoment(artLampOut(char.id), '灯灭了', peak);
           } else if (n.step === 3 && willing(n) && n.act && n.actMood === 'cool') {
             n.dialogue = '她整理衣袖，语气淡了些。“下次，先问我想要哪一种。”\n' + pack.text;
           }
+        } else if (move.indexOf('touch:') === 0) {
+          doTouch(n, char, move.slice(6));
+        } else if (move.indexOf('lead:') === 0) {
+          const who = move.slice(5);
+          if (n.step !== 2 || n.lead || !n.act || !willing(n) || n.compliance < 55 || !LEAD_LINE[char.id][who]) return;
+          const like = LEAD_LIKE[char.id] === who;
+          n.lead = who; n.dialogue = LEAD_LINE[char.id][who]; n.expr = like ? '眼神暗下来，不再等了' : '有些意外，却没有拒绝';
+          n.tension = Math.min(100, n.tension + (like ? 18 : 10)); gainDep(char, like ? 7 : 4); if (like) gainTrust(char, 3);
+          playTone('beat'); vibrate([20, 60, 20]);
+        } else if (move === 'hold') {
+          if (n.step !== 4 || n.held || n.stopped || !willing(n) || !advanceMinutes(10)) return;
+          n.held = true; n.dialogue = PILLOW[char.id]; n.expr = '眼睛半闭着，不想动';
+          gainTrust(char, 4); gainDep(char, 5); char.alert = clamp100(char.alert - 8); playTone('ok');
         } else if (move === 'linger') {
           n.linger = n.linger || 0;
           if (n.step !== 2 || n.linger >= 3 || !willing(n) || n.compliance < 55) return;
@@ -3436,6 +3535,7 @@
           if (!n.stopped) char.intimacyCount += 1;
           if (move === 'finish_warm') { gainTrust(char, 8); gainDep(char, 14); }
           else { gainDep(char, 6); char.alert = Math.min(100, char.alert + 8); }
+          if (willing(n) && n.act && n.actMood !== 'cool') state.afterglow = [...(state.afterglow || []).filter(x => x !== char.id), char.id];
           checkEvolution(char);
           addRecord('intimacy', 'player', char.id, '在' + ROOMS[state.player.zone].name + '与' + char.name + (n.stopped ? '的交互中途止步' : '完成边界交互') +
             (n.violated.length ? '（违约）' : n.crossed ? '（越界）' : n.stopped ? '' : '（履约）') +
@@ -4035,6 +4135,8 @@
           });
         }
         settleCravings();
+        (state.afterglow || []).forEach(id => { if (getChar(id) && !openDebts(id).length) pushIncomingDm(id, MORNING[id]); });
+        state.afterglow = [];
         settleAlert();
         const endedPhase = phaseIndex();
         state.phase = nextPhase; state.night = nextNight; state.minutes = 0; state.modifierId = nextMod.id;
@@ -4561,10 +4663,22 @@
           addChoice('不答应', n.compliance - 14 < 52 ? '她会离开' : '-配合 +警觉', '', 'reject');
         } else if (n.step < 2) {
           const fresh = m => !(n.moves || []).includes(n.step + m);
+          const nearNow = n.step === 1 && willing(n) && n.compliance >= 55;
+          if (canTouch(n)) {
+            const row = document.createElement('div');
+            row.className = 'act-row n3'; row.setAttribute('role', 'group'); row.setAttribute('aria-label', '触碰');
+            TOUCH.forEach(x => {
+              const b = document.createElement('button'), done = (n.touched || []).includes(x.id), known = touchKnown(tChar.id) && TOUCH_SECRET[tChar.id] === x.id;
+              b.type = 'button'; b.disabled = done; b.innerHTML = x.label + (known ? '<small class="brass">她的秘密</small>' : '');
+              if (!done) b.addEventListener('click', () => playNegMove('touch:' + x.id));
+              row.appendChild(b);
+            });
+            stack.appendChild(row);
+          }
           if (fresh('soothe')) addChoice('放缓语调，安抚她', '+配合 +信任', '', 'soothe');
           if (fresh('whisper')) addChoice('贴近耳侧，压低声音', '+依赖 +张力', '', 'whisper');
-          if (fresh('window_breeze')) addChoice('并肩到窗边吹风', '+配合 -警觉', '', 'window_breeze');
-          if (fresh('touch_hair')) addChoice('轻拂她的碎发', '视信任度 · +张力', '', 'touch_hair');
+          if (!nearNow && fresh('window_breeze')) addChoice('并肩到窗边吹风', '+配合 -警觉', '', 'window_breeze');
+          if (!nearNow && fresh('touch_hair')) addChoice('轻拂她的碎发', '视信任度 · +张力', '', 'touch_hair');
           if (state.items && state.items.wine > 0 && fresh('offer_wine')) addChoice('递上一杯红酒', '+配合 -警觉', '', 'offer_wine');
           if (state.items && state.items.coffee > 0 && fresh('offer_coffee')) addChoice('递上一杯热咖啡', '+配合 +信任', '', 'offer_coffee');
           if (state.items && state.items.flower > 0 && fresh('give_flower')) addChoice('送出绣球花束', '+依赖 +信任', '', 'give_flower');
@@ -4612,6 +4726,15 @@
               stack.appendChild(row);
             });
           }
+          if (willing(n) && n.compliance >= 55 && n.act && !n.lead) {
+            const row = document.createElement('div');
+            row.className = 'act-row n2'; row.setAttribute('role', 'group'); row.setAttribute('aria-label', '谁来主导');
+            LEAD.forEach(x => {
+              const b = document.createElement('button'); b.type = 'button'; b.textContent = x.label;
+              b.addEventListener('click', () => playNegMove('lead:' + x.id)); row.appendChild(b);
+            });
+            stack.appendChild(row);
+          }
           if (willing(n) && n.compliance >= 55 && (n.linger || 0) < 3) addChoice(['再靠近一点，看谁先忍不住', '不急着结束，让她来', '再要一次'][n.linger || 0], '+依赖 +张力 +声响', '', 'linger');
           addChoice('遵守约定，完成这一次', willing(n) && n.compliance >= 55 && !n.act ? '先选动作' : '', 'main', 'advance');
           addChoice('就此停下', '中途止步', '', 'stop');
@@ -4620,6 +4743,7 @@
         } else if (n.step === 3) {
           addChoice('整理现场', '', 'main', 'advance');
         } else {
+          if (!n.held && !n.stopped && willing(n)) addChoice('抱着她，先不说话', '10 分钟', '', 'hold');
           addChoice('轻声安抚，送她离开', '+信任 +依赖', 'main', 'finish_warm');
           addChoice('各自错开离开', '+依赖 +警觉', '', 'finish_cold');
         }
