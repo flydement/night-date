@@ -146,7 +146,7 @@
     .choice small { flex: none; font-size: 11px; color: var(--faint); }
     .choice.main { margin: 14px 0 4px; padding: 10px 16px; border: 0; border-radius: 3px; background: var(--ink); color: #1a1815; } .choice.main small { color: #6d6457; }
     .choice.bad { color: var(--rose); }
-    .act-cap { margin: 12px 0 2px; font-size: 12px; color: var(--faint); }
+    .ask-tabs { display: flex; border-bottom: 1px solid var(--line); margin-bottom: 8px; } .ask-tabs button { flex: 1; text-align: center; min-height: 52px; padding: 6px 2px; font-size: 14px; color: var(--soft); border-bottom: 1px solid transparent; margin-bottom: -1px; } .ask-tabs small { display: block; margin-top: 1px; font-size: 11px; color: var(--faint); } .ask-tabs .on { color: var(--ink); border-color: var(--brass); } .ask-tabs .done small { color: var(--brass); } .ask-tabs .cool small { color: var(--rose); }
     .act-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 4px 0 8px; }
     .act-row.n3 { grid-template-columns: repeat(3, 1fr); }
     .act-row.n4 { grid-template-columns: repeat(4, 1fr); }
@@ -246,12 +246,14 @@
     #dmLatest { display: block; margin: auto; min-height: 44px; color: var(--brass); }
     #logSearch { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--raise); font-size: 16px; }
     #logCount { color: var(--soft); font: 13px sans-serif; margin-left: 8px; }
-    #questBar, .caseCard { background: var(--raise); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-top: 12px; }
+    #questBar, .caseCard { border-bottom: 1px solid var(--line); padding: 10px 0; }
     #questBar { margin-inline: 20px; }
     #questBar summary { margin: 0; min-height: 36px; color: var(--brass); }
     #questBar p, .caseCard p { color: var(--soft); font-size: 13px; }
     .caseCard h3 { font: 18px/1.6 var(--serif); margin-bottom: 4px; }
     .caseCard small { float: right; color: var(--brass); font: 13px/28px sans-serif; }
+    .caseCard { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 20px; } .caseCard h3 { order: -1; flex: 1; } .caseCard small { order: -1; float: none !important; } .caseCard p { flex: 0 0 100%; }
+    #appShell .caseCard button { display: inline-block; width: auto; border: 0; margin: 0; text-align: left; }
     .caseCard button, #questBar button { display: block; width: 100%; color: var(--brass); min-height: 44px; border-top: 1px solid var(--line); margin-top: 6px; font-size: 13px; }
     .caseCard button:disabled { color: var(--faint); cursor: default; }
     #questBar strong { font-weight: 400; color: var(--brass); }
@@ -2664,7 +2666,7 @@
           gainTrust(char, 3); gainDep(char, 3); n.tension = Math.min(100, n.tension + 8);
           n.expr = '没有躲开，呼吸慢慢跟上';
         } else {
-          gainTrust(char, -2); char.alert = clamp100(char.alert + 5); n.tension = Math.min(100, n.tension + 3);
+          char.trust = clamp100(char.trust - 2); char.alert = clamp100(char.alert + 5); n.tension = Math.min(100, n.tension + 3);
           n.expr = '勉强应下，肩线却没有松开';
         }
         n.dialogue = (roomMoodLine() ? roomMoodLine() + '\n' : '') + (line || (kind === 'like' ? '她迎上来，像终于等到你问对了这一句。' : kind === 'ok' ? '她点了点头，允许你继续。' : '她没有拒绝，只是没有真正热起来。'));
@@ -4188,49 +4190,41 @@
           addChoice('继续：' + STEP_NAMES[n.step + 1], n.compliance < 55 ? '配合需达 55' : '', 'main', 'advance');
         } else if (n.step === 2) {
           if (willing(n) && n.compliance >= 55) {
-            const mood = document.createElement('p');
-            mood.className = 'act-cap';
-            mood.textContent = roomMoodLine();
-            stack.appendChild(mood);
-            const addRow = (label, items, prefix, triedKey, pickedKey, cols) => {
-              if (n[pickedKey]) {
-                const picked = document.createElement('p');
-                picked.className = 'note';
-                picked.textContent = '已选「' + actLabel(n[pickedKey]) + '」' + (n[pickedKey + 'Mood'] === 'like' ? ' · 合她心意' : n[pickedKey + 'Mood'] === 'cool' ? ' · 她有些勉强' : ' · 她接受了');
-                stack.appendChild(picked);
-                return;
-              }
-              const cap = document.createElement('p');
-              cap.className = 'act-cap';
-              cap.textContent = label;
-              stack.appendChild(cap);
+            // 四类只展开一类；选定后收起，结果留在分类名上
+            const scenes = SCENES.filter(sceneAvailable);
+            const groups = [
+              { key: 'act', name: '动作', rows: [['动作，先问她', ACTS, 5], ['更多，先问她', MORE_ACTS, 4]] },
+              { key: 'pace', name: '节奏', rows: [['节奏，先问她', PACES, 3]] },
+              { key: 'toy', name: '道具', rows: [['道具，先问她', TOYS, 4]] },
+              ...(scenes.length ? [{ key: 'scene', name: '场面', rows: [['场面，先问她', scenes, scenes.length >= 4 ? 4 : 3]] }] : [])
+            ];
+            const open = groups.find(g => g.key === n.askTab && !n[g.key]) || (n.act ? null : groups[0]);
+            const tabs = document.createElement('div');
+            tabs.className = 'ask-tabs';
+            groups.forEach(g => {
+              const b = document.createElement('button'), picked = n[g.key], mood = n[g.key + 'Mood'];
+              b.type = 'button'; b.disabled = !!picked;
+              b.className = picked ? 'done' + (mood === 'cool' ? ' cool' : '') : g === open ? 'on' : '';
+              b.setAttribute('aria-expanded', String(g === open));
+              b.innerHTML = g.name + (picked ? '<small>' + actLabel(picked) + (mood === 'like' ? ' · 合意' : mood === 'cool' ? ' · 勉强' : '') + '</small>' : '<small>' + (g.key === 'act' ? '先问她' : '可选') + '</small>');
+              if (!picked) b.addEventListener('click', () => { n.askTab = g.key; saveState(); renderUI(); });
+              tabs.appendChild(b);
+            });
+            stack.appendChild(tabs);
+            if (open) open.rows.forEach(([label, items, cols]) => {
               const row = document.createElement('div');
-              row.className = 'act-row' + (cols ? ' n' + cols : '');
+              row.className = 'act-row n' + cols;
               row.setAttribute('role', 'group');
               row.setAttribute('aria-label', label);
               items.forEach(act => {
-                const tried = (n[triedKey] || []).includes(act.id);
-                const b = document.createElement('button');
+                const tried = (n[open.key + 'Tried'] || []).includes(act.id), b = document.createElement('button');
                 b.type = 'button'; b.disabled = tried;
                 b.innerHTML = act.label + '<small>' + (tried ? '已拒' : act.hint) + '</small>';
-                if (!tried) b.addEventListener('click', () => playNegMove(prefix + act.id));
+                if (!tried) b.addEventListener('click', () => playNegMove(open.key + ':' + act.id));
                 row.appendChild(b);
               });
               stack.appendChild(row);
-            };
-            addRow('节奏，先问她', PACES, 'pace:', 'paceTried', 'pace', 3);
-            if (!n.act) {
-              addRow('动作，先问她', ACTS, 'act:', 'actTried', 'act');
-              addRow('更多，先问她', MORE_ACTS, 'act:', 'actTried', 'act', 4);
-            } else {
-              const picked = document.createElement('p');
-              picked.className = 'note';
-              picked.textContent = '已选「' + actLabel(n.act) + '」' + (n.actMood === 'like' ? ' · 合她心意' : n.actMood === 'cool' ? ' · 她有些勉强' : ' · 她接受了');
-              stack.appendChild(picked);
-            }
-            const scenes = SCENES.filter(sceneAvailable);
-            if (scenes.length) addRow('场面，先问她', scenes, 'scene:', 'sceneTried', 'scene', scenes.length >= 4 ? 4 : 3);
-            addRow('道具，先问她', TOYS, 'toy:', 'toyTried', 'toy', 4);
+            });
           }
           if (willing(n) && n.compliance >= 55 && (n.linger || 0) < 3) addChoice(['再靠近一点，看谁先忍不住', '不急着结束，让她来', '再要一次'][n.linger || 0], '+依赖 +张力 +声响', '', 'linger');
           addChoice('遵守约定，完成这一次', willing(n) && n.compliance >= 55 && !n.act ? '先选动作' : '', 'main', 'advance');
