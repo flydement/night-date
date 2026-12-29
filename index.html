@@ -146,6 +146,14 @@
     textarea { display: block; width: 100%; margin: 14px 0 10px; padding: 12px; font-size: 16px; line-height: 1.4; background: var(--bg); border: 1px solid var(--line); border-radius: 3px; resize: none; }
     .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
+    #heroArt { position: absolute; inset: 0; pointer-events: none; } #heroArt svg { display: block; width: 100%; height: 100%; animation: appear .7s ease-out; }
+    .lean { animation: lean 1.6s cubic-bezier(.3,0,.2,1); } @keyframes lean { from { transform: translateX(var(--from)); } }
+    .lit { animation: flame 5s ease-in-out infinite; } @keyframes flame { 50% { opacity: .82; } } .smoke { animation: smoke 5s ease-in-out infinite; } @keyframes smoke { 50% { transform: translateX(5px); opacity: .5; } } .dimming { opacity: .06; animation: dim 3.6s ease-in; } @keyframes dim { from, 35% { opacity: 1; } }
+    .leaving { opacity: 0; animation: leave 3.6s ease-in; } @keyframes leave { from, 45% { opacity: 1; } } .arriving { animation: arrive 4.6s ease-in; } @keyframes arrive { from, 60% { opacity: 0; } }
+    .feet { animation: feet 1.8s ease-out; } @keyframes feet { from { transform: translateX(-120px); } } .knob { transform-origin: 258px 96px; animation: knob 3s ease-in-out 1.6s infinite; } @keyframes knob { 40%, 60% { transform: rotate(-22deg); } }
+    .fuse { height: 2px; background: var(--line); } .fuse i { display: block; height: 2px; background: var(--rose); transform-origin: left; }
+    #appShell.tense::after { content: ""; position: fixed; inset: 0; z-index: 30; pointer-events: none; box-shadow: inset 0 0 120px 30px rgba(90,20,18,.55); animation: pulse 1s ease-in-out infinite; } @keyframes pulse { 50% { opacity: .45; } }
+    #btnMomentMore { margin-bottom: 10px; } #negDialogueText { white-space: pre-line; }
     #moment { position: fixed; z-index: 45; inset: 0; left: 50%; width: 100%; max-width: 448px; transform: translateX(-50%); display: flex; flex-direction: column; background: var(--bg); animation: appear .5s ease-out; }
     #momentArt { position: relative; flex: 1; overflow: hidden; } #momentArt svg { display: block; width: 100%; height: 100%; } #momentArt::after { content: ""; position: absolute; inset: 60% 0 0; background: linear-gradient(180deg, rgba(18,17,15,0), var(--bg)); }
     #moment > div:last-child { padding: 4px 28px calc(36px + env(safe-area-inset-bottom, 0px)); } #moment h2 { font: 400 26px/1.4 var(--serif); letter-spacing: .04em; } #moment p { min-height: 48px; margin: 8px 0 24px; color: #c9c1b3; }
@@ -178,6 +186,7 @@
       <section id="tabScene">
         <div id="cinematicStageBox" class="hero">
           <img id="sceneBgImg" alt="" />
+          <div id="heroArt" data-key=""></div>
           <div id="hotspotLayer"></div>
           <div class="caption">
             <h1><span id="sceneZoneName"></span><small id="sceneExposurePct"></small></h1>
@@ -278,6 +287,7 @@
       <button id="btnToggleViewMode" type="button" class="opt"><span>画面</span><em id="viewModeLabel"></em></button>
       <button id="btnToggleSound" type="button" class="opt"><span>雨声与音效</span><em id="soundLabel"></em></button>
       <button id="btnToggleMoments" type="button" class="opt"><span>过场画面</span><em id="momentsLabel"></em></button>
+      <button id="btnToggleCalm" type="button" class="opt"><span>限时抉择</span><em id="calmLabel"></em></button>
       <details class="how"><summary>怎么玩</summary>
         <p><b>目标</b>　没有唯一的胜利。信任、把柄与越界，决定天亮时你成为怎样的人。</p>
         <p><b>谈话</b>　点一位宾客开始。配合到 55 才能继续，随时可以停下。</p>
@@ -295,7 +305,7 @@
 
   <div id="moment" class="hidden" role="dialog" aria-modal="true" aria-labelledby="momentTitle">
     <div id="momentArt"></div>
-    <div><h2 id="momentTitle"></h2><p id="momentText"></p><button id="btnMomentClose" type="button" class="btn line">回到老宅</button></div>
+    <div><h2 id="momentTitle"></h2><p id="momentText"></p><button id="btnMomentMore" type="button" class="btn hidden"></button><button id="btnMomentClose" type="button" class="btn line">继续</button></div>
   </div>
 
   <div id="nightReportModal" class="veil center hidden">
@@ -726,7 +736,11 @@
           const gain = audioCtx.createGain();
           osc.connect(gain); gain.connect(audioCtx.destination);
           const now = audioCtx.currentTime;
-          if (type === 'danger') {
+          if (type === 'beat' || type === 'step') {
+            osc.type = 'sine'; osc.frequency.setValueAtTime(type === 'beat' ? 62 : 96, now); osc.frequency.exponentialRampToValueAtTime(38, now + 0.16);
+            gain.gain.setValueAtTime(0.22, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+            osc.start(now); osc.stop(now + 0.21);
+          } else if (type === 'danger') {
             osc.type = 'sawtooth'; osc.frequency.setValueAtTime(195, now); osc.frequency.exponentialRampToValueAtTime(115, now + 0.22);
             gain.gain.setValueAtTime(0.065, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
             osc.start(now); osc.stop(now + 0.26);
@@ -1029,7 +1043,8 @@
       }
 
       function stepNpcPatrol(dt) {
-        if (state.patrolPaused) return;
+        tickScare(dt);
+        if (state.patrolPaused || (state.negotiation && state.negotiation.scare)) return;
         // 人多时各自走动更慢，谈话期间更慢，免得房间里总有人进出
         const speedMult = getMod().patrolSpeed * Math.min(1, 4 / state.characters.length) * (busy() ? 0.35 : 1);
         const zoneIds = Object.keys(ROOMS);
@@ -1631,6 +1646,166 @@
       }
 
       // 互动中被撞见：记录目击，并核对保密类条件
+      // ===== 升温：只在她愿意、且你没有强迫或越界时出现 =====
+      const HEAT = {
+        lin: { close: '你们缩进图纸上没有标注的那道夹缝。她的心跳沿着墙传过来，像有人在敲一扇暗门。',
+          linger: ['她闭上眼，用指尖丈量你：眉骨、鼻梁、唇。“我得记住，”她说，“这栋房子，我想画进去。”', '她吻你时很轻，像怕惊动承重的那面墙。然后墙塌了。', '毛衣滑下一侧肩头，露出一小片从未测绘过的地方。她牵着你的手，替你指路。'],
+          peak: '她把自己一层一层摊开，像一卷终于肯给人看的蓝图。每一道门都没有锁，每一条走廊都通向你。到最后，整栋老宅只剩一个房间，房间里在下雨。' },
+        shen: { close: '她把脸埋进你怀里，像躲雷的小兽。可是雷声在她自己胸口，一下比一下近。',
+          linger: ['她踮起脚，把一个问题放在你唇上。你还没回答，她又问了一遍。', '她学得很快：先是雨点，然后是阵雨，然后她忘了自己会怕打雷。', '“原来身体里有这么多灯。”她喘着气说，“你一碰，就亮一盏。”'],
+          peak: '她像第一次下水的人，先是抓紧岸，再是抓紧你，最后什么都不抓了。潮水没过肩膀的时候，她睁开眼，发现自己原来会游。' },
+        gu: { close: '她掌心盖住你的嘴，眼睛在笑。镜片上起了雾，像一份被水泡开的机密。',
+          linger: ['她摘下眼镜，折好，放远。“从现在起，”她说，“我看见的一切，都不能作为证据。”', '她吻得很慢，一笔一笔地核对，不放过任何一处出入。第三颗扣子是她自己划掉的。', '“这一项，”她咬着你的耳垂，声音只剩气音，“我愿意亏。”'],
+          peak: '她守了半生的账，在这一刻全部算错。数字从她指缝里漏出去，逗号、小数点、姓名，最后连她自己也成了一笔对不上的余额，滚烫地，归在你名下。' },
+        xu: { close: '她用风衣把你们裹成同一个影子。黑暗里她的唇停在一指之外，像一条压着没发的消息。',
+          linger: ['“五分钟。”她看了看表，把表摘下来，扣在桌上。时间在下面徒劳地走。', '她吻你像在追问，一句紧过一句，你来不及编，只好全部说了实话。', '风衣落在地上，摊成一片黑色的湖。她踩过去，没有回头看岸。'],
+          peak: '她一生都在找标题，此刻却一个字也想不起来。所有句子都散了架，只剩标点：逗号是她的呼吸，破折号是她的背脊，最后，一长串省略号，慢慢落在你肩上。' },
+        jiang: { close: '她把你的手按在胸口，教你听一段没有写下来的谱子。渐强，渐强，休止。',
+          linger: ['“这一次，不是伴奏。”她说着，自己起了第一个音，落在你唇上。', '她的手指沿着你的脊背走下去，像走过一排黑白键，故意漏掉你最等的那一个。', '你碰到哪里，哪里就有了声音。她咬住唇，仍然漏出半个升调。'],
+          peak: '她终于弹到了那个停过四次的小节。这一次没有停。旋律涨满整间屋子，从窗缝、从锁孔、从她微微弓起的腰里溢出去。最后一个音落下很久，琴弦还在颤。' },
+        su: { close: '她把你推进酒架后的暗处，忍着笑。几百瓶酒在黑暗里屏住呼吸，一起替你们保密。',
+          linger: ['她含着一口酒吻过来。酒是凉的，舌尖是夏天。', '“先醒一醒。”她拉开裙侧的拉链，像启开一只封了十年的木塞，满屋都是香气。', '“慢点。”她仰头笑，笑声在半路碎成了别的声音，“……算了，浪费一点也没关系。”'],
+          peak: '她是一瓶不肯被人慢慢品的酒，非要整个泼出来，泼在烛火上。火苗蹿起来的那一刻，两个人都喝到了：葡萄、雷雨、熟透的盛夏，还有一点点，想明天也在一起的甜。' },
+        wen: { close: '她在你掌心写字。你辨认了很久，才读出那两个字：别停。',
+          linger: ['她合上眼。那双看穿过所有人的眼睛，第一次选择什么都不看。', '她的发髻散了，像一篇论证松开了结论。你吻到哪里，哪里就失去了依据。', '“别问我在想什么。”她拉低你的头，“里面已经没有人了，她出来找你了。”'],
+          peak: '她一直坐在自己的深处，隔着玻璃，做记录。今晚玻璃化了。她从里面走出来，赤着脚，踩过满地的定义，扑进一场没有名字的大火，而且不打算描述它。' },
+        lu: { close: '她一手撑在你耳侧，替你挡住门缝里的光。那只从不发抖的手，在抖。',
+          linger: ['她把手套一指一指摘下来，像卸下五把锁。然后用那只手，扣住你的后颈。', '她吻得像交锋：试探，逼近，击中。背撞上墙的时候，是她的手垫在中间。', '“这一剑，”她松开力气，把喉间最柔软的地方仰给你，“我不挡。”'],
+          peak: '她守过那么多扇门，没有一扇是自己的。今晚她把剑放在门外，把盔甲一片一片挂在你手上，然后像城墙忽然想起自己曾是山野那样，轰然地、温柔地，开满了花。' }
+      };
+
+      // 升温剪影：两个人隔着窗光，一步步靠近，直到相拥。只画到这里，其余交给灯灭之后
+      const PROFILE = 'M-4-34C18-36 28-22 27-8L34 4 28 8 30 13 27 17 29 21 25 26C22 33 12 33 8 32L8 50C10 64 38 66 44 100L48 260H-62L-56 100C-52 70-26 64-20 52-22 30-36 20-34-6-32-26-20-34-4-34Z';
+      const HAIR = {
+        lin: '<circle cx="-34" cy="4" r="13"/>', shen: '<path d="M-6-36C-44-36-42 4-40 30L-16 34Z"/>', gu: '<path d="M-6-36C-42-36-42 0-36 24L-14 26Z"/>', xu: '<path d="M-6-37C-46-38-46 20-50 74L-20 66Z"/>',
+        jiang: '<path d="M-6-37C-44-36-46 30-58 104L-22 84Z"/>', su: '<path d="M-6-38C-50-38-58 0-46 26-60 40-54 70-44 78L-16 50Z"/>', wen: '<circle cx="-30" cy="-22" r="13"/>', lu: '<path d="M-8-35C-34-38-40-14-36 10L-20 12Z"/>'
+      };
+      function pairSvg(id, from, to, tilt) {
+        const embrace = to <= 32;
+        return '<g fill="#0c0a09"><g class="lean" style="--from:' + -(from - to) + 'px"><g transform="translate(' + (195 - to) + ' 122) rotate(' + tilt + ')"><path d="' + PROFILE + '"/>' + HAIR[id] + '</g></g>' +
+          '<g class="lean" style="--from:' + (from - to) + 'px"><g transform="translate(' + (195 + to) + ' 114) scale(-1 1) rotate(' + (tilt * 1.4) + ')"><path d="' + PROFILE + '"/><path d="M-4-36C-36-38-40-12-34 6L-20 4Z"/></g></g>' +
+          (embrace ? '<path d="M150 214c30 14 74 4 96-26" fill="none" stroke="#0c0a09" stroke-width="24" stroke-linecap="round"/><path d="M158 206c30 8 62 0 82-22" fill="none" stroke="#cda873" stroke-opacity=".35" stroke-width="1.200"/>' : '') + '</g>';
+      }
+      function windowSvg(lamp) {
+        return '<defs><radialGradient id="wGlow"><stop offset="0" stop-color="#e2b77a"/><stop offset=".55" stop-color="#8a5f38"/><stop offset="1" stop-color="#2a1c14"/></radialGradient><linearGradient id="wDrape"><stop offset="0" stop-color="#1a0f0e"/><stop offset=".5" stop-color="#3b1d1b"/><stop offset="1" stop-color="#160d0c"/></linearGradient></defs>' +
+          '<rect width="390" height="400" fill="#1b2529"/><g stroke="#cfd8da" stroke-opacity=".25">' + RAIN + '</g><rect class="' + lamp + '" width="390" height="400" fill="url(#wGlow)"/>' +
+          '<path d="M193 0h4v400h-4zM0 58h390v4H0z" fill="#1a120d" opacity=".55"/><path d="M0 0h62c-8 130 10 260-14 400H0z" fill="url(#wDrape)"/><path d="M390 0h-62c8 130-10 260 14 400h48z" fill="url(#wDrape)"/>';
+      }
+      const SVG_OPEN = '<svg viewBox="0 0 390 ', SVG_FIT = '" preserveAspectRatio="xMidYMid slice" aria-hidden="true">';
+      function artPair(id, round) {
+        const gaps = [96, 58, 41, 30];
+        return SVG_OPEN + '300' + SVG_FIT + windowSvg('lit') + pairSvg(id, gaps[round - 1], gaps[round], [0, 0, 3, 7][round]) + '</svg>';
+      }
+      // 灯灭：剪影融进黑暗，留下椅背上的外套和窗上的雨
+      function artLampOut(id) {
+        return SVG_OPEN + '400' + SVG_FIT + windowSvg('dimming') + '<g class="leaving" transform="translate(0 40)">' + pairSvg(id, 30, 30, 7) + '</g>' +
+          '<g class="arriving"><path d="M0 344h390v56H0z" fill="#0b0a09"/><path d="M0 344h390" stroke="#cda873" stroke-opacity=".28"/><path d="M186 296h16v48h-16z" fill="#3a2f26"/><path d="M194 296v-9" stroke="#0a0908" stroke-width="2"/><circle cx="194" cy="286" r="2.400" fill="#d9784f"/><path class="smoke" d="M194 280c-14-20 14-34 2-56s12-34 0-58" fill="none" stroke="#cfd8da" stroke-opacity=".4" stroke-width="2" stroke-linecap="round"/>' +
+          '<g fill="none" stroke="#a9b4b6" stroke-opacity=".7" stroke-width="1.600"><path d="M112 262h34c2 24-4 36-17 38-13-2-19-14-17-38zM129 300v42M115 343h28"/><path d="M302 336c-24 2-36-3-38-16 2-13 14-19 38-18zM264 320h-40M223 307v27"/></g><path d="M114 280h30c-2 12-7 18-15 19-8-1-13-7-15-19z" fill="#7a2f33"/><path d="M296 341c22-3 46 0 50 3h-60z" fill="#7a2f33"/></g></svg>';
+      }
+      // 门外：门缝下的光里，多了一双脚的影子
+      function artDoor() {
+        return SVG_OPEN + '300' + SVG_FIT + '<defs><linearGradient id="dLight" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e2b77a" stop-opacity=".75"/><stop offset="1" stop-color="#e2b77a" stop-opacity="0"/></linearGradient></defs><rect width="390" height="300" fill="#0f0d0b"/><path d="M118 0h154v196H118z" fill="#1c1613"/><path d="M134 14h54v70h-54zM202 14h54v70h-54zM134 100h54v80h-54zM202 100h54v80h-54z" fill="#15110e"/><g class="knob"><circle cx="258" cy="96" r="5" fill="#cda873"/><path d="M258 96h-16" stroke="#cda873" stroke-width="4" stroke-linecap="round"/></g>' +
+          '<path d="M118 196h154v5H118z" fill="#f0c987"/><path d="M118 201h154l70 99H48z" fill="url(#dLight)"/><g class="feet" fill="#0f0d0b"><path d="M170 195h18v7h-18zM202 195h18v7h-18z"/><path d="M170 201h18l-6 99h-40zM202 201h18l28 99h-40z" opacity=".8"/></g></svg>';
+      }
+
+      // ===== 门外的脚步：亲近到一半，有人停在门口 =====
+      const SCARE_SECONDS = 9;
+      function willing(n) { return !n.forced && !n.crossed && !n.stopped; }
+      function maybeScare() {
+        const n = state.negotiation;
+        if (!n || !willing(n) || n.scare || n.witnesses.length || state.patrolPaused || (n.scares || 0) >= 2) return;
+        if (Math.random() * 100 >= Math.min(65, 15 + computeExposure(state.player.zone) * 0.6)) return;
+        const pool = state.characters.filter(c => c.zone !== state.player.zone && !c.restrained && !c.following && c.standing !== 'stay');
+        if (!pool.length) return;
+        const feared = n.conditions.includes('hide') && pool.find(c => c.id === CHAR_TERMS[n.targetId].hideFrom);
+        const who = feared && Math.random() < 0.5 ? feared : pool[Math.floor(Math.random() * pool.length)];
+        n.scare = { who: who.id, left: SCARE_SECONDS }; n.scares = (n.scares || 0) + 1;
+        playTone('step'); vibrate([30, 90, 30]);
+      }
+      function scareRisk(kind) {
+        const n = state.negotiation;
+        const base = { hold: 12, close: 28, ignore: 52, freeze: 45 }[kind];
+        return Math.round(Math.max(5, Math.min(92, base + n.noise * 0.4 - (state.lockedRooms[state.player.zone] ? 18 : 0))));
+      }
+      function resolveScare(kind) {
+        const n = state.negotiation;
+        if (!n || !n.scare) return;
+        const char = getChar(n.targetId), who = getChar(n.scare.who), caught = Math.random() * 100 < scareRisk(kind);
+        n.scare = null;
+        if (caught) {
+          const locked = state.lockedRooms[state.player.zone];
+          if (locked) state.lockedRooms[state.player.zone] = false;
+          who.zone = state.player.zone;
+          const pos = roomCenter(who.zone, state.characters.indexOf(who) + 1);
+          who.tx = pos.nx; who.ty = pos.ny; who.patrolCd = 8;
+          n.expr = '猛地退开半步，来不及整理衣领';
+          n.dialogue = (locked ? '锁舌没有卡到底，门开了。' : '门开了。') + who.name + '站在光里，把一切都看在眼里。';
+          witnessNegotiation(who); vibrate([60, 40, 90]);
+        } else {
+          if (kind === 'hold' || kind === 'freeze') { gainTrust(char, 4); n.tension = Math.min(100, n.tension + 10); }
+          else if (kind === 'close') { gainDep(char, 10); n.tension = Math.min(100, n.tension + 20); n.compliance = Math.min(98, n.compliance + 8); }
+          else { gainDep(char, 16); n.tension = Math.min(100, n.tension + 32); n.compliance = Math.min(98, n.compliance + 8); }
+          n.expr = '侧耳听着脚步声远去，忽然无声地笑了';
+          n.dialogue = kind === 'close' ? HEAT[char.id].close + '\n脚步声远了。她没有松手。'
+            : kind === 'ignore' ? '谁都没有停。门把转了半圈，又转了回去。她咬住你的肩，把声音咽了下去。'
+            : '你们一动不动，听着' + who.name + '的脚步声慢慢远去。她这才呼出那口气，落在你颈边，烫得惊人。';
+          addLog(who.name + '在门外停了片刻，走开了。', 'info'); playTone('ok');
+          checkEvolution(char);
+        }
+        saveState(); renderUI();
+      }
+      function tickScare(dt) {
+        const sc = state.negotiation && state.negotiation.scare;
+        if (!sc || document.hidden || state.calmMode) return;
+        if (['disguiseOverlay', 'sheetSave'].some(id => !document.getElementById(id).classList.contains('hidden'))) return;
+        const before = Math.floor(sc.left);
+        sc.left -= dt;
+        const bar = document.getElementById('scareBar');
+        if (bar) bar.style.transform = 'scaleX(' + Math.max(0, sc.left / SCARE_SECONDS) + ')';
+        if (Math.floor(sc.left) < before) { playTone('beat'); vibrate(18); }
+        if (sc.left <= 0) resolveScare('freeze');
+      }
+
+      // ===== 反将：看见你们的人，会拿这件事来找你 =====
+      function raiseThreat() {
+        const old = state.threat;
+        if (old) { state.threat = null; const rec = state.records.find(x => x.id === old.recId); if (rec && !rec.resolved) spillThreat(old, rec); }
+        if (state.phase !== 'night') return;
+        const pool = state.records.filter(x => x.type === 'leverage' && !x.resolved && x.holderId !== 'player' && x.summary.includes('因目击掌握了') && !getChar(x.holderId).restrained);
+        if (!pool.length || Math.random() >= 0.6) return;
+        const rec = pool[Math.floor(Math.random() * pool.length)];
+        state.threat = { id: rec.holderId, about: rec.targetId, recId: rec.id };
+        pushIncomingDm(rec.holderId, '那晚你和' + getChar(rec.targetId).name + '，我看得很清楚。想让我忘掉，今晚就空一个小时出来，只陪我。天亮之前给我答复。');
+        addLog('【反将】' + getChar(rec.holderId).name + '拿着你和' + getChar(rec.targetId).name + '的事，向你提了条件。', 'danger');
+      }
+      function spillThreat(th, rec) {
+        rec.resolved = true;
+        bump(th.about, { trust: -12, alert: 18 });
+        everyone({ alert: 4 }, th.about);
+        pushIncomingDm(th.about, '现在所有人都知道了。你本来可以拦住她的。');
+        addLog('【反将】' + getChar(th.id).name + '把你和' + getChar(th.about).name + '的事说了出去。', 'danger');
+        playTone('danger');
+      }
+      function answerThreat(kind) {
+        const th = state.threat, rec = th && state.records.find(x => x.id === th.recId);
+        if (!rec) { state.threat = null; renderUI(); return; }
+        const who = getChar(th.id);
+        if (kind === 'yield') {
+          if (!advanceMinutes(60)) return;
+          rec.resolved = true; bump(th.id, { trust: 8, dep: 10, alert: -6 });
+          pushIncomingDm(th.id, '一个小时，一分钟都没少。……其实到后来，我已经忘了是在要挟你。');
+          addLog('【反将】你把一个小时给了' + who.name + '，她替你保守了秘密。', 'warn');
+        } else if (kind === 'counter') {
+          const mine = getPlayerLeverages(th.id)[0];
+          if (!mine) return;
+          mine.resolved = true; rec.resolved = true; bump(th.id, { trust: -8, alert: 12 });
+          pushIncomingDm(th.id, '……你手里也有。好，这一局算平手。下次别让我先看见。');
+          addLog('【反将】你亮出' + who.name + '的把柄，两件事就此抵消。', 'warn');
+        } else spillThreat(th, rec);
+        state.threat = null; state.dmThreads[th.id].unread = 0;
+        saveState(); renderUI();
+      }
+
       function witnessNegotiation(w) {
         const n = state.negotiation, target = getChar(n.targetId);
         if (n.witnesses.includes(w.name)) return;
@@ -1709,7 +1884,7 @@
         state.negotiation = {
           targetId: char.id, step: 0, compliance: forceMode ? Math.max(45, comp) : comp,
           tension: forceMode ? 65 : 30, noise: state.player.zone === 'basement' ? 10 : 28,
-          terms, conditions: agreed, violated: [], witnesses: [], stopped: false, expr: pack.expr,
+          forced: !!(forceMode || useLev), terms, conditions: agreed, violated: [], witnesses: [], stopped: false, expr: pack.expr,
           dialogue: refused.length ? refused[0].reason : pack.text
         };
         closeSheet('sheetAction'); saveState(); renderUI();
@@ -1719,6 +1894,7 @@
         const n = state.negotiation;
         if (!n) return;
         if (pendingTerm()) { showToast('请先回应她提出的条件', 'warn'); return; }
+        if (n.scare) return;
         const char = getChar(n.targetId);
         if (['soothe', 'whisper', 'offer_wine', 'flash_leverage', 'pressure'].includes(move)) {
           n.moves = n.moves || [];
@@ -1807,6 +1983,21 @@
             state.characters.filter(c => c.zone === state.player.zone && c.id !== char.id).forEach(witnessNegotiation);
           }
           playTone('ok');
+          if (n.step === 1 || n.step === 2) maybeScare();
+          if (n.step === 3 && willing(n) && n.tension >= 70) {
+            gainTrust(char, 4); gainDep(char, 6);
+            n.dialogue = '她伏在你肩上，很久没有说话，心跳还没有慢下来。\n' + pack.text;
+            if (state.momentsOff) n.dialogue = HEAT[char.id].peak + '\n' + pack.text;
+            else showMoment(artLampOut(char.id), '灯灭了', HEAT[char.id].peak);
+          }
+        } else if (move === 'linger') {
+          n.linger = n.linger || 0;
+          if (n.step !== 2 || n.linger >= 3 || !willing(n) || n.compliance < 55) return;
+          n.dialogue = HEAT[char.id].linger[n.linger]; n.expr = ['视线落在你的唇上', '呼吸越来越乱', '指尖收紧，不肯松开'][n.linger];
+          n.linger += 1; n.tension = Math.min(100, n.tension + 14); n.noise = Math.min(100, Math.round(n.noise + 12 * noiseMult));
+          gainDep(char, 7); gainTrust(char, 3); checkEvolution(char);
+          playTone('beat'); vibrate([20, 60, 20]);
+          maybeScare();
         } else if (move === 'violate') {
           const cid = n.conditions.find(x => !n.violated.includes(x));
           char.trust = Math.max(0, char.trust - 18); char.alert = Math.min(100, char.alert + 18);
@@ -1872,11 +2063,14 @@
             : '<g fill="none" stroke="#b9605a" stroke-width="5" stroke-linecap="round"><path d="M226 256c12 6 14 30 8 52-6 24 18 40 44 34 22-6 20-22 2-20-20 2-22 26 6 32 16 4 34 0 44-6"/></g>') + '</svg>';
       }
 
-      function showMoment(art, title, text) {
+      function showMoment(art, title, text, more) {
         if (state.momentsOff) { showToast(title, 'info'); return; }
         document.getElementById('momentArt').innerHTML = art;
         document.getElementById('momentTitle').textContent = title;
         document.getElementById('momentText').textContent = text;
+        const mb = document.getElementById('btnMomentMore');
+        mb.classList.toggle('hidden', !more);
+        if (more) { mb.textContent = more.label; mb.onclick = more.run; }
         document.getElementById('moment').classList.remove('hidden');
         document.getElementById('btnMomentClose').focus({ preventScroll: true });
       }
@@ -1937,8 +2131,28 @@
           playTone('ok');
         }
         showMoment(artRoof(risk, !!seenBy), seenBy ? '有人看见了' : '没有人看见',
-          char.name + '解下围巾，站进灯光里，没有躲。' + (seenBy ? '你抬起头时，' + seenBy + '正看着这里。' : '对楼的灯亮着，窗后始终没有人影。'));
+          char.name + '解下围巾，站进灯光里，没有躲。' + (seenBy ? '你抬起头时，' + seenBy + '正看着这里。' : '对楼的灯亮着，窗后始终没有人影。'), seenBy || useLev ? null : roofMore(char, 0, risk));
         closeSheet('sheetAction'); saveState(); renderUI();
+      }
+
+      // 没被看见，就可以赌下一次：每多留一会儿，对楼的灯就多亮几盏
+      const ROOF_LINES = ['对楼的窗一盏盏亮起来，像剧场里提前到场的观众。她在光的正中央，吻了你。', '雨替她解开了发，她自己解开了外套。你的手放进去，像放进一只刚点着的灯笼。', '“让他们看。”她贴着你耳边说。整座城市忽然安静，只剩两颗心，在屋顶上打雷。'];
+      function roofMore(char, round, risk) {
+        if (round >= 3 || state.minutes + 10 > PHASE_LIMIT) return null;
+        const next = Math.min(95, risk + 14);
+        return { label: '再留一会儿（被看见 ' + next + '%）', run: () => {
+          if (!advanceMinutes(10)) return;
+          const pool = state.characters.filter(c => c.id !== char.id), seen = Math.random() * 100 < next;
+          if (seen) {
+            const w = pool[Math.floor(Math.random() * pool.length)];
+            handleWitness(w, char, '天台展示（远处目击）');
+            showMoment(artRoof(next, true), '有人看见了', '有一扇窗后的人影，不知站了多久。' + char.name + '攥紧你的手。是' + w.name + '。');
+          } else {
+            gainDep(char, 10); gainTrust(char, 5); checkEvolution(char); playTone('beat'); vibrate([20, 60, 20]);
+            showMoment(artRoof(next, false), '还是没有人看见', ROOF_LINES[round], roofMore(char, round + 1, next));
+          }
+          saveState(); renderUI();
+        } };
       }
 
       function leakLeverage(recId) {
@@ -2142,6 +2356,7 @@
         arriveGuests();
         applyRuleEffects();
         raiseCravings();
+        raiseThreat();
         pendingNextPhase = null;
         document.getElementById('nightReportModal').classList.add('hidden');
         updateRainAcoustics(); playTone('ok'); saveState(); renderUI();
@@ -2384,6 +2599,16 @@
 
         const replyBox = document.getElementById('dmReplyBox');
         replyBox.innerHTML = '';
+        if (state.threat && state.threat.id === cur.id) {
+          [['yield', '答应她，今晚的一个小时归她', '60 分钟'], ...(getPlayerLeverages(cur.id).length ? [['counter', '反将一军：我也有你的把柄', '两件抵消']] : []), ['refuse', '随她说出去', getChar(state.threat.about).name + ' -信任']].forEach(([k, label, s]) => {
+            const b = document.createElement('button');
+            b.type = 'button'; b.className = 'choice';
+            b.innerHTML = '<span>' + label + '</span><small>' + s + '</small>';
+            b.addEventListener('click', () => answerThreat(k));
+            replyBox.appendChild(b);
+          });
+          return;
+        }
         [...(cur.craving ? [['decline', '婉拒：今天不方便', '-依赖 -信任']] : []), ['reassure', '安抚她', '+信任 -警觉'], ['divert', '把她支去别的房间', '调虎离山'], ['probe', '点破她来这里的目的', '+依赖 +警觉']].filter(x => !(state.dmThreads[cur.id].sent || []).includes(phaseIndex() + x[0])).forEach(([k, t, s]) => {
           const b = document.createElement('button');
           b.type = 'button'; b.className = 'choice';
@@ -2404,8 +2629,12 @@
         document.getElementById('negStepper').innerHTML = STEP_NAMES.map((nm, i) => '<i class="' + (i === n.step ? 'now' : i < n.step ? 'past' : '') + '"></i>').join('');
         document.getElementById('negStepper').setAttribute('aria-label', STEP_NAMES[n.step] + '阶段');
 
-        const demand = pendingTerm();
-        document.getElementById('negDialogueText').textContent = n.dialogue + (demand ? '\n' + CHAR_TERMS[tChar.id].ask[demand.id] : '');
+        const demand = pendingTerm(), scare = n.scare;
+        const heroKey = scare ? 'door' : n.step === 2 && n.linger && willing(n) ? tChar.id + n.linger : '';
+        const hero = document.getElementById('heroArt');
+        if (hero.dataset.key !== heroKey) { hero.dataset.key = heroKey; hero.innerHTML = scare ? artDoor() : heroKey ? artPair(tChar.id, n.linger) : ''; }
+        document.getElementById('appShell').classList.toggle('tense', !!scare);
+        document.getElementById('negDialogueText').textContent = scare ? '脚步声停在门外。\n是' + getChar(scare.who).name + '。她抓住你的手腕，两个人都屏住了呼吸。' : n.dialogue + (demand ? '\n' + CHAR_TERMS[tChar.id].ask[demand.id] : '');
         const termList = n.terms || n.conditions.map(id => ({ id, by: 'player', status: 'accepted' }));
         document.getElementById('negCondChips').innerHTML = termList.map(x => {
           const vio = n.violated.includes(x.id);
@@ -2427,7 +2656,16 @@
           b.addEventListener('click', () => move === 'accept' || move === 'reject' ? answerDemand(move === 'accept') : playNegMove(move));
           stack.appendChild(b);
         };
-        if (demand) {
+        if (scare) {
+          stack.innerHTML = '<div class="fuse"><i id="scareBar" style="transform:scaleX(' + (state.calmMode ? 1 : Math.max(0, scare.left / SCARE_SECONDS)) + ')"></i></div>';
+          [['hold', '一动不动，等她走'], ['close', '拉她躲进暗处，贴得更近'], ['ignore', '不停下']].forEach(([k, label]) => {
+            const b = document.createElement('button');
+            b.type = 'button'; b.className = 'choice';
+            b.innerHTML = '<span>' + label + '</span><small>被发现 ' + scareRisk(k) + '%</small>';
+            b.addEventListener('click', () => resolveScare(k));
+            stack.appendChild(b);
+          });
+        } else if (demand) {
           addChoice('答应她：' + condLabel(demand.id, tChar.id), '+配合 +信任', 'main', 'accept');
           addChoice('不答应', n.compliance - 14 < 52 ? '她会离开' : '-配合 +警觉', '', 'reject');
         } else if (n.step < 2) {
@@ -2440,6 +2678,7 @@
           addChoice('到此为止，尊重她的边界', '+信任', '', 'stop');
           addChoice('继续：' + STEP_NAMES[n.step + 1], n.compliance < 55 ? '配合需达 55' : '', 'main', 'advance');
         } else if (n.step === 2) {
+          if (willing(n) && n.compliance >= 55 && (n.linger || 0) < 3) addChoice(['再靠近一点，看谁先忍不住', '不急着结束，让她来', '再要一次'][n.linger || 0], '+依赖 +张力 +声响', '', 'linger');
           addChoice('遵守约定，完成这一次', '', 'main', 'advance');
           addChoice('就此停下', '中途止步', '', 'stop');
           const breakable = n.conditions.find(x => !n.violated.includes(x));
@@ -2471,11 +2710,12 @@
       // 每种场面第一次出现时，在选项下方解释一句
       const TALK_TIPS = {
         talk: '配合到 55 才能继续。每种说法在同一阶段只管用一次；答应的条件要守住，违背会成为债务。',
+        scare: '声响越低越安全，反锁房门也有帮助。线烧完之前，选一个。',
         share: '两个人都可以随时停下。有人迟疑时，先问她。',
         orders: '她可以拒绝任何一条。尊重她的“不”，她会更信任你；强迫会让约定作废。'
       };
       function renderTalkTip() {
-        const kind = state.negotiation ? 'talk' : state.share ? 'share' : state.orders ? 'orders' : null;
+        const kind = state.negotiation ? (state.negotiation.scare ? 'scare' : 'talk') : state.share ? 'share' : state.orders ? 'orders' : null;
         if (!state.tipsDone) state.tipsDone = state.records.some(x => x.type === 'intimacy') ? ['talk'] : [];
         if (state.tipNow && state.tipNow !== kind) { state.tipsDone.push(state.tipNow); state.tipNow = null; }
         const show = kind && !state.tipsDone.includes(kind);
@@ -2492,6 +2732,7 @@
         $('hudClockBadge').textContent = dayLabel() + ' ' + formatClock(state.minutes);
         $('hudModifierBadge').textContent = getMod().label;
         $('viewModeLabel').textContent = state.viewMode === 'cinematic' ? '实景' : '平面图';
+        $('calmLabel').textContent = state.calmMode ? '关' : '开';
         $('momentsLabel').textContent = state.momentsOff ? '关' : '开';
         $('soundLabel').textContent = state.soundEnabled ? '开' : '关';
         $('btnTogglePausePatrol').textContent = state.patrolPaused ? '恢复走动' : '暂停走动';
@@ -2577,6 +2818,8 @@
         if (n) renderNegotiation();
         else if (talking) { if (s) renderShare(); else renderOrders(); $('btnNegQuickLock').classList.toggle('hidden', !(r.lockable && !state.lockedRooms[r.id])); }
 
+        if (!(state.negotiation && state.negotiation.scare)) $('appShell').classList.remove('tense');
+        if (!state.negotiation) { $('heroArt').innerHTML = ''; $('heroArt').dataset.key = ''; }
         renderGuide();
         renderTalkTip();
         const pList = $('presentCharsList');
@@ -2662,6 +2905,7 @@
       document.getElementById('btnToggleViewMode').addEventListener('click', () => { state.viewMode = state.viewMode === 'cinematic' ? 'map' : 'cinematic'; saveState(); renderUI(); });
       document.getElementById('btnGuideSkip').addEventListener('click', () => { state.guideStep = GUIDE.length; saveState(); renderUI(); });
       document.getElementById('btnMomentClose').addEventListener('click', () => document.getElementById('moment').classList.add('hidden'));
+      document.getElementById('btnToggleCalm').addEventListener('click', () => { state.calmMode = !state.calmMode; saveState(); renderUI(); });
       document.getElementById('btnToggleMoments').addEventListener('click', () => { state.momentsOff = !state.momentsOff; saveState(); renderUI(); });
       document.getElementById('btnBackToScene').addEventListener('click', () => { state.viewMode = 'cinematic'; saveState(); renderUI(); });
       document.querySelectorAll('#sheetAction, #sheetSave').forEach(v => v.addEventListener('click', e => { if (e.target === v) closeSheet(v.id); }));
