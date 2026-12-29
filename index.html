@@ -33,12 +33,14 @@
     #appShell.is-day .hero > img { filter: brightness(1.06) saturate(1.08); }
     #appShell.is-day .hero.dark > img { filter: brightness(.82); }
     #appShell.is-day .caption { color: #241f19; }
+    #appShell.is-day .caption h1 small { color: #5c5346; }
     #appShell.is-day .caption p { color: #473f35; }
     #appShell.is-day .msg.me p { background: #dfd5c5; color: #241f19; }
     #appShell.is-day .btn, #appShell.is-day .choice.main { background: #2c251e; color: #f6f2eb; }
     #appShell.is-day .choice.main small { color: #c7bdb0; }
     #appShell.is-day .tabs { background: linear-gradient(180deg, rgba(246,242,235,0), var(--bg) 34%); }
     #appShell.is-day .spot { color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,.85), 0 0 8px rgba(0,0,0,.6); }
+    #appShell.is-day .rooms button { border-bottom-color: rgba(45,38,28,.08); }
     .pad { padding: 0 20px; }
 
     /* 顶栏：浮在画面上，不占版面 */
@@ -61,7 +63,8 @@
 
     /* 热点层与 16:9 原图对齐，标签始终落在物件上 */
     #hotspotLayer { position: absolute; z-index: 6; top: 0; bottom: 0; left: 50%; aspect-ratio: 16 / 9; transform: translateX(-50%); pointer-events: none; }
-    .spot { position: absolute; transform: translate(-50%, -50%); min-height: 40px; padding: 0 4px; display: flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; pointer-events: auto; text-shadow: 0 0 3px #000, 0 0 8px #000, 0 1px 3px #000; }
+    .spot { position: absolute; transform: translate(-50%, -50%); min-height: 40px; padding: 0 4px; display: flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; pointer-events: auto; text-shadow: 0 0 3px #000, 0 0 8px #000, 0 1px 3px #000; transition: transform .15s ease; }
+    .spot:hover { transform: translate(-50%, -50%) scale(1.04); }
     .spot::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--brass); animation: glow 3.2s ease-in-out infinite; }
     .spot.done { color: var(--soft); } .spot.done::before { background: var(--faint); animation: none; }
     @media (max-width: 340px) { .spot { font-size: 11px; gap: 4px; } }
@@ -74,6 +77,8 @@
     .on { color: var(--ink) !important; }
     .rooms .on::after { content: ""; position: absolute; left: 50%; bottom: -1px; width: 20px; height: 1px; margin-left: -10px; background: var(--brass); }
     .priv-tag { display: inline-block; margin-left: 6px; font: 11px/1.2 -apple-system, "PingFang SC", sans-serif; color: var(--brass); vertical-align: middle; opacity: .9; }
+    .priv-tag.public { color: var(--soft); }
+    .priv-tag.private { color: var(--rose); }
     .album-box { padding: 10px 0 6px; font-size: 13px; color: var(--soft); }
     .album-box b { font-weight: 400; color: var(--ink); }
     .album-box p { padding: 4px 0; border-bottom: 1px solid var(--line); }
@@ -314,10 +319,10 @@
         <p><b>目标</b>　没有唯一的胜利。信任、把柄与越界，决定天亮时你成为怎样的人。</p>
         <p><b>谈话</b>　点一位宾客开始。配合到 55 才能继续，随时可以停下。</p>
         <p><b>条件</b>　答应过的事要做到。违背会变成债务，每过一夜都会发酵，可以偿还。</p>
-        <p><b>暴露</b>　数值越高越容易被撞见。书房与地下室可以反锁。</p>
+        <p><b>暴露</b>　数值越高越容易被撞见。书房、地下室与二楼露台可以反锁，各区域分为公共/半私密/私密。</p>
         <p><b>警觉</b>　太高时她会拒绝你。每个时段会自己回落，欠着债则不会。</p>
-        <p><b>时间</b>　行动会消耗时间，用完就结束今晚。第 2 晚起，每晚会来一位新宾客。</p>
-        <p><b>更多往来</b>　信任够了，可以立下约定、下达指令，或邀请第三个人。</p>
+        <p><b>时间</b>　行动会消耗时间，用完就结束当前时段。第 2 晚起，每晚会来一位新宾客。</p>
+        <p><b>更多往来</b>　信任够了，可以邀去她的私人房间、立下约定、下达指令，或邀请第三个人。</p>
       </details>
       <textarea id="saveCodeInput" rows="2" placeholder="存档码" aria-label="存档码"></textarea>
       <div class="two"><button id="btnExportSave" type="button" class="btn line">导出存档</button><button id="btnImportSave" type="button" class="btn line">导入存档</button></div>
@@ -712,14 +717,14 @@
           night: 1, phase: 'night', minutes: 0, viewMode: 'cinematic', modifierId: 'normal',
           patrolPaused: false, soundEnabled: true, activeTab: 'scene', activeDmId: 'gu', logFilter: 'all',
           discoveredClues: [],
-          items: { wine: 0, noisebox: 0, sheetmusic: 0 },
-          perks: { studyDimmed: false, basementSoundproof: false, rooftopScouted: false, hiddenDoorUnlocked: false, hiddenDoorReady: false },
+          items: { wine: 0, coffee: 0, flower: 0, noisebox: 0, sheetmusic: 0 },
+          perks: { studyDimmed: false, poolDimmed: false, curtainDrawn: false, basementSoundproof: false, rooftopScouted: false, hiddenDoorUnlocked: false, hiddenDoorReady: false },
           chains: {},
           pairShift: {},
           dawnEnded: false,
           rules: { lin: false, shen: false, gu: false, xu: false },
           player: { zone: 'living', nx: pPos.nx, ny: pPos.ny, tx: pPos.nx, ty: pPos.ny },
-          lockedRooms: { study: false, basement: false },
+          lockedRooms: { study: false, basement: false, balcony: false },
           characters: [
             { id: 'lin',  short: '林', name: '林澈', age: 25, gender: '女', role: '建筑测绘师', trait: '天生服从', evolvedTrait: null, traitKey: 'submissive',    mood: '微垂视线', bio: '25岁，女性。在家族建筑事务所做了三年副手，习惯顺从明确指令，私下保留着这座老宅的暗门图纸。', zone: 'living',  following: false, restrained: false, trust: 62, dependency: 36, alert: 20, intimacyCount: 0, ...roomCenter('living', 1),  tx: roomCenter('living', 1).nx,  ty: roomCenter('living', 1).ny,  facing: 0.3,  patrolCd: 4.5 },
             { id: 'shen', short: '沈', name: '沈微', age: 24, gender: '女', role: '策展助理',   trait: '无经验',   evolvedTrait: null, traitKey: 'inexperienced', mood: '指尖收紧', bio: '24岁，女性。首次受邀参加私人夜聚，敏感克制；因为顾忌顾言，大衣内袋藏着一支录音笔。', zone: 'study',   following: false, restrained: false, trust: 46, dependency: 18, alert: 48, intimacyCount: 0, ...roomCenter('study', 1),   tx: roomCenter('study', 1).nx,   ty: roomCenter('study', 1).ny,   facing: 2.1,  patrolCd: 5.5 },
@@ -762,8 +767,9 @@
           if (raw) {
             const p = JSON.parse(raw);
             if (p && p.player && Array.isArray(p.characters) && p.dmThreads) {
-              p.items = Object.assign({ wine: 0, noisebox: 0, sheetmusic: 0 }, p.items || {});
-              p.perks = Object.assign({ studyDimmed: false, basementSoundproof: false, rooftopScouted: false, hiddenDoorUnlocked: false, hiddenDoorReady: false }, p.perks || {});
+              p.items = Object.assign({ wine: 0, coffee: 0, flower: 0, noisebox: 0, sheetmusic: 0 }, p.items || {});
+              p.perks = Object.assign({ studyDimmed: false, poolDimmed: false, curtainDrawn: false, basementSoundproof: false, rooftopScouted: false, hiddenDoorUnlocked: false, hiddenDoorReady: false }, p.perks || {});
+              p.lockedRooms = Object.assign({ study: false, basement: false, balcony: false }, p.lockedRooms || {});
               p.chains = p.chains || {};
               p.pairShift = p.pairShift || {};
               return p;
@@ -2234,6 +2240,17 @@
         closeSheet('sheetAction'); saveState(); renderUI();
       }
 
+      const CHAR_PREFS = {
+        lin:   ['soothe', 'window_breeze'],
+        shen:  ['offer_coffee', 'give_flower'],
+        gu:    ['offer_wine', 'whisper'],
+        xu:    ['use_noise', 'window_breeze'],
+        jiang: ['play_music', 'give_flower'],
+        su:    ['offer_wine', 'touch_hair'],
+        wen:   ['offer_coffee', 'window_breeze'],
+        lu:    ['use_noise', 'soothe']
+      };
+
       function playNegMove(move) {
         const n = state.negotiation;
         if (!n) return;
@@ -2248,6 +2265,11 @@
               (move !== 'play_music' || (state.items && state.items.sheetmusic > 0)) &&
               (move !== 'offer_coffee' || (state.items && state.items.coffee > 0)) &&
               (move !== 'give_flower' || (state.items && state.items.flower > 0))) n.moves.push(n.step + move);
+          if ((CHAR_PREFS[char.id] || []).includes(move)) {
+            n.compliance = Math.min(98, n.compliance + 4);
+            gainTrust(char, 3);
+            showToast('契合' + char.name + '的偏好（配合+4 信任+3）', 'info');
+          }
         }
         const noiseMult = (state.player.zone === 'basement' && state.perks && state.perks.basementSoundproof) ? 0.5 : 1.0;
 
@@ -3111,14 +3133,15 @@
         const stack = document.getElementById('negChoicesStack');
         stack.innerHTML = '';
         const addChoice = (text, sub, cls, move) => {
+          const pref = tChar.trust >= 50 && (CHAR_PREFS[tChar.id] || []).includes(move);
           const b = document.createElement('button');
           b.type = 'button'; b.className = 'choice ' + cls;
-          b.innerHTML = '<span>' + text + '</span><small>' + sub + '</small>';
+          b.innerHTML = '<span>' + text + '</span><small>' + (pref ? (sub ? sub + ' · 偏爱' : '偏爱') : sub) + '</small>';
           b.addEventListener('click', () => move === 'accept' || move === 'reject' ? answerDemand(move === 'accept') : playNegMove(move));
           stack.appendChild(b);
         };
         if (scare) {
-          stack.innerHTML = '<div class="fuse"><i id="scareBar" style="transform:scaleX(' + (state.calmMode ? 1 : Math.max(0, scare.left / SCARE_SECONDS)) + ')"></i></div>';
+          stack.innerHTML = '<div class="fuse"><i id="scareBar" style="transform:scaleX(' + (state.calmMode ? 1 : Math.max(0, scare.left / (scare.max || SCARE_SECONDS))) + ')"></i></div>';
           [['hold', '一动不动，等她走'], ['close', '拉她躲进暗处，贴得更近'], ['ignore', '不停下']].forEach(([k, label]) => {
             const b = document.createElement('button');
             b.type = 'button'; b.className = 'choice';
@@ -3163,7 +3186,7 @@
         { text: '点画面里发光的物件，看看这里藏着什么', done: () => state.discoveredClues.length > 0 },
         { text: '点一位宾客，和她谈一谈', done: () => state.records.some(x => x.type === 'intimacy') || !!state.negotiation },
         { text: '有人发来消息。去私信里回应她', done: () => Object.values(state.dmThreads).some(x => x.msgs.some(m => m.from === 'me')) },
-        { text: '去书房或地下室，反锁房门，再谈会更安全', done: () => state.lockedRooms.study || state.lockedRooms.basement },
+        { text: '去书房、地下室或露台，反锁房门，再谈会更安全', done: () => state.lockedRooms.study || state.lockedRooms.basement || state.lockedRooms.balcony },
         { text: '准备好了，就结束今晚', done: () => state.night > 1 }
       ];
       function renderGuide() {
@@ -3211,9 +3234,10 @@
         if (talking && !wasTalking) { state.activeTab = 'scene'; $('appShell').classList.add('talking'); window.scrollTo(0, 0); }
         wasTalking = talking;
         const showMap = state.viewMode === 'map' && !talking;
+        const wasMapHidden = $('canvasStageBox').classList.contains('hidden');
         $('cinematicStageBox').classList.toggle('hidden', showMap);
         $('canvasStageBox').classList.toggle('hidden', !showMap);
-        if (showMap) setTimeout(resizeCanvas, 20);
+        if (showMap && wasMapHidden) setTimeout(resizeCanvas, 20);
         $('cinematicStageBox').classList.toggle('talk', !!(n || o));
         $('cinematicStageBox').classList.toggle('dark', !talking && state.modifierId === 'blackout');
         const src = n || o ? ASSETS.chars[n ? n.targetId : o.id] : ASSETS.scenes[r.id];
@@ -3235,7 +3259,7 @@
           $('sceneAtmosphereText').textContent = n.expr;
           $('sceneExposurePct').textContent = STEP_NAMES[n.step] + ' · 心率 ' + bpm;
         } else {
-          $('sceneZoneName').innerHTML = r.name + '<span class="priv-tag">' + PRIVACY_LABEL[r.privacy] + '</span>';
+          $('sceneZoneName').innerHTML = r.name + '<span class="priv-tag ' + r.privacy + '">' + PRIVACY_LABEL[r.privacy] + '</span>';
           $('sceneAtmosphereText').textContent = state.phase === 'day' && r.atmoDay ? r.atmoDay : r.atmo;
           $('sceneExposurePct').textContent = (state.lockedRooms[r.id] ? '已反锁 · ' : '') + '暴露 ' + exp + '%';
         }
