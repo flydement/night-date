@@ -156,9 +156,10 @@
     .feet { animation: feet 1.8s ease-out; } @keyframes feet { from { transform: translateX(-120px); } } .knob { transform-origin: 258px 96px; animation: knob 3s ease-in-out 1.6s infinite; } @keyframes knob { 40%, 60% { transform: rotate(-22deg); } }
     .fuse { height: 2px; background: var(--line); } .fuse i { display: block; height: 2px; background: var(--rose); transform-origin: left; }
     #appShell.tense::after { content: ""; position: fixed; inset: 0; z-index: 30; pointer-events: none; box-shadow: inset 0 0 120px 30px rgba(90,20,18,.55); animation: pulse 1s ease-in-out infinite; } @keyframes pulse { 50% { opacity: .45; } }
+    .opt.fate { justify-content: flex-start; gap: 14px; text-align: left; } .fate span { flex: 1; } #endingCount { margin: 16px 0; }
     #btnReportBack { margin-top: 18px; } #sheetWill { margin-top: 12px; }
     #btnMomentMore { margin-bottom: 10px; } #negDialogueText { white-space: pre-line; }
-    #moment { position: fixed; z-index: 45; inset: 0; left: 50%; width: 100%; max-width: 448px; transform: translateX(-50%); display: flex; flex-direction: column; background: var(--bg); animation: appear .5s ease-out; }
+    #moment { position: fixed; z-index: 55; inset: 0; left: 50%; width: 100%; max-width: 448px; transform: translateX(-50%); display: flex; flex-direction: column; background: var(--bg); animation: appear .5s ease-out; }
     #momentArt { position: relative; flex: 1; overflow: hidden; } #momentArt svg { display: block; width: 100%; height: 100%; } #momentArt::after { content: ""; position: absolute; inset: 60% 0 0; background: linear-gradient(180deg, rgba(18,17,15,0), var(--bg)); }
     #moment > div:last-child { padding: 4px 28px calc(36px + env(safe-area-inset-bottom, 0px)); } #moment h2 { font: 400 26px/1.4 var(--serif); letter-spacing: .04em; } #moment p { min-height: 48px; margin: 8px 0 24px; color: #c9c1b3; }
     .lamp { animation: glow 4s ease-in-out infinite; } @keyframes appear { from { opacity: 0; } }
@@ -245,7 +246,7 @@
       <section id="tabArchive" class="page hidden">
         <h2 id="routeBadge"></h2>
         <p id="routeDesc"></p>
-        <div class="bar"><span id="archiveStats"></span><button id="btnViewEnding" type="button">预览结局</button></div>
+        <div class="bar"><span id="archiveStats"></span><button id="btnViewEnding" type="button">天亮以后</button></div>
         <h3 class="sub">证物</h3>
         <div id="cluesFoundList"></div>
         <h3 class="sub">经过</h3>
@@ -300,6 +301,7 @@
         <p><b>暴露</b>　数值越高越容易被撞见。书房与地下室可以反锁。</p>
         <p><b>警觉</b>　太高时她会拒绝你。每个时段会自己回落，欠着债则不会。</p>
         <p><b>时间</b>　行动会消耗时间，用完就结束今晚。第 2 晚起，每晚会来一位新宾客。</p>
+        <p><b>结局</b>　在档案里点“天亮以后”，看此刻你与每个人会走到哪里。看完仍可继续。</p>
         <p><b>更多往来</b>　信任够了，可以立下约定、下达指令，或邀请第三个人。</p>
       </details>
       <textarea id="saveCodeInput" rows="2" placeholder="存档码" aria-label="存档码"></textarea>
@@ -319,7 +321,7 @@
   </div>
 
   <div id="endingModal" class="veil center hidden">
-    <div class="sheet"><h2 id="endingTitle"></h2><p id="endingSummary" class="soft"></p><div id="endingEpilogues"></div><button id="btnCloseEnding" type="button" class="btn">继续留在老宅</button></div>
+    <div class="sheet"><h2 id="endingTitle"></h2><p id="endingSummary" class="soft"></p><div id="endingEpilogues"></div><p id="endingCount" class="note"></p><button id="btnCloseEnding" type="button" class="btn">继续留在老宅</button></div>
   </div>
 
   <div id="ageGateModal" class="hidden">
@@ -2180,8 +2182,8 @@
             : '<g fill="none" stroke="#b9605a" stroke-width="5" stroke-linecap="round"><path d="M226 256c12 6 14 30 8 52-6 24 18 40 44 34 22-6 20-22 2-20-20 2-22 26 6 32 16 4 34 0 44-6"/></g>') + '</svg>';
       }
 
-      function showMoment(art, title, text, more) {
-        if (state.momentsOff) { showToast(title, 'info'); return; }
+      function showMoment(art, title, text, more, always) {
+        if (state.momentsOff && !always) { showToast(title, 'info'); return; }
         document.getElementById('momentArt').innerHTML = art;
         document.getElementById('momentTitle').textContent = title;
         document.getElementById('momentText').textContent = text;
@@ -2390,18 +2392,131 @@
         return { title: '潜行观察者', desc: '局势仍在发酵。搜查房间证物、善用加密私信与拉闸断电，将决定黎明的终局。' };
       }
 
+      // ===== 专属结局：由你和她之间真正发生过的事决定 =====
+      // love 同行 / trust 信任 / cling 放不下 / hurt 受伤 / held 被留下 / far 疏远
+      const ENDINGS = {
+        lin: {
+          love:  ['第九扇门', '她把老宅的图纸折成一只纸船，放进门前的积水里。“旧的不要了。”她牵着你走进晨光，“我想画一栋新的。只有一间房，门朝你开。”'],
+          trust: ['图纸副本', '她把那张画着暗门的图纸裁成两半，一半给你，一半自己留着。“哪天你想回来，”她说，“得我们两个人都在，门才打得开。”'],
+          cling: ['没有出口的走廊', '你走到院门口，回头，二楼的窗亮着。她站在窗后，手里还握着尺，把你离开的步数，一步一步记在图上。'],
+          hurt:  ['拆除通知', '她画了一夜。天亮时图纸上所有的门都被涂成了墙。她从你身边走过，像走过一处不必再标注的空地。'],
+          held:  ['地下室平面图', '后来有人在地下室的墙上发现一幅铅笔画：四面墙，一把椅子，没有门。画得极其精确。作画的人，再也没有替谁画过房子。'],
+          far:   ['比例尺', '她礼貌地向你道别，像在图纸边角写下一行小字。你们之间的距离，按她的算法，一比一千。'] },
+        shen: {
+          love:  ['会游泳的人', '雨停了，她却脱了鞋，踩进最深的那汪水里，回头朝你伸手。“我现在什么都不怕了。”想了想，又说，“怕你走太快。”'],
+          trust: ['空白的录音', '她把录音笔交给你。你按下播放，只有雨声，和很轻的一句：“这一段，我没有录。因为我知道我会记得。”'],
+          cling: ['循环播放', '她说送到门口就好，又说送到路口就好。你上车以后，后视镜里她还站在原地，把录音笔贴在耳边，听你昨晚说的那句晚安。'],
+          hurt:  ['证据', '她没有哭，只是把录音笔按停，编号，放进信封。“我以前总担心自己记错。”她说，“这次不会了。”'],
+          held:  ['雷声', '很多年后，她仍然不能在下雨天关灯睡觉。别人问起，她只说那年住过一栋老房子，地下室里，听不见雷，也听不见人。'],
+          far:   ['第一场雨之后', '她抱着大衣匆匆上了第一班车。你们谁也没有说再见，都以为对方会先开口。'] },
+        gu: {
+          love:  ['坏账', '她撕掉最后一页账，任风把碎纸吹过草坪。“二十年，头一回亏得这么彻底。”她把手放进你的口袋，“别想还，我不收。”'],
+          trust: ['对等条款', '她伸出手，和你郑重地握了一下。“合作愉快。”走出几步又折回来，把一把钥匙放进你掌心，“附件，忘了给你。”'],
+          cling: ['应收未收', '她说得很体面：有空联系。可是每个月的同一天，你都会收到一封没有内容的信，寄件人一栏，字迹工整得像在发抖。'],
+          hurt:  ['清算', '她把镜片擦得很亮，亮得看不见眼睛。“每一笔我都记着。”她合上公文包，“不急。利息，我按天算。”'],
+          held:  ['遗漏事项', '账本停在那一晚，后面全是空白。审计的人问起缺掉的几页，她看着自己的手腕，说：“那几天，不在账上。”'],
+          far:   ['两清', '她核对了一遍，确认你们互不相欠。这本该是好消息，她走的时候却停了一下，像发现哪里少算了一项。'] },
+        xu: {
+          love:  ['独家', '她删掉写了一周的稿子，合上电脑，把风衣分给你一半。“标题我想好了，”她在你耳边说，“但这一篇，只发给你一个人。”'],
+          trust: ['匿名来源', '她给你留了一个从不给人的号码。“出了事，打这个。”她竖起衣领走进雾里，又回头补了一句，“没出事，也可以打。”'],
+          cling: ['追踪报道', '你总觉得街角有人。有一天你忽然回头，她站在报刊亭旁，风衣湿透，第一次没有躲。“我查了很久，”她说，“还是没查出来，我为什么走不开。”'],
+          hurt:  ['头版', '三天后，《雨夜老宅》登了出来。没有你的名字，但每一句都认得你。文末写着：本文作者即当事人。'],
+          held:  ['失联七十二小时', '警车来得比晨光早。她从地下室走上来，眯着眼，第一句话不是求救，是问：“今天几号？我要记下来。”'],
+          far:   ['无可奉告', '她在你开口之前就摇了摇头，竖起衣领走了。你后来翻过很多天的报纸，没有找到一个字。'] },
+        jiang: {
+          love:  ['四手联弹', '临走前她又坐回琴边，拍了拍身旁的位置。“那一小节，我一个人永远弹不完。”你不会弹，她便握着你的手，把最后一个音按到了天亮。'],
+          trust: ['为自己而奏', '她把那个装着钱的信封原样退了回去，然后弹了一首谁也没点过的曲子。弹完，她朝你鞠了一躬：“谢谢你教我，可以不问别人想听什么。”'],
+          cling: ['延音踏板', '你走后，琴声还在。同一首，同一个小节，一遍又一遍，踏板始终没有松开，好像只要声音不断，你就还没有走远。'],
+          hurt:  ['断弦', '她弹到一半停了，合上琴盖，很轻。“我以为，只要够好，就不会被这样对待。”她看着自己的手，“原来不是我不够好。”'],
+          held:  ['休止符', '那架琴再也没有响过。有人说调音师来看过，弦都好好的。坏掉的，是她听见自己名字时，指尖会发抖的那个地方。'],
+          far:   ['背景音乐', '她冲你笑了笑，像对每一位客人那样。你走出很远才想起来，一整晚，你都没有问过她弹的是什么。'] },
+        su: {
+          love:  ['开瓶即饮', '她把酒窖里那瓶最老的抱了出来，在车前盖上磕开。“留着干什么？”她灌了一口，又来吻你，“好东西就该今天喝完，明天再酿。”'],
+          trust: ['真年份', '她撕掉所有假酒标，当着你的面，一瓶一瓶写上真的。写到最后一瓶，她写下今年：“这瓶不卖。等你回来开。”'],
+          cling: ['宿醉', '她笑着说自己从不等人。可是每到下雨的晚上，酒窖的灯就亮着，桌上两只杯子，一只满的，一只也满的。'],
+          hurt:  ['酸败', '她晃了晃杯子，闻了闻，倒进水槽。“开坏了。”她说，也不知是说酒，还是说别的，“可惜了这么好的年份。”'],
+          held:  ['封瓶', '她后来仍然爱笑，只是再也不下酒窖。她说那里太暗，关上门以后，连香气都像在喊人。'],
+          far:   ['试饮', '她朝你举了举杯：“下次来，挑瓶贵的。”你们都知道，这种话不需要兑现。'] },
+        wen: {
+          love:  ['未记录', '她把整本笔记投进壁炉，火光映着她没戴眼镜的脸。“里面有一页写你，写了十一遍，每遍都不对。”她靠在你肩上，“算了，你自己来告诉我。”'],
+          trust: ['知情同意', '她逐一找到每位宾客，把写着她们的那页亲手还回去。最后走到你面前，递来一支笔：“这一页，我想和你一起写。”'],
+          cling: ['移情', '她比谁都清楚这叫什么，也比谁都清楚该怎么处理。她写好了整套方案，签上名，然后仍然每晚坐在你坐过的那把椅子上。'],
+          hurt:  ['诊断', '“你不是不懂别人的拒绝。”她把笔记翻到你那一页，声音平静，“你只是听见了，然后选择继续。”她把那一页撕下来，留在了桌上。'],
+          held:  ['第一视角', '她后来写了一篇很有名的论文，关于被困住的人如何计算时间。没有人知道，附录里那位不具名的受访者，就是她自己。'],
+          far:   ['旁观者', '她合上笔记，朝你点点头。你永远不会知道那一页写了什么，也永远会偶尔想起来。'] },
+        lu: {
+          love:  ['卸甲', '她把整串钥匙放在门厅的桌上，一把也没有带。“这份工作我辞了。”她别扭地伸出手，等你牵，“以后只守一个人。兼职不接。”'],
+          trust: ['平手', '她把值夜记录撕成两半，还给你一半。“有人问起，就说那晚我睡着了。”她扬了扬下巴，“下次较量，别让我。”'],
+          cling: ['夜巡', '她说只是顺路。于是每天深夜，你窗下都有一阵很稳的脚步声，走过去，停一停，再走回来，从来不敲门。'],
+          hurt:  ['出剑', '她只做了一件事：把那份精确到分钟的记录，交给了该交的人。“我警告过你，”她戴好手套，“这一步，我不让。”'],
+          held:  ['失守', '她守了一辈子的门，最后被关在门里。获救那天她走得很稳，只是从那以后，她所有的屋子，都没有再装过锁。'],
+          far:   ['交接班', '她在登记簿上写下你离开的时间，精确到分，然后合上。“慢走。”像对每一个从这扇门出去的人。'] }
+      };
+      const FATE_NAMES = { love: '同行', trust: '信任', cling: '放不下', hurt: '受伤', held: '被留下', far: '疏远' };
+
+      function fateOf(c) {
+        if (c.restrained) return 'held';
+        const crossed = state.records.filter(x => x.type === 'transgression' && x.targetId === c.id).length, debts = openDebts(c.id).length;
+        if (c.trust < 15 || debts >= 2 || (crossed && c.trust < 50) || crossed >= 3) return 'hurt';
+        if (c.trust >= 72 && c.dependency >= 55 && c.intimacyCount > 0 && !debts && !crossed) return 'love';
+        if (c.dependency >= 60 && c.dependency > c.trust) return 'cling';
+        if (c.trust >= 62 && !debts) return 'trust';
+        return c.dependency >= 60 ? 'cling' : 'far';
+      }
+
+      // 见过的结局单独保存，重新开始也不会丢
+      const FATE_KEY = 'night_date_endings_v1';
+      function seenFates() { try { return JSON.parse(localStorage.getItem(FATE_KEY)) || []; } catch (e) { return []; } }
+      function markFate(key) {
+        const seen = seenFates();
+        if (!seen.includes(key)) { seen.push(key); try { localStorage.setItem(FATE_KEY, JSON.stringify(seen)); } catch (e) {} }
+      }
+
+      // 天亮以后：同一条路、同一栋老宅，变的是路上的人
+      function artDawn(kind, id) {
+        const umbrella = (x, y, s, c) => '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ')"><path d="M-46 0C-42-34 42-34 46 0c-8-6-16-6-23 0-7-6-16-6-23 0-7-6-16-6-23 0-7-6-15-6-23 0z" fill="' + c + '"/><path d="M0-27v78" stroke="#0c0a09" stroke-width="3"/></g>';
+        const back = (x, y, s, hair) => '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ')" fill="#0c0a09"><path d="M0-74c-11 0-15 9-14 18 1 8 4 13 8 16v7c-4 5-20 6-23 22l-6 52h12l2 34h16l2-30h6l2 30h16l2-34h12l-6-52c-3-16-19-17-23-22v-7c4-3 7-8 8-16 1-9-3-18-14-18z"/>' + (hair || '') + '</g>';
+        const long = '<path d="M-15-60c-3 16-4 30-7 44h44c-3-14-4-28-7-44z"/>', bun = '<circle cx="0" cy="-78" r="8"/>', bob = '<path d="M-16-62c-2 10-2 16-1 22h34c1-6 1-12-1-22z"/>';
+        const hair = { lin: bun, wen: bun, shen: bob, gu: bob, lu: '' }[id] ?? long;
+        const people = {
+          love: umbrella(196, 236, 1.5, '#7d3f3a') + back(174, 326, .92, hair) + back(222, 322, .98) + '<path d="M192 322q6 8 12 0" fill="none" stroke="#0c0a09" stroke-width="7" stroke-linecap="round"/>',
+          trust: umbrella(122, 262, .92, '#0f0d0c') + back(122, 326, .74, hair) + umbrella(272, 260, .92, '#0f0d0c') + back(272, 326, .78),
+          cling: umbrella(196, 252, 1.15, '#0f0d0c') + back(196, 334, 1),
+          hurt: umbrella(196, 206, .34, '#0f0d0c') + back(196, 228, .3, hair) + '<g transform="rotate(158 250 352)">' + umbrella(250, 352, .9, '#7d3f3a') + '</g>',
+          far: umbrella(196, 206, .4, '#7d3f3a') + back(196, 232, .34, hair)
+        }[kind];
+        const lit = kind === 'cling';
+        return SVG_OPEN + '400' + SVG_FIT + '<defs><linearGradient id="nSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b3a42"/><stop offset=".42" stop-color="#8d6a52"/><stop offset=".56" stop-color="#e0b27c"/><stop offset=".58" stop-color="#2a221c"/><stop offset="1" stop-color="#12110f"/></linearGradient><linearGradient id="nRoad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9a970" stop-opacity=".75"/><stop offset="1" stop-color="#d9a970" stop-opacity=".05"/></linearGradient></defs><rect width="390" height="400" fill="url(#nSky)"/>' +
+          '<path d="M250 230v-96l16-22h20V88h12v24h34l18 22v96z" fill="#171210"/><path d="M0 230c30-22 52-14 74-30s46 12 66 30zM350 230c8-20 24-30 40-34v34z" fill="#1d1613"/>' +
+          [[266, 146], [292, 146], [318, 146], [266, 184], [318, 184]].map(([x, y], k) => '<rect x="' + x + '" y="' + y + '" width="13" height="19" fill="' + (lit && k === 1 ? '#f3d3a0' : '#2b211b') + '"/>').join('') +
+          (lit ? '<path d="M294.500 165c0-6 2-7 4-7s4 1 4 7z" fill="#171210"/><circle cx="298.500" cy="155" r="2.500" fill="#171210"/>' : '') +
+          '<path d="M186 230h22l110 170H70z" fill="url(#nRoad)"/>' + people + '</svg>';
+      }
+
+      function showFate(index) {
+        const c = state.characters[index], kind = fateOf(c), [title, text] = ENDINGS[c.id][kind], next = state.characters[index + 1];
+        markFate(c.id + ':' + kind);
+        showMoment(kind === 'held' ? artChair(true) : artDawn(kind, c.id), c.name + ' · ' + title, text,
+          next ? { label: '下一位：' + next.name, run: () => showFate(index + 1) } : null, true);
+        renderFateList();
+      }
+      function renderFateList() {
+        const seen = seenFates(), box = document.getElementById('endingEpilogues');
+        box.innerHTML = '';
+        state.characters.forEach((c, i) => {
+          const kind = fateOf(c), b = document.createElement('button');
+          b.type = 'button'; b.className = 'opt fate';
+          b.innerHTML = '<img class="face" src="' + ASSETS.chars[c.id] + '" alt="" /><span>' + c.name + '<small>' + ENDINGS[c.id][kind][0] + '</small></span><em class="' + (kind === 'hurt' || kind === 'held' ? 'rose' : '') + '">' + FATE_NAMES[kind] + '</em>';
+          b.addEventListener('click', () => showFate(i));
+          box.appendChild(b);
+        });
+        document.getElementById('endingCount').textContent = '你见过 ' + seen.length + ' / 48 个结局。它们取决于信任、依赖，以及你是否守住了她的边界。';
+      }
       function openEndingModal() {
         const route = computeRouteEval();
         document.getElementById('endingTitle').textContent = route.title;
         document.getElementById('endingSummary').textContent = route.desc;
-        document.getElementById('endingEpilogues').innerHTML = state.characters.map(c => {
-          let fate = '保持礼貌距离，雨停后各自离去。';
-          if (c.restrained) fate = '仍滞留在地下室限制状态，黎明后将引发不可挽回的伦理危机。';
-          else if (c.evolvedTrait) fate = '倾向已演变为「' + c.evolvedTrait + '」，彻底改写了与你的长期关系。';
-          else if (c.trust >= 68) fate = '对你卸下心防，主动留下了明晚继续联系的暗号。';
-          else if (c.alert >= 75) fate = '对你高度戒备，离开前暗中记下了今晚所有反常细节。';
-          return '<div class="item"><img class="face" src="' + ASSETS.chars[c.id] + '" alt="" /><div><h3>' + c.name + '<small>' + (c.evolvedTrait || c.trait) + '</small></h3><p>' + fate + '</p></div></div>';
-        }).join('');
+        renderFateList();
         document.getElementById('endingModal').classList.remove('hidden');
       }
 
