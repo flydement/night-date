@@ -51,6 +51,7 @@
     .spot { position: absolute; transform: translate(-50%, -50%); min-height: 40px; padding: 0 4px; display: flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; pointer-events: auto; text-shadow: 0 0 3px #000, 0 0 8px #000, 0 1px 3px #000; }
     .spot::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--brass); animation: glow 3.2s ease-in-out infinite; }
     .spot.done { color: var(--soft); } .spot.done::before { background: var(--faint); animation: none; }
+    @media (max-width: 340px) { .spot { font-size: 11px; gap: 4px; } }
     @keyframes glow { 50% { opacity: .35; } }
 
     .rooms { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--line); }
@@ -80,7 +81,7 @@
     .line { background: none; color: var(--ink); border: 1px solid rgba(235, 229, 218, .2); }
 
     /* 谈话 */
-    .steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin: 10px 0 18px; }
+    .steps { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 5px; margin: 10px 0 18px; }
     .steps i { height: 2px; background: var(--line); } .steps .past { background: rgba(205, 168, 115, .4); } .steps .now { background: var(--brass); }
     #negDialogueText { min-height: 58px; font: 17px/1.75 var(--serif); white-space: pre-line; }
     #negCondChips { margin: 8px 0 0; font-size: 12px; color: var(--faint); } #negCondChips span { margin-right: 14px; white-space: nowrap; }
@@ -263,7 +264,7 @@
       <button id="btnToggleSound" type="button" class="opt"><span>雨声与音效</span><em id="soundLabel"></em></button>
       <textarea id="saveCodeInput" rows="2" placeholder="存档码" aria-label="存档码"></textarea>
       <div class="two"><button id="btnExportSave" type="button" class="btn line">导出存档</button><button id="btnImportSave" type="button" class="btn line">导入存档</button></div>
-      <div class="acts"><div><button id="btnResetGame" type="button" class="rose">从第一晚重新开始</button></div></div>
+      <div class="acts"><div><button id="btnResetGame" type="button" class="rose hold-btn"><div class="hold-fill"></div><span>长按，从第一晚重新开始</span></button></div></div>
     </div>
   </div>
 
@@ -375,7 +376,7 @@
           id: 'evt_recorder', title: '楼梯拐角的微弱红灯',
           text: '换场间隙，你撞见沈微正匆忙把一支亮着红灯的录音笔塞回大衣口袋，她盯着你，指节微微发白。',
           choices: [
-            { label: '替她遮掩并提醒她小心顾言（沈微信任+16、依赖+12）', apply: () => { const c = getChar('shen'); c.trust = Math.min(100, c.trust + 16); c.dependency = Math.min(100, c.dependency + 12); checkEvolution(c); addLog('【夜末抉择】你替沈微打掩护，她对你的信任大幅上升。', 'info'); } },
+            { label: '替她遮掩并提醒她小心顾言（沈微信任+16、依赖+12）', apply: () => { const c = getChar('shen'); c.trust = Math.min(100, c.trust + 16); gainDep(c, 12); checkEvolution(c); addLog('【夜末抉择】你替沈微打掩护，她对你的信任大幅上升。', 'info'); } },
             { label: '假装没看见，暗中记作把柄（获沈微新把柄，其警觉+12）', apply: () => { const c = getChar('shen'); c.alert = Math.min(100, c.alert + 12); addRecord('leverage', 'player', 'shen', '夜末目击：你撞见沈微在走廊私录对话。'); addLog('【夜末抉择】你悄悄记下了沈微的把柄。', 'warn'); } }
           ]
         },
@@ -615,7 +616,7 @@
         if (zoneId === 'study' && state.perks && state.perks.studyDimmed) risk -= 12;
         if (state.rules && state.rules.xu) risk -= 10;
         if (state.lockedRooms[zoneId]) risk -= (zoneId === 'basement' && state.discoveredClues.includes('clue_basement')) ? 26 : 18;
-        const others = state.characters.filter(c => c.zone === zoneId && (!state.negotiation || c.id !== state.negotiation.targetId));
+        const others = state.characters.filter(c => c.zone === zoneId && !inTalk(c.id));
         if (others.length > 0) risk += 28;
         if (state.negotiation && zoneId === state.player.zone) risk += Math.round(state.negotiation.noise * 0.35);
         return Math.max(4, Math.min(98, risk));
@@ -699,7 +700,7 @@
         }
         if (!advanceMinutes(10)) return;
         state.rules[charId] = true;
-        char.dependency = Math.min(100, char.dependency + 10);
+        gainDep(char, 10);
         checkEvolution(char);
         addRecord('intimacy', 'player', charId, '长期约定：与' + char.name + '立下「' + rInfo.title + '」——' + rInfo.desc);
         addLog('【长期约定】与' + char.name + '达成「' + rInfo.title + '」规则。', 'info');
@@ -716,7 +717,7 @@
         if (target) {
           target.trust = Math.min(100, target.trust + 24);
           target.alert = Math.max(0, target.alert - 22);
-          target.dependency = Math.min(100, target.dependency + 12);
+          gainDep(target, 12);
           const debt = state.records.find(r => r.type === 'debt' && r.holderId === target.id && !r.resolved);
           if (debt) debt.resolved = true;
           checkEvolution(target);
@@ -728,7 +729,7 @@
       }
 
       function searchCurrentRoom() {
-        if (state.negotiation) { showToast('请先结束当前博弈再搜查', 'warn'); return; }
+        if (state.negotiation || state.share) { showToast('请先结束当前谈话再调查', 'warn'); return; }
         const clue = ROOM_CLUES[state.player.zone];
         if (!clue) return;
         if (state.discoveredClues.includes(clue.id)) {
@@ -796,7 +797,7 @@
       }
 
       function movePlayerTo(zoneId) {
-        if (state.negotiation) { showToast('博弈进行中，请先止步或结算后再移动', 'warn'); return; }
+        if (state.negotiation || state.share) { showToast('谈话还没结束，暂时不能离开', 'warn'); return; }
         if (zoneId === state.player.zone) return;
         if (!advanceMinutes(5)) return;
         state.player.zone = zoneId;
@@ -824,7 +825,7 @@
         const zoneIds = Object.keys(ROOMS);
         state.characters.forEach((c, idx) => {
           if (c.restrained || c.following) return;
-          if (state.negotiation && state.negotiation.targetId === c.id) return;
+          if (inTalk(c.id)) return;
           c.patrolCd -= dt * speedMult;
           if (c.patrolCd <= 0) {
             c.patrolCd = 6.0 + Math.random() * 5.0;
@@ -849,6 +850,8 @@
               spawnRipple(p.nx, p.ny, CHAR_COLORS[c.id]);
               if (state.negotiation && state.negotiation.step >= 1 && state.negotiation.step <= 2) {
                 witnessNegotiation(c);
+              } else if (state.share && state.share.stage === 'during') {
+                witnessShare(c);
               } else {
                 addLog(c.name + '走进了' + ROOMS[nextZ].name + '。', 'info');
               }
@@ -901,6 +904,228 @@
         addLog('【偿还债务】你向' + char.name + '坦承违约并作出补偿，一笔债务结清。', 'info');
         playTone('ok'); showToast('已结清一笔对' + char.name + '的债务', 'info');
         closeSheet('sheetAction'); saveState(); renderUI();
+      }
+
+      // ===== 依赖：索取 / 给予 / 中断 =====
+      function phaseIndex() { return state.night * 2 + (state.phase === 'night' ? 1 : 0); }
+      function isCooling(c) { return (c.coolUntil || 0) > phaseIndex(); }
+      function gainDep(c, n) { if (!isCooling(c)) c.dependency = clamp100(c.dependency + n); }
+
+      function loseDep(c, n) {
+        c.dependency = clamp100(c.dependency - n);
+        if (c.dependency < 45 && ['情感依赖', '深度顺从'].includes(c.evolvedTrait)) {
+          c.evolvedTrait = '重新自主';
+          addLog('【倾向演变】' + c.name + '不再以你为中心，变得「重新自主」。', 'info');
+        }
+      }
+
+      function comfortChar(charId) {
+        const char = getChar(charId);
+        if (!char || !char.craving || char.zone !== state.player.zone || !advanceMinutes(20)) return;
+        char.craving = false; char.neglect = 0;
+        char.trust = clamp100(char.trust + 5); char.alert = clamp100(char.alert - 8); gainDep(char, 8);
+        checkEvolution(char);
+        addLog('【依赖 · 给予】你陪了' + char.name + '一会儿，她安定下来，也更习惯有你在。', 'info');
+        playTone('ok'); showToast(char.name + '安定了下来', 'info');
+        closeSheet('sheetAction'); saveState(); renderUI();
+      }
+
+      function declineCraving(charId) {
+        const char = getChar(charId);
+        if (!char || !char.craving || !advanceMinutes(5)) return;
+        char.craving = false; char.neglect = 0;
+        char.trust = clamp100(char.trust - 3); char.alert = clamp100(char.alert + 4); loseDep(char, 6);
+        state.dmThreads[charId].msgs.push({ from: 'me', time: formatClock(state.minutes), text: '今天不方便，早点休息，别等我。' },
+          { from: 'them', time: formatClock(state.minutes), text: '……好。谢谢你至少告诉了我。' });
+        addLog('【依赖 · 婉拒】你明确回绝了' + char.name + '，她有些失落，但没有空等。', 'info');
+        playTone('ok'); saveState(); renderUI();
+      }
+
+      function breakDependency(charId) {
+        const char = getChar(charId);
+        if (!char || char.dependency < 40 || isCooling(char) || !advanceMinutes(15)) return;
+        char.craving = false; char.neglect = 0; char.coolUntil = phaseIndex() + 2;
+        char.trust = clamp100(char.trust - 6); char.alert = clamp100(char.alert + 10); loseDep(char, 20);
+        addLog('【依赖 · 中断】你主动与' + char.name + '拉开距离，这份依赖暂时不会再加深。', 'warn');
+        playTone('warn'); showToast('你与' + char.name + '拉开了距离', 'warn');
+        closeSheet('sheetAction'); saveState(); renderUI();
+      }
+
+      // 时段切换：先结算没有回应的索取，再由依赖最深的两人提出新的索取
+      function settleCravings() {
+        state.characters.filter(c => c.craving).forEach(c => {
+          c.neglect = (c.neglect || 0) + 1;
+          c.trust = clamp100(c.trust - 5); c.alert = clamp100(c.alert + 10);
+          if (c.neglect >= 2) {
+            c.neglect = 0; loseDep(c, 25);
+            addLog('【依赖 · 断裂】' + c.name + '两次没有等到你，她决定不再等了。', 'danger');
+          } else addLog('【依赖 · 落空】' + c.name + '等了很久，你没有回应。', 'warn');
+          c.craving = false;
+        });
+      }
+      function raiseCravings() {
+        state.characters.filter(c => c.dependency >= 50 && !isCooling(c)).sort((a, b) => b.dependency - a.dependency).slice(0, 2).forEach(c => {
+          c.craving = true;
+          const ask = { lin: '你在哪里？……不用做什么，陪我待一会儿就好。', shen: '我有点静不下来。能不能过来一下？', gu: '有空的话来一趟。别多想，我只是不想一个人待着。', xu: '这话我只说一次：我想见你。' };
+          pushIncomingDm(c.id, ask[c.id]);
+          // 依赖很深又落空过的人，会直接来找你
+          if (c.dependency >= 70 && c.neglect && !c.restrained && !c.following && !(c.traitKey === 'risk_averse' && state.player.zone === 'rooftop')) { c.tipZone = state.player.zone; c.patrolCd = 2; }
+        });
+      }
+
+      // ===== 分享与交换：提议 → 双方同意 → 执行 → 事后 =====
+      // 每个人单独判断；把柄和限制状态都不能换来同意
+      const SHARE_MODES = { share: '三人相处', swap: '交换独处' };
+      const PAIR_BIAS = { 'lin+shen': 8, 'shen+xu': 4, 'gu+shen': -30, 'gu+xu': -8 };
+      // [同意, 附条件同意（要求保密）]
+      const SHARE_LINES = {
+        lin:  ['“我可以。只是谁想停，就停，好吗？”', '“可以……但别让其他人知道。”'],
+        shen: ['“好。如果我说停，你们要听我的。”', '“我愿意试试……但今晚的事，不能传出这个房间。”'],
+        gu:   ['“没有意见。规矩很简单：任何人喊停，都算数。”', '“可以谈。前提是没有第四个人知道。”'],
+        xu:   ['“行。我随时可以离开，你们也是。”', '“我有一个条件：谁都不许往外说，包括我自己。”']
+      };
+      function inTalk(id) {
+        const n = state.negotiation, s = state.share;
+        return !!((n && n.targetId === id) || (s && (s.a === id || s.b === id)));
+      }
+
+      function shareWill(char, other, mode) {
+        let v = char.trust * 0.6 + char.dependency * 0.3 - char.alert * 0.35 + 25 - openDebts(char.id).length * 12;
+        v += PAIR_BIAS[[char.id, other.id].sort().join('+')] || 0;
+        if (char.traitKey === 'submissive') v += 6;
+        if (char.traitKey === 'risk_averse' && ROOMS[state.player.zone].baseExposure[state.phase] >= 60) v -= 20;
+        if (mode === 'swap') v -= 6;
+        return Math.round(v);
+      }
+
+      function proposeShare(aId, bId, mode) {
+        const a = getChar(aId), b = getChar(bId), zone = state.player.zone;
+        if (state.negotiation || state.share || !a || !b || a === b || a.zone !== zone || b.zone !== zone || a.restrained || b.restrained) return;
+        if (state.shareKey === phaseIndex()) { showToast('这个时段已经提过一次了', 'warn'); return; }
+        if (!advanceMinutes(10)) return;
+        state.shareKey = phaseIndex();
+        closeSheet('sheetAction');
+        const wills = [a, b].map((c, i) => ({ c, v: shareWill(c, i ? a : b, mode) }));
+        const no = wills.filter(w => w.v < 35);
+        if (no.length) {
+          no.forEach(w => { w.c.alert = clamp100(w.c.alert + 6); });
+          const names = no.map(w => w.c.name).join('、');
+          addLog('【分享提议】' + names + '拒绝了「' + SHARE_MODES[mode] + '」，提议就此作罢。', 'warn');
+          playTone('warn'); showToast(names + '不同意，提议作罢', 'warn');
+          saveState(); renderUI(); return;
+        }
+        const secretFor = wills.filter(w => w.v < 50).map(w => w.c.id);
+        const low = wills[0].v <= wills[1].v ? wills[0] : wills[1];
+        state.share = { a: aId, b: bId, mode, stage: 'ask', secretFor, secret: false, witnesses: [], stopped: false, crossed: false,
+          hesitant: low.v < 62 ? low.c.id : null,
+          text: wills.map(w => w.c.name + '：' + SHARE_LINES[w.c.id][w.v < 50 ? 1 : 0]).join('\n') };
+        addLog('【分享提议】你向' + a.name + '与' + b.name + '提出「' + SHARE_MODES[mode] + '」，两人各自表了态。', 'info');
+        playTone('ok'); saveState(); renderUI();
+      }
+
+      function witnessShare(w) {
+        const s = state.share, a = getChar(s.a), b = getChar(s.b);
+        if (s.witnesses.includes(w.name)) return;
+        s.witnesses.push(w.name);
+        handleWitness(w, a, SHARE_MODES[s.mode]);
+        addRecord('leverage', w.id, b.id, w.name + '因目击掌握了' + b.name + '的把柄。');
+        b.alert = clamp100(b.alert + 24);
+        if (s.secret) s.secretFor.forEach(id => addRecord('debt', id, 'player', '条件债务：对' + getChar(id).name + '违背「严格保密」（被' + w.name + '撞见）。', 'secret'));
+        s.secret = false;
+      }
+
+      function grantIntel(from) {
+        const clue = Object.values(ROOM_CLUES).find(c => !state.discoveredClues.includes(c.id) && c.grantLeverageTarget !== state.share.a && c.grantLeverageTarget !== state.share.b);
+        if (clue) {
+          state.discoveredClues.push(clue.id);
+          addRecord('leverage', 'player', clue.grantLeverageTarget, clue.leverageSummary);
+          addLog('【交换所得】' + from.name + '告诉你「' + clue.title + '」的下落。' + clue.desc, 'info');
+          showToast('获得证物：' + clue.title, 'info');
+        } else {
+          state.characters.forEach(c => { if (!inTalk(c.id)) c.alert = clamp100(c.alert - 6); });
+          addLog('【交换所得】' + from.name + '替你在其他人面前说了话，她们的警觉有所下降。', 'info');
+        }
+      }
+
+      function playShare(move) {
+        const s = state.share;
+        if (!s) return;
+        const a = getChar(s.a), b = getChar(s.b), both = [a, b], h = s.hesitant && getChar(s.hesitant);
+        const toAfter = text => { s.stage = 'after'; s.text = text; };
+        const doubt = c => s.mode === 'swap' ? '你守在门外。手机亮了，是' + c.name + '：“我想先停一下。”' : c.name + '慢了下来，目光越过你，看向门口。';
+        if (move === 'cancel') {
+          addLog('【分享提议】你收回了提议，没有人为难。', 'info'); state.share = null;
+        } else if (move === 'begin') {
+          state.minutes = Math.min(PHASE_LIMIT, state.minutes + 30);
+          s.secret = s.secretFor.length > 0; s.stage = 'during';
+          s.text = h ? doubt(h) : s.mode === 'swap' ? '你带上门，把房间留给她们。里面偶尔传来低低的说话声。' : '没有人急着说话。雨声里，三个人慢慢找到了彼此都舒服的距离。';
+          state.characters.filter(c => c.zone === state.player.zone && !inTalk(c.id)).forEach(witnessShare);
+          playTone('ok');
+        } else if (move === 'check') {
+          both.forEach(c => { c.trust = clamp100(c.trust + 4); });
+          s.hesitant = null;
+          if (h.trust >= 55) { s.text = h.name + '：“……没事。你问了这一句，我就放心了。”'; addLog('你停下来确认' + h.name + '的意思，她愿意继续。', 'info'); }
+          else { s.stopped = true; toAfter(h.name + '：“今天就到这里吧。”没有人追问，也没有人不满。'); addLog('你停下来确认' + h.name + '的意思，一切到此为止。', 'info'); }
+          playTone('ok');
+        } else if (move === 'stop') {
+          s.stopped = true; both.forEach(c => { c.trust = clamp100(c.trust + 4); });
+          toAfter('你先叫了停。紧绷的气氛松开，两个人都看了你一眼。'); playTone('ok');
+        } else if (move === 'ignore') {
+          s.crossed = true;
+          h.trust = clamp100(h.trust - 20); h.alert = clamp100(h.alert + 20);
+          both.filter(c => c !== h).forEach(c => { c.trust = clamp100(c.trust - 10); c.alert = clamp100(c.alert + 8); });
+          addRecord('transgression', 'player', h.id, '越界记录：在「' + SHARE_MODES[s.mode] + '」中无视' + h.name + '的停止示意。');
+          addRecord('debt', h.id, 'player', '条件债务：对' + h.name + '违背「谁想停，就停」。', 'stop');
+          addLog('【越界】你无视了' + h.name + '的停止示意，另一人也看在眼里。', 'danger');
+          toAfter('结束之后，' + h.name + '没有再看你。'); playTone('danger');
+        } else if (move === 'finish') {
+          both.forEach(c => { c.trust = clamp100(c.trust + 4); });
+          toAfter(s.mode === 'swap' ? '门开了。' + b.name + '经过你身边时停了一下：“作为交换，有件事你该知道。”' : '灯光重新调亮，三个人各自整理衣袖，谁也没有先开口。');
+          if (s.mode === 'swap') grantIntel(b);
+          playTone('ok');
+        } else {
+          const cared = move === 'care_both' ? both : move === 'care_a' ? [a] : move === 'care_b' ? [b] : [];
+          both.forEach(c => {
+            if (cared.includes(c)) { c.trust = clamp100(c.trust + (cared.length === 2 ? 5 : 8)); gainDep(c, cared.length === 2 ? 5 : 10); c.craving = false; }
+            else if (c.dependency >= 50 || cared.length === 1) { c.trust = clamp100(c.trust - 6); c.alert = clamp100(c.alert + 10); addLog(c.name + '注意到自己被落下了。', 'warn'); }
+            checkEvolution(c);
+          });
+          if (move === 'care_both') state.minutes = Math.min(PHASE_LIMIT, state.minutes + 10);
+          addRecord('share', 'player', a.id, '与' + a.name + '、' + b.name + '的「' + SHARE_MODES[s.mode] + '」' + (s.crossed ? '（越界）' : s.stopped ? '（中途止步）' : '（双方同意，完成）') + '。');
+          state.share = null; playTone('ok');
+        }
+        saveState(); renderUI();
+      }
+
+      function renderShare() {
+        const s = state.share, $ = id => document.getElementById(id), a = getChar(s.a), b = getChar(s.b), h = s.hesitant && getChar(s.hesitant);
+        const at = ['ask', 'during', 'after'].indexOf(s.stage);
+        $('negStepper').innerHTML = [0, 1, 2].map(i => '<i class="' + (i === at ? 'now' : i < at ? 'past' : '') + '"></i>').join('');
+        $('negStepper').setAttribute('aria-label', ['同意', '进行', '事后'][at] + '阶段');
+        $('negDialogueText').textContent = s.text;
+        $('negCondChips').innerHTML = s.stage === 'ask' && s.secretFor.length ? '<span class="open">严格保密 待回应</span>' : s.secret ? '<span class="kept">严格保密 已约定</span>' : '';
+        $('negMeters').innerHTML = '<span>' + a.name + '信任<b>' + a.trust + '</b></span><span>' + b.name + '信任<b>' + b.trust + '</b></span>' + (s.witnesses.length ? '<span class="rose">被' + s.witnesses.join('、') + '撞见</span>' : '');
+        const stack = $('negChoicesStack');
+        stack.innerHTML = '';
+        const add = (text, sub, cls, move) => {
+          const el = document.createElement('button');
+          el.type = 'button'; el.className = 'choice ' + cls;
+          el.innerHTML = '<span>' + text + '</span><small>' + sub + '</small>';
+          el.addEventListener('click', () => playShare(move));
+          stack.appendChild(el);
+        };
+        if (s.stage === 'ask') {
+          add(s.secretFor.length ? '答应保密，开始' : '开始', '30 分钟', 'main', 'begin');
+          add('还是算了', '', '', 'cancel');
+        } else if (s.stage === 'during') {
+          if (h) { add('停下来，问她的意思', '+信任', 'main', 'check'); add('装作没有看见', '记为越界', 'bad', 'ignore'); }
+          else { add('顺其自然，直到结束', s.mode === 'swap' ? '换得情报' : '+信任', 'main', 'finish'); add('就此停下', '+信任', '', 'stop'); }
+        } else {
+          add('分别陪两个人说几句', '10 分钟', 'main', 'care_both');
+          add('只留下陪' + a.name, b.name + '会介意', '', 'care_a');
+          add('只留下陪' + b.name, a.name + '会介意', '', 'care_b');
+          add('各自离开', '', '', 'leave');
+        }
       }
 
       function condLabel(cid, charId) {
@@ -967,7 +1192,7 @@
         const key = state.night + state.phase, zone = state.player.zone;
         if (state.guTipKey === key || Math.random() >= 0.3) return;
         const pool = state.characters.filter(c => c.id !== 'gu' && !c.restrained && !c.following && c.zone !== zone &&
-          !(state.negotiation && state.negotiation.targetId === c.id) && !(c.traitKey === 'risk_averse' && zone === 'rooftop'));
+          !inTalk(c.id) && !(c.traitKey === 'risk_averse' && zone === 'rooftop'));
         if (!pool.length) return;
         const to = pool[Math.floor(Math.random() * pool.length)];
         state.guTipKey = key;
@@ -992,7 +1217,7 @@
       function startNegotiation(charId, conds, useLev, forceMode) {
         const char = getChar(charId);
         if (!char) return;
-        if (outOfTime()) return;
+        if (state.share || outOfTime()) return;
         const terms = conds.map(id => {
           const reason = refusalReason(char, id);
           return { id, by: 'player', status: reason ? 'rejected' : 'accepted', reason };
@@ -1061,7 +1286,7 @@
         if (move === 'soothe') {
           const bonus = (char.id === 'shen' && state.discoveredClues.includes('clue_living')) ? 8 : 0;
           n.compliance = Math.min(98, n.compliance + 16 + bonus); n.tension = Math.max(12, n.tension - 10); n.noise = Math.max(4, n.noise - 8);
-          char.trust = Math.min(100, char.trust + 7); char.dependency = Math.min(100, char.dependency + 8);
+          char.trust = Math.min(100, char.trust + 7); gainDep(char, 8);
           const l = sootheLines[char.id] || sootheLines.lin;
           n.expr = l.expr; n.dialogue = l.text;
           addLog('你放缓语调安抚了' + char.name + '。', 'info'); playTone('ok');
@@ -1069,7 +1294,7 @@
           n.compliance = Math.min(98, n.compliance + (char.trust >= 45 ? 15 : 8));
           n.tension = Math.min(100, n.tension + 16);
           n.noise = Math.max(4, n.noise - 4);
-          char.dependency = Math.min(100, char.dependency + 11);
+          gainDep(char, 11);
           if (char.trust < 42) char.alert = Math.min(100, char.alert + 6);
           const l = whisperLines[char.id] || whisperLines.lin;
           n.expr = l.expr; n.dialogue = l.text;
@@ -1130,8 +1355,8 @@
           addLog('主动在越线前止步，' + char.name + '信任度提升。', 'info'); playTone('ok');
         } else if (move === 'finish_warm' || move === 'finish_cold') {
           if (!n.stopped) char.intimacyCount += 1;
-          if (move === 'finish_warm') { char.trust = Math.min(100, char.trust + 8); char.dependency = Math.min(100, char.dependency + 14); }
-          else { char.dependency = Math.min(100, char.dependency + 6); char.alert = Math.min(100, char.alert + 8); }
+          if (move === 'finish_warm') { char.trust = Math.min(100, char.trust + 8); gainDep(char, 14); }
+          else { gainDep(char, 6); char.alert = Math.min(100, char.alert + 8); }
           checkEvolution(char);
           addRecord('intimacy', 'player', char.id, '在' + ROOMS[state.player.zone].name + '与' + char.name + (n.stopped ? '的交互中途止步' : '完成边界交互') +
             (n.violated.length ? '（违约）' : n.crossed ? '（越界）' : n.stopped ? '' : '（履约）') +
@@ -1191,7 +1416,7 @@
           const others = state.characters.filter(c => c.id !== char.id);
           handleWitness(others[Math.floor(Math.random() * others.length)], char, '天台展示（远处目击）');
         } else {
-          char.dependency = Math.min(100, char.dependency + 12); checkEvolution(char);
+          gainDep(char, 12); checkEvolution(char);
           showToast('避开了对楼与宅内视线，未被发现', 'info'); playTone('ok');
         }
         closeSheet('sheetAction'); saveState(); renderUI();
@@ -1248,7 +1473,7 @@
         } else if (kind === 'probe') {
           th.msgs.push({ from: 'me', time: nowStr, text: '其实我知道你今晚来这里不只是为了聚会。' });
           char.alert = Math.min(100, char.alert + 10);
-          char.dependency = Math.min(100, char.dependency + 8);
+          gainDep(char, 8);
           const map = {
             lin:  '……你是说老宅图纸的事吗？别在消息里提，见面我全告诉你。',
             shen: '你是不是看到我大衣口袋里的东西了？求你别告诉顾言……',
@@ -1319,7 +1544,7 @@
       }
 
       function openNightReport() {
-        if (state.negotiation) { showToast('请先结束当前博弈', 'warn'); return; }
+        if (state.negotiation || state.share) { showToast('请先结束当前谈话', 'warn'); return; }
         const nextPhase = state.phase === 'night' ? 'day' : 'night';
         const nextNight = state.phase === 'night' ? state.night + 1 : state.night;
         const nextMod = NIGHT_MODIFIERS[Math.floor(Math.random() * NIGHT_MODIFIERS.length)];
@@ -1336,6 +1561,8 @@
           const pen = debtPenalty(c.id);
           if (pen.count) facts.push('<span class="rose">' + c.name + '的债务过夜：信任 -' + pen.trust + '，警觉 +' + pen.alert + '</span>');
         });
+        const waiting = state.characters.filter(c => c.craving);
+        if (waiting.length) facts.push('<span class="brass">' + waiting.map(c => c.name).join('、') + '还在等你回应</span>');
         facts.push('未结债务 ' + activeDebts + ' · 把柄 ' + activeLev + ' · 证物 ' + state.discoveredClues.length + '/4');
         facts.push('接下来：' + nextMod.label + '。' + nextMod.desc);
         document.getElementById('reportBody').innerHTML =
@@ -1368,6 +1595,7 @@
             pushIncomingDm(c.id, '你答应过我的事没有做到。在你给我一个交代之前，别指望我还像之前那样配合。');
           });
         }
+        settleCravings();
         state.phase = nextPhase; state.night = nextNight; state.minutes = 0; state.modifierId = nextMod.id;
         state.lockedRooms = { study: false, basement: false };
         if (nextPhase === 'day') {
@@ -1377,6 +1605,7 @@
           });
         }
         addLog('【时段推进】' + dayLabel() + '（' + nextMod.label + '）。', 'info');
+        raiseCravings();
         pendingNextPhase = null;
         document.getElementById('nightReportModal').classList.add('hidden');
         updateRainAcoustics(); playTone('ok'); saveState(); renderUI();
@@ -1437,6 +1666,7 @@
           parent.appendChild(b);
         };
 
+        if (char.craving) make(box, 'opt', '<span>陪她一会儿<small>她在等你回应，两次落空她会自己离开</small></span><em>20 分钟</em>', () => comfortChar(char.id));
         const debts = openDebts(char.id);
         if (debts.length) make(box, 'opt', '<span>偿还债务<small>' + debts[0].summary.replace(/^条件债务：/, '') + '</small></span><em>20 分钟</em>', () => repayDebt(char.id));
         const rule = CHAR_RULES[char.id];
@@ -1444,6 +1674,18 @@
           const has = state.rules && state.rules[char.id];
           make(box, 'opt', '<span>长期约定 · ' + rule.title + '<small>' + rule.desc + '</small></span><em>' + (has ? '已生效' : '立约') + '</em>', has ? null : () => establishRule(char.id));
         }
+
+        if (char.dependency >= 40 && !isCooling(char)) make(box, 'opt', '<span>拉开距离<small>依赖 -20，今明两个时段不再加深，她会受伤</small></span><em>15 分钟</em>', () => breakDependency(char.id));
+        const others = state.characters.filter(c => c.id !== char.id && c.zone === state.player.zone && !c.restrained);
+        if (others.length && !char.restrained) make(box, 'opt', '<span>提议加入第三个人<small>两人都同意才会开始，把柄在这里没有用</small></span><em>选择</em>', () => {
+          box.innerHTML = '';
+          others.forEach(o => {
+            make(box, 'opt', '<span>与' + o.name + '，三人相处<small>你们三个人一起</small></span>', () => proposeShare(char.id, o.id, 'share'));
+            make(box, 'opt', '<span>与' + o.name + '，交换独处<small>让她们单独相处，' + o.name + '用一条情报交换</small></span>', () => proposeShare(char.id, o.id, 'swap'));
+          });
+          const back = document.createElement('div'); back.className = 'acts';
+          make(back, 'btn line', '返回', () => openActionSheet(char.id)); box.appendChild(back);
+        });
 
         const acts = document.createElement('div');
         acts.className = 'acts';
@@ -1590,11 +1832,11 @@
 
         const replyBox = document.getElementById('dmReplyBox');
         replyBox.innerHTML = '';
-        [['reassure', '安抚她', '+信任 -警觉'], ['divert', '把她支去别的房间', '调虎离山'], ['probe', '点破她来这里的目的', '+依赖 +警觉']].forEach(([k, t, s]) => {
+        [...(cur.craving ? [['decline', '婉拒：今天不方便', '-依赖 -信任']] : []), ['reassure', '安抚她', '+信任 -警觉'], ['divert', '把她支去别的房间', '调虎离山'], ['probe', '点破她来这里的目的', '+依赖 +警觉']].forEach(([k, t, s]) => {
           const b = document.createElement('button');
           b.type = 'button'; b.className = 'choice';
           b.innerHTML = '<span>' + t + '</span><small>' + s + '</small>';
-          b.addEventListener('click', () => sendDmReply(cur.id, k));
+          b.addEventListener('click', () => k === 'decline' ? declineCraving(cur.id) : sendDmReply(cur.id, k));
           replyBox.appendChild(b);
         });
       }
@@ -1669,7 +1911,7 @@
         $('btnTogglePausePatrol').textContent = state.patrolPaused ? '恢复走动' : '暂停走动';
 
         // 谈话时只留人物、台词与选项
-        const talking = !!n;
+        const s = state.share, talking = !!(n || s);
         $('appShell').classList.toggle('talking', talking && state.activeTab === 'scene');
         if (talking && !wasTalking) { state.activeTab = 'scene'; $('appShell').classList.add('talking'); window.scrollTo(0, 0); }
         wasTalking = talking;
@@ -1677,13 +1919,17 @@
         $('cinematicStageBox').classList.toggle('hidden', showMap);
         $('canvasStageBox').classList.toggle('hidden', !showMap);
         if (showMap) setTimeout(resizeCanvas, 20);
-        $('cinematicStageBox').classList.toggle('talk', talking);
+        $('cinematicStageBox').classList.toggle('talk', !!n);
         $('cinematicStageBox').classList.toggle('dark', !talking && state.modifierId === 'blackout');
-        const src = talking ? ASSETS.chars[n.targetId] : ASSETS.scenes[r.id];
+        const src = n ? ASSETS.chars[n.targetId] : ASSETS.scenes[r.id];
         if ($('sceneBgImg').getAttribute('src') !== src) $('sceneBgImg').src = src;
 
         const exp = computeExposure(r.id);
-        if (talking) {
+        if (s) {
+          $('sceneZoneName').textContent = getChar(s.a).name + '与' + getChar(s.b).name;
+          $('sceneAtmosphereText').textContent = SHARE_MODES[s.mode] + '，在' + r.name;
+          $('sceneExposurePct').textContent = '暴露 ' + exp + '%';
+        } else if (n) {
           const bpm = Math.min(126, Math.round(68 + n.tension * 0.42 + n.step * 5 + (getChar(n.targetId).alert > 65 ? 8 : 0)));
           $('sceneZoneName').textContent = getChar(n.targetId).name;
           $('sceneAtmosphereText').textContent = n.expr;
@@ -1737,7 +1983,8 @@
         $('activeItemsBar').textContent = held.join(' · ');
 
         $('negotiationPanel').classList.toggle('hidden', !talking);
-        if (talking) renderNegotiation();
+        if (n) renderNegotiation();
+        else if (s) { renderShare(); $('btnNegQuickLock').classList.toggle('hidden', !(r.lockable && !state.lockedRooms[r.id])); }
 
         const pList = $('presentCharsList');
         const present = state.characters.filter(c => c.zone === r.id);
@@ -1747,6 +1994,7 @@
           b.type = 'button'; b.className = 'item'; b.dataset.openChar = c.id; b.disabled = talking;
           const tags = [c.evolvedTrait || c.trait];
           if (c.restrained) tags.push('受限'); else if (c.following) tags.push('随行');
+          if (c.craving) tags.push('在等你');
           if (openDebts(c.id).length) tags.push('欠她 ' + openDebts(c.id).length + ' 笔');
           b.innerHTML = '<img class="face" src="' + ASSETS.chars[c.id] + '" alt="" /><div><h3>' + c.name + '<small>' + tags.join(' · ') + '</small></h3>' + statsHtml(c) + '</div>';
           b.addEventListener('click', () => openActionSheet(c.id));
@@ -1792,7 +2040,7 @@
 
         const fLogs = state.logs.filter(l => state.logFilter === 'danger' ? (l.level === 'danger' || l.level === 'warn') : state.logFilter === 'info' ? l.level === 'info' : true);
         $('logsList').innerHTML = fLogs.map(l => '<div class="log ' + l.level + '"><small>' + l.timeLabel + '</small>' + l.text + '</div>').join('') || '<p class="empty">暂无记录。</p>';
-        const typeLabels = { intimacy: '往来', debt: '债务', restraint: '限制', witness: '目击', transgression: '越界', leverage: '把柄' };
+        const typeLabels = { intimacy: '往来', share: '分享', debt: '债务', restraint: '限制', witness: '目击', transgression: '越界', leverage: '把柄' };
         $('recordsList').innerHTML = state.records.map(x => '<div class="log"><small>第' + x.night + '晚 · ' + (typeLabels[x.type] || x.type) + (x.resolved ? ' · 已结' : '') + '</small>' + x.summary + '</div>').join('');
 
         [['tabScene', 'scene'], ['tabMessages', 'messages'], ['tabNetwork', 'network'], ['tabArchive', 'archive']].forEach(([id, k]) => $(id).classList.toggle('hidden', state.activeTab !== k));
@@ -1880,7 +2128,7 @@
         } catch (e) { showToast('存档码无效', 'danger'); }
       });
 
-      document.getElementById('btnResetGame').addEventListener('click', () => {
+      bindHoldButton(document.getElementById('btnResetGame'), () => {
         state = createInitialState(); saveState(); renderUI(); closeSheet('sheetSave'); showToast('已重置到第 1 晚 21:00', 'info');
       });
 
