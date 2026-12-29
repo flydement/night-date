@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>《夜约：伦理边界》v1.0 · 雨夜老宅沉浸版</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2312110f'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%23cda873' stroke-width='2'/%3E%3Ccircle cx='19' cy='13' r='4' fill='%2312110f'/%3E%3C/svg%3E" />
   <style>
     :root {
       color-scheme: dark;
@@ -26,18 +27,22 @@
     .serif { font-family: var(--serif); }
     .soft { color: var(--soft); } .rose { color: var(--rose); } .brass { color: var(--brass); }
 
-    #appShell { position: relative; max-width: 448px; min-height: 100vh; margin: 0 auto; background: var(--bg); padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); transition: background .35s ease, color .35s ease; }
-    #appShell.is-day { --bg: #f6f2eb; --raise: #ebe4d8; --line: rgba(45, 38, 28, .12); --ink: #241f19; --soft: #5c5346; --faint: #847969; --brass: #9e6f31; --rose: #b85349; }
-    #appShell.is-day .hud { background: linear-gradient(180deg, rgba(246,242,235,.92), rgba(246,242,235,.55) 62%, rgba(246,242,235,0)); text-shadow: 0 1px 4px rgba(255,255,255,.7); color: #241f19; }
-    #appShell.is-day .hero::after { background: linear-gradient(180deg, rgba(246,242,235,.48) 0, rgba(246,242,235,0) 26%, rgba(246,242,235,0) 56%, rgba(246,242,235,.82) 84%, var(--bg) 100%); }
+    #appShell { position: relative; max-width: 448px; min-height: 100vh; margin: 0 auto; background: var(--bg); color: var(--ink); padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); transition: background .35s ease, color .35s ease; }
+    body.is-day { background: #e8e0d3; color-scheme: light; }
+    body.is-day, #appShell.is-day { --bg: #f6f2eb; --raise: #ebe4d8; --line: rgba(45, 38, 28, .12); --ink: #241f19; --soft: #5c5346; --faint: #847969; --brass: #9e6f31; --rose: #b85349; color: var(--ink); }
+    body.is-day .hud, #appShell.is-day .hud { background: linear-gradient(180deg, rgba(246,242,235,.94), rgba(246,242,235,.72) 64%, rgba(246,242,235,0)); text-shadow: 0 1px 4px rgba(255,255,255,.8); color: #241f19; }
+    #appShell.is-day .hero::after { background: linear-gradient(180deg, rgba(246,242,235,.52) 0, rgba(246,242,235,0) 28%, rgba(246,242,235,0) 56%, rgba(246,242,235,.86) 84%, var(--bg) 100%); }
     #appShell.is-day .hero > img { filter: brightness(1.06) saturate(1.08); }
     #appShell.is-day .hero.dark > img { filter: brightness(.82); }
     #appShell.is-day .caption { color: #241f19; }
     #appShell.is-day .caption h1 small { color: #5c5346; }
     #appShell.is-day .caption p { color: #473f35; }
     #appShell.is-day .msg.me p { background: #dfd5c5; color: #241f19; }
-    #appShell.is-day .btn, #appShell.is-day .choice.main { background: #2c251e; color: #f6f2eb; }
-    #appShell.is-day .choice.main small { color: #c7bdb0; }
+    body.is-day .btn, body.is-day .choice.main, #appShell.is-day .btn, #appShell.is-day .choice.main { background: #2c251e; color: #f6f2eb; }
+    body.is-day .choice.main small, #appShell.is-day .choice.main small { color: #c7bdb0; }
+    body.is-day .btn.line, #appShell.is-day .btn.line { background: none; color: #241f19; border-color: rgba(45,38,28,.22); }
+    body.is-day .sheet { color: var(--ink); }
+    body.is-day .toast { background: rgba(255,252,246,.96); color: #241f19; box-shadow: 0 4px 16px rgba(0,0,0,.14); }
     #appShell.is-day #negotiationPanel, #appShell.is-day .act-row button { color: var(--ink); }
     #appShell.is-day .tabs { background: linear-gradient(180deg, rgba(246,242,235,0), var(--bg) 34%); }
     #appShell.is-day .spot { color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,.85), 0 0 8px rgba(0,0,0,.6); }
@@ -54,9 +59,13 @@
     .hero { position: relative; height: min(300px, 76vw); overflow: hidden; background: #141210; }
     .hero > img { width: 100%; height: 100%; transition: filter .35s ease; }
     #appShell:not(.is-day) .hero > img { filter: brightness(1.12) contrast(1.02); }
+    #appShell:not(.is-day) .hero.day-src:not(.talk) > img { filter: brightness(.56) saturate(.78) contrast(1.08) sepia(.16); }
+    #appShell:not(.is-day) .hero.talk > img { filter: brightness(1.02) contrast(1.02); }
+    #appShell.is-day .hero.day-src:not(.talk) > img { filter: brightness(1.03) saturate(1.05); }
     .hero::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgba(18,17,15,.48) 0, rgba(18,17,15,0) 28%, rgba(18,17,15,0) 56%, rgba(18,17,15,.72) 82%, var(--bg) 100%); }
-    .hero.dark > img { filter: brightness(.55) !important; }
+    .hero.dark > img { filter: brightness(.48) saturate(.75) !important; }
     .hero.talk > img { object-position: 50% 22%; }
+    #hudClockBadge { cursor: pointer; }
     .caption { position: absolute; z-index: 5; left: 20px; right: 20px; bottom: 6px; pointer-events: none; }
     .caption h1 { display: flex; align-items: baseline; justify-content: space-between; font: 400 26px/1.3 var(--serif); letter-spacing: .04em; }
     .caption h1 small { font: 12px/1 -apple-system, "PingFang SC", "Noto Sans SC", sans-serif; letter-spacing: 0; color: var(--soft); }
@@ -71,18 +80,23 @@
     @media (max-width: 340px) { .spot { font-size: 11px; gap: 4px; } }
     @keyframes glow { 50% { opacity: .35; } }
 
-    .rooms { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--line); }
-    .rooms button, .tabs button { position: relative; min-height: 42px; text-align: center; font-size: 13px; color: var(--faint); }
-    .rooms button { border-bottom: 1px solid rgba(128,120,100,.06); }
-    .rooms sup { margin-left: 2px; font-size: 10px; line-height: 0; color: var(--faint); }
+    .rooms { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--line); background: rgba(255,255,255,.012); }
+    .rooms button, .tabs button { position: relative; min-height: 44px; text-align: center; font-size: 13px; color: var(--faint); transition: color .18s ease, background .18s ease; }
+    .rooms button { border-bottom: 1px solid rgba(128,120,100,.06); border-right: 1px solid rgba(128,120,100,.04); }
+    .rooms button:nth-child(4n) { border-right: 0; }
+    .rooms button.on { background: rgba(205,168,115,.08); }
+    .rooms sup { margin-left: 2px; font-size: 10px; line-height: 0; color: var(--brass); }
     .on { color: var(--ink) !important; }
-    .rooms .on::after { content: ""; position: absolute; left: 50%; bottom: -1px; width: 20px; height: 1px; margin-left: -10px; background: var(--brass); }
-    .priv-tag { display: inline-block; margin-left: 6px; font: 11px/1.2 -apple-system, "PingFang SC", sans-serif; color: var(--brass); vertical-align: middle; opacity: .9; }
-    .priv-tag.public { color: var(--soft); }
-    .priv-tag.private { color: var(--rose); }
-    .album-box { padding: 10px 0 6px; font-size: 13px; color: var(--soft); }
-    .album-box b { font-weight: 400; color: var(--ink); }
-    .album-box p { padding: 4px 0; border-bottom: 1px solid var(--line); }
+    .rooms .on::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 22px; height: 2px; margin-left: -11px; background: var(--brass); border-radius: 2px; }
+    .priv-tag { display: inline-block; margin-left: 6px; padding: 2px 6px; border-radius: 2px; border: 1px solid rgba(205,168,115,.28); font: 10px/1.2 -apple-system, "PingFang SC", sans-serif; color: var(--brass); vertical-align: middle; }
+    .priv-tag.public { color: var(--soft); border-color: var(--line); }
+    .priv-tag.private { color: var(--rose); border-color: rgba(213,138,130,.32); }
+    .album-box { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px 0 8px; font-size: 12px; color: var(--soft); }
+    .album-card { padding: 10px 12px; border: 1px solid var(--line); border-radius: 4px; background: rgba(255,255,255,.02); }
+    .album-card.full { grid-column: 1 / -1; }
+    .album-card b { display: block; margin-bottom: 2px; font-weight: 400; font-size: 11px; color: var(--faint); }
+    .album-card strong { font: 400 18px/1.2 var(--serif); color: var(--ink); font-variant-numeric: tabular-nums; }
+    .album-card span { display: block; margin-top: 4px; font-size: 11px; color: var(--soft); line-height: 1.5; }
 
     .guide { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 20px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--brass); }
     .guide button { flex: none; min-height: 44px; font-size: 12px; color: var(--faint); }
@@ -90,21 +104,26 @@
     .how p { padding: 7px 0; font-size: 13px; color: var(--soft); } .how b { font-weight: 400; color: var(--ink); }
 
     /* 列表：细线分隔，不用卡片 */
-    .item { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 0; border-bottom: 1px solid var(--line); }
+    .item { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 0; border-bottom: 1px solid var(--line); transition: opacity .15s ease; }
     .item:last-child { border-bottom: 0; }
     .item > div { flex: 1; }
+    button.item::after { content: "›"; flex: none; font-size: 20px; line-height: 1; color: var(--faint); padding-left: 4px; }
     .item h3 { font: 400 17px/1.4 var(--serif); }
     .item h3 small { margin-left: 8px; font: 12px/1 -apple-system, "PingFang SC", "Noto Sans SC", sans-serif; color: var(--faint); }
     .item p { font-size: 13px; line-height: 1.6; color: var(--soft); }
-    .face { flex: none; width: 52px; height: 52px; border-radius: 50%; }
-    .stats { display: flex; flex-wrap: wrap; gap: 0 14px; font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
+    .face { flex: none; width: 52px; height: 52px; border-radius: 50%; border: 1px solid var(--line); }
+    .stats { display: flex; flex-wrap: wrap; gap: 0 14px; margin-top: 2px; font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
     .stats b { font-weight: 400; color: var(--soft); margin-left: 3px; } .stats .rose b { color: var(--rose); }
-    .empty { padding: 28px 0; color: var(--faint); font-size: 13px; }
+    .empty { padding: 28px 0; color: var(--faint); font-size: 13px; text-align: center; }
 
-    .tools { display: flex; align-items: center; gap: 22px; padding: 10px 0; }
-    .tools button { min-height: 44px; color: var(--soft); }
+    .tools { display: flex; align-items: center; gap: 18px; padding: 8px 0; }
+    .tools button { min-height: 44px; color: var(--soft); font-size: 13px; }
     .tools button:last-child { margin-left: auto; color: var(--brass); }
     .note { font-size: 12px; color: var(--faint); }
+    #activeItemsBar { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 12px; }
+    .chip { padding: 3px 8px; border-radius: 2px; border: 1px solid var(--line); font-size: 11px; color: var(--soft); background: rgba(255,255,255,.025); }
+    #appShell.is-day .chip { background: rgba(45,38,28,.04); }
+    #appShell.is-day .album-card { background: rgba(45,38,28,.03); }
 
     .btn { display: block; width: 100%; min-height: 48px; padding: 10px 16px; border-radius: 3px; text-align: center; background: var(--ink); color: #1a1815; font-size: 15px; }
     .line { background: none; color: var(--ink); border: 1px solid rgba(235, 229, 218, .2); }
@@ -2507,15 +2526,18 @@
         if (['soothe', 'whisper', 'offer_wine', 'use_noise', 'play_music', 'offer_coffee', 'give_flower', 'window_breeze', 'touch_hair', 'flash_leverage', 'pressure'].includes(move)) {
           n.moves = n.moves || [];
           if (n.moves.includes(n.step + move)) return;
-          if ((move !== 'offer_wine' || (state.items && state.items.wine > 0)) &&
+          const canUse = (move !== 'offer_wine' || (state.items && state.items.wine > 0)) &&
               (move !== 'use_noise' || (state.items && state.items.noisebox > 0)) &&
               (move !== 'play_music' || (state.items && state.items.sheetmusic > 0)) &&
               (move !== 'offer_coffee' || (state.items && state.items.coffee > 0)) &&
-              (move !== 'give_flower' || (state.items && state.items.flower > 0))) n.moves.push(n.step + move);
-          if ((CHAR_PREFS[char.id] || []).includes(move)) {
-            n.compliance = Math.min(98, n.compliance + 4);
-            gainTrust(char, 3);
-            showToast('契合' + char.name + '的偏好（配合+4 信任+3）', 'info');
+              (move !== 'give_flower' || (state.items && state.items.flower > 0));
+          if (canUse) {
+            n.moves.push(n.step + move);
+            if ((CHAR_PREFS[char.id] || []).includes(move)) {
+              n.compliance = Math.min(98, n.compliance + 4);
+              gainTrust(char, 3);
+              showToast('契合' + char.name + '的偏好（配合+4 信任+3）', 'info');
+            }
           }
         }
         const noiseMult = (state.player.zone === 'basement' && state.perks && state.perks.basementSoundproof) ? 0.5 : 1.0;
@@ -3539,7 +3561,9 @@
         const r = ROOMS[state.player.zone];
         const n = state.negotiation;
         const $ = id => document.getElementById(id);
-        $('appShell').classList.toggle('is-day', state.phase === 'day');
+        const isDayPhase = state.phase === 'day';
+        $('appShell').classList.toggle('is-day', isDayPhase);
+        document.body.classList.toggle('is-day', isDayPhase);
         $('hudClockBadge').textContent = dayLabel() + ' ' + formatClock(state.minutes);
         $('hudModifierBadge').textContent = getMod().label;
         $('viewModeLabel').textContent = state.viewMode === 'cinematic' ? '实景' : '平面图';
@@ -3559,6 +3583,7 @@
         $('canvasStageBox').classList.toggle('hidden', !showMap);
         if (showMap && wasMapHidden) setTimeout(resizeCanvas, 20);
         $('cinematicStageBox').classList.toggle('talk', !!(n || o));
+        $('cinematicStageBox').classList.toggle('day-src', !talking && ['garden', 'pool', 'kitchen', 'balcony'].includes(r.id));
         $('cinematicStageBox').classList.toggle('dark', !talking && state.modifierId === 'blackout');
         const src = n || o ? ASSETS.chars[n ? n.targetId : o.id] : ASSETS.scenes[r.id];
         if ($('sceneBgImg').getAttribute('src') !== src) $('sceneBgImg').src = src;
@@ -3631,7 +3656,7 @@
         if (state.perks && state.perks.hiddenDoorReady) held.push('暗门庇护就绪');
         if (state.perks && state.perks.rooftopScouted) held.push('已知天台盲区');
         $('activeItemsBar').classList.toggle('hidden', !held.length);
-        $('activeItemsBar').textContent = held.join(' · ');
+        $('activeItemsBar').innerHTML = held.map(t => '<span class="chip">' + t + '</span>').join('');
 
         $('negotiationPanel').classList.toggle('hidden', !talking);
         if (n) renderNegotiation();
@@ -3651,6 +3676,7 @@
           if (c.restrained) tags.push('受限'); else if (c.following) tags.push('随行');
           if (c.standing) tags.push(STANDING[c.standing].title);
           if (c.craving) tags.push('在等你');
+          if (state.dmThreads[c.id] && state.dmThreads[c.id].unread > 0) tags.push('新私信');
           if (openDebts(c.id).length) tags.push('欠她 ' + openDebts(c.id).length + ' 笔');
           b.innerHTML = '<img class="face' + (c.restrained ? ' held' : '') + '" src="' + ASSETS.chars[c.id] + '" alt="" /><div><h3>' + c.name + '<small>' + tags.join(' · ') + '</small></h3>' + statsHtml(c) + '</div>';
           b.addEventListener('click', () => openActionSheet(c.id));
@@ -3714,11 +3740,12 @@
 
         const alb = loadAlbum();
         $('albumView').innerHTML = '<div class="album-box">' +
-          '<p><b>终局路线</b>　' + alb.endings.length + ' 项' + (alb.endings.length ? '（' + alb.endings.join('、') + '）' : '') + '</p>' +
-          '<p><b>证物收集</b>　' + alb.clues.length + '/' + Object.keys(ROOM_CLUES).length + '</p>' +
-          '<p><b>夜末事件</b>　' + alb.events.length + '/' + NIGHT_EVENTS.length + '</p>' +
-          '<p><b>倾向演变</b>　' + alb.traits.length + ' 种</p>' +
-          '<p><b>过场剪影</b>　' + alb.moments.length + ' 幕' + (alb.moments.length ? '（' + alb.moments.join('、') + '）' : '') + '</p>' +
+          '<div class="album-card"><b>证物收集</b><strong>' + alb.clues.length + ' / ' + Object.keys(ROOM_CLUES).length + '</strong></div>' +
+          '<div class="album-card"><b>夜末事件</b><strong>' + alb.events.length + ' / ' + NIGHT_EVENTS.length + '</strong></div>' +
+          '<div class="album-card"><b>倾向演变</b><strong>' + alb.traits.length + ' 种</strong></div>' +
+          '<div class="album-card"><b>终局路线</b><strong>' + alb.endings.length + ' 项</strong></div>' +
+          '<div class="album-card full"><b>过场剪影 · ' + alb.moments.length + ' 幕</b><span>' + (alb.moments.length ? alb.moments.join('、') : '尚未解锁') + '</span></div>' +
+          (alb.endings.length ? '<div class="album-card full"><b>已达成终局</b><span>' + alb.endings.join('、') + '</span></div>' : '') +
           '</div>';
 
         const fLogs = state.logs.filter(l => state.logFilter === 'danger' ? (l.level === 'danger' || l.level === 'warn') : state.logFilter === 'info' ? l.level === 'info' : true);
@@ -3748,6 +3775,10 @@
         renderUI();
       });
 
+      document.getElementById('hudClockBadge').addEventListener('click', () => {
+        const left = Math.max(0, PHASE_LIMIT - state.minutes);
+        showToast(dayLabel() + '剩余行动时间：' + left + ' 分钟（至 ' + formatClock(PHASE_LIMIT) + '）', left <= 45 ? 'warn' : 'info');
+      });
       document.getElementById('btnToggleViewMode').addEventListener('click', () => { state.viewMode = state.viewMode === 'cinematic' ? 'map' : 'cinematic'; saveState(); renderUI(); });
       document.getElementById('btnGuideSkip').addEventListener('click', () => { state.guideStep = GUIDE.length; saveState(); renderUI(); });
       document.getElementById('btnMomentClose').addEventListener('click', () => document.getElementById('moment').classList.add('hidden'));
