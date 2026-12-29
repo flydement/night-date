@@ -250,9 +250,11 @@
         <div><h2 id="sheetCharTitle"></h2><p id="sheetCharBio" class="note"></p></div>
         <button data-close-sheet="sheetAction" type="button">关闭</button>
       </div>
+      <div id="sheetTalkSetup">
       <h3 class="sub">向她承诺</h3>
       <div id="sheetCondGrid" class="conds"></div>
       <label id="sheetLevBox" class="opt hidden"><span>开场亮出把柄<small id="sheetLevHint"></small></span><input id="chkSheetLev" type="checkbox" /></label>
+      </div>
       <div id="sheetBtnContainer"></div>
     </div>
   </div>
@@ -729,7 +731,7 @@
       }
 
       function searchCurrentRoom() {
-        if (state.negotiation || state.share) { showToast('请先结束当前谈话再调查', 'warn'); return; }
+        if (busy()) { showToast('请先结束当前谈话再调查', 'warn'); return; }
         const clue = ROOM_CLUES[state.player.zone];
         if (!clue) return;
         if (state.discoveredClues.includes(clue.id)) {
@@ -797,7 +799,7 @@
       }
 
       function movePlayerTo(zoneId) {
-        if (state.negotiation || state.share) { showToast('谈话还没结束，暂时不能离开', 'warn'); return; }
+        if (busy()) { showToast('谈话还没结束，暂时不能离开', 'warn'); return; }
         if (zoneId === state.player.zone) return;
         if (!advanceMinutes(5)) return;
         state.player.zone = zoneId;
@@ -824,7 +826,7 @@
         const speedMult = getMod().patrolSpeed;
         const zoneIds = Object.keys(ROOMS);
         state.characters.forEach((c, idx) => {
-          if (c.restrained || c.following) return;
+          if (c.restrained || c.following || (c.standing === 'stay' && !c.tipZone)) return;
           if (inTalk(c.id)) return;
           c.patrolCd -= dt * speedMult;
           if (c.patrolCd <= 0) {
@@ -852,6 +854,8 @@
                 witnessNegotiation(c);
               } else if (state.share && state.share.stage === 'during') {
                 witnessShare(c);
+              } else if (state.orders && state.orders.stage !== 'after') {
+                witnessOrders(c);
               } else {
                 addLog(c.name + '走进了' + ROOMS[nextZ].name + '。', 'info');
               }
@@ -984,9 +988,10 @@
         gu:   ['“没有意见。规矩很简单：任何人喊停，都算数。”', '“可以谈。前提是没有第四个人知道。”'],
         xu:   ['“行。我随时可以离开，你们也是。”', '“我有一个条件：谁都不许往外说，包括我自己。”']
       };
+      function busy() { return !!(state.negotiation || state.share || state.orders); }
       function inTalk(id) {
-        const n = state.negotiation, s = state.share;
-        return !!((n && n.targetId === id) || (s && (s.a === id || s.b === id)));
+        const n = state.negotiation, s = state.share, o = state.orders;
+        return !!((o && o.id === id) || (n && n.targetId === id) || (s && (s.a === id || s.b === id)));
       }
 
       function shareWill(char, other, mode) {
@@ -1000,7 +1005,7 @@
 
       function proposeShare(aId, bId, mode) {
         const a = getChar(aId), b = getChar(bId), zone = state.player.zone;
-        if (state.negotiation || state.share || !a || !b || a === b || a.zone !== zone || b.zone !== zone || a.restrained || b.restrained) return;
+        if (busy() || !a || !b || a === b || a.zone !== zone || b.zone !== zone || a.restrained || b.restrained) return;
         if (state.shareKey === phaseIndex()) { showToast('这个时段已经提过一次了', 'warn'); return; }
         if (!advanceMinutes(10)) return;
         state.shareKey = phaseIndex();
@@ -1128,6 +1133,196 @@
         }
       }
 
+      // ===== 指令：约定 → 下达 → 服从/迟疑/抗拒 → 收尾 =====
+      // 必须先谈妥约定；每人有一条不做的底线，把柄不影响她的反应
+      const ORDERS = [
+        { id: 'look',  label: '看着我',         diff: 0 },
+        { id: 'tell',  label: '说出此刻的感受', diff: 8 },
+        { id: 'hush',  label: '保持安静',       diff: 10 },
+        { id: 'blind', label: '闭上眼睛',       diff: 16 },
+        { id: 'still', label: '不许动',         diff: 20 }
+      ];
+      const STANDING = {
+        report: { title: '每日报备', desc: '每个时段开始时，她会私信告诉你所有人的位置' },
+        stay:   { title: '留在原处', desc: '她不再四处走动，除非你带她走' }
+      };
+      const ORDER_CHARS = {
+        lin:  { bias: 15, limit: 'tell',
+                pact: '“听指令对我来说不难。只有一件事不行：别逼我说自己在想什么。”',
+                obey: ['她照做了，几乎没有停顿，像是一直在等这句话。', '“好。”她应得很轻，肩膀反而松了下来。'],
+                waver: '她的动作停在一半，抬眼看你，像在确认你是认真的。', resist: '“……这个，我现在做不到。”她说得很慢，却没有退让。' },
+        shen: { bias: -4, limit: 'blind',
+                pact: '“我可以试试。但不要让我闭上眼睛，我得看得见门。”',
+                obey: ['她深吸一口气，照你说的做了，指尖还有一点抖。', '“这样……对吗？”她做到了，然后小声问你。'],
+                waver: '“等一下。”她咬着嘴唇，“我不确定。”', resist: '她摇了摇头，往后退了半步。“不行，这个不行。”' },
+        gu:   { bias: -10, limit: 'tell',
+                pact: '“有意思。可以，但别问我在想什么，那不在交易里。”',
+                obey: ['她挑了下眉，还是照做了，姿态像是她自己的主意。', '“仅此一次。”她这么说，却做得一丝不苟。'],
+                waver: '她没有动，嘴角的笑淡了一些。“你确定要用掉这一次？”', resist: '“不。”她推了推眼镜，“约定里写得很清楚，我可以说不。”' },
+        xu:   { bias: -12, limit: 'hush',
+                pact: '“可以试一次。但我不会闭嘴，任何时候都不会。”',
+                obey: ['她审视了你几秒，然后照做了，目光始终没有离开你。', '“好，这一步我跟。”她压低声音说。'],
+                waver: '她侧耳听了听门外。“现在？你听清楚外面没人了吗？”', resist: '“到此为止。”她的语气很平静，没有商量的余地。' }
+      };
+
+      function orderBase(char) { return char.trust * 0.5 + char.dependency * 0.35 - char.alert * 0.35 + ORDER_CHARS[char.id].bias - openDebts(char.id).length * 12; }
+
+      function makePact(charId) {
+        const char = getChar(charId);
+        if (!char || char.pact || char.restrained || outOfTime()) return;
+        if (orderBase(char) < 25) {
+          char.alert = clamp100(char.alert + 5);
+          addLog('【指令】' + char.name + '不愿把主动权交给你。', 'warn');
+          playTone('warn'); showToast(char.name + '拒绝了，先让她更信任你', 'warn');
+        } else {
+          advanceMinutes(10);
+          char.pact = true; char.obey = char.obey || 0;
+          const limit = ORDERS.find(o => o.id === ORDER_CHARS[charId].limit).label;
+          addRecord('order', 'player', charId, '与' + char.name + '约定由你下达指令，她随时可以说不。底线：不要求她「' + limit + '」。');
+          addLog('【指令】' + char.name + '同意了约定。' + ORDER_CHARS[charId].pact, 'info');
+          pushIncomingDm(charId, ORDER_CHARS[charId].pact.replace(/[“”]/g, ''));
+          playTone('ok'); showToast(char.name + '同意了，她的底线是「' + limit + '」', 'info');
+        }
+        closeSheet('sheetAction'); saveState(); renderUI();
+      }
+
+      function endPact(char, why) {
+        char.pact = false; char.standing = null; char.obey = 0;
+        addLog('【指令】' + char.name + '收回了约定：' + why + '。', 'danger');
+      }
+
+      function startOrders(charId) {
+        const char = getChar(charId);
+        if (!char || !char.pact || busy() || char.zone !== state.player.zone) return;
+        if (char.orderKey === phaseIndex()) { showToast('这个时段已经够了，让她歇一歇', 'warn'); return; }
+        if (!advanceMinutes(25)) return;
+        char.orderKey = phaseIndex();
+        state.orders = { id: charId, stage: 'pick', cmd: null, used: [], reply: null, witnesses: [], gained: 0, text: char.name + '安静下来，等你开口。' };
+        closeSheet('sheetAction'); addLog('【指令】' + char.name + '把主动权交到你手里。', 'info');
+        state.characters.filter(c => c.zone === state.player.zone && c.id !== charId).forEach(witnessOrders);
+        playTone('ok'); saveState(); renderUI();
+      }
+
+      function witnessOrders(w) {
+        const o = state.orders;
+        if (o.witnesses.includes(w.name)) return;
+        o.witnesses.push(w.name);
+        handleWitness(w, getChar(o.id), '指令');
+      }
+
+      function playOrder(move, arg) {
+        const o = state.orders;
+        if (!o) return;
+        const char = getChar(o.id), lines = ORDER_CHARS[o.id];
+        const obeyUp = n => { char.obey = clamp100((char.obey || 0) + n); o.gained += n; };
+        const obeyed = () => { o.stage = 'done'; o.reply = 'obey'; o.text = lines.obey[o.used.length % 2]; };
+        const next = text => { o.stage = o.used.length >= 3 ? 'after' : 'pick'; o.text = text; };
+        if (move === 'order') {
+          const cmd = ORDERS.find(x => x.id === arg);
+          o.cmd = arg; o.used.push(arg);
+          let v = orderBase(char) + (char.obey || 0) * 0.4 - cmd.diff;
+          if (char.restrained && arg === 'still') v += 15;
+          if (char.traitKey === 'risk_averse' && computeExposure(state.player.zone) >= 60) v -= 15;
+          if (o.witnesses.length) v -= 15;
+          if (v >= 25) obeyed();
+          else { o.stage = 'reply'; o.reply = v >= 8 ? 'waver' : 'resist'; o.text = lines[o.reply]; }
+          playTone(o.reply === 'obey' ? 'ok' : 'warn');
+        } else if (move === 'praise') {
+          char.trust = clamp100(char.trust + 4); gainDep(char, 4); obeyUp(8);
+          next('你告诉她，她做得很好。她垂下眼睛，没能完全藏住笑意。'); playTone('ok');
+        } else if (move === 'strict') {
+          obeyUp(13); char.alert = clamp100(char.alert + 5);
+          next('你只说了一句“再来一次”。她照做了，比上一次更认真。'); playTone('ok');
+        } else if (move === 'slow') {
+          char.trust = clamp100(char.trust + 3);
+          if (char.trust >= 50 && !o.witnesses.length) { obeyed(); obeyUp(4); }
+          else next('你放慢语速，等了一会儿。她还是摇头，你便没有再提。');
+          playTone('ok');
+        } else if (move === 'withdraw') {
+          char.trust = clamp100(char.trust + 6); char.alert = clamp100(char.alert - 4);
+          next('你收回了这句话。她看了你很久，神情慢慢松开。'); playTone('ok');
+        } else if (move === 'insist') {
+          char.trust = clamp100(char.trust - 22); char.alert = clamp100(char.alert + 22);
+          addRecord('transgression', 'player', char.id, '越界记录：无视' + char.name + '说出的“不”，强行要求服从。');
+          endPact(char, '她说了不，你没有停');
+          o.broken = true; o.stage = 'after'; o.text = '她照做了，但眼神已经不在这里。'; playTone('danger');
+        } else if (move === 'finish') {
+          o.stage = 'after'; o.text = '你说可以了。' + char.name + '长长地呼出一口气。'; playTone('ok');
+        } else {
+          if (move === 'care') {
+            state.minutes = Math.min(PHASE_LIMIT, state.minutes + 10);
+            if (char.restrained) { char.restrained = false; state.records.forEach(x => { if (x.type === 'restraint' && x.targetId === char.id) x.resolved = true; }); }
+            char.trust = clamp100(char.trust + (o.broken ? 3 : 7)); char.alert = clamp100(char.alert - 8);
+            if (!o.broken) gainDep(char, 6);
+            char.craving = false;
+          } else {
+            char.trust = clamp100(char.trust - (char.restrained ? 8 : 3)); char.alert = clamp100(char.alert + (char.restrained ? 12 : 5));
+          }
+          if (!char.evolvedTrait && char.traitKey === 'submissive' && char.obey >= 80) { char.evolvedTrait = '深度顺从'; addLog('【倾向演变】' + char.name + '演变为「深度顺从」。', 'warn'); }
+          checkEvolution(char);
+          addRecord('order', 'player', char.id, '对' + char.name + '下达了 ' + o.used.length + ' 次指令' + (o.broken ? '（越界，约定作废）' : '，默契 ' + (char.obey || 0)) + '。');
+          state.orders = null; playTone('ok');
+        }
+        saveState(); renderUI();
+      }
+
+      function setStanding(charId, key) {
+        const char = getChar(charId);
+        if (!char || !char.pact || char.obey < 50) return;
+        if (char.standing === key) {
+          char.standing = null; addLog('【长期指令】你解除了' + char.name + '的「' + STANDING[key].title + '」。', 'info');
+        } else {
+          if (!advanceMinutes(5)) return;
+          char.standing = key; addLog('【长期指令】' + char.name + '答应了「' + STANDING[key].title + '」。', 'info');
+        }
+        playTone('ok'); closeSheet('sheetAction'); saveState(); renderUI();
+      }
+
+      // 每个时段：久未联系默契会淡，过低则长期指令失效；报备者发来各人位置
+      function settleOrders(prevIndex) {
+        state.characters.filter(c => c.pact).forEach(c => {
+          if (c.orderKey !== prevIndex) c.obey = clamp100((c.obey || 0) - 4);
+          if (c.standing && c.obey < 40) {
+            addLog('【长期指令】' + c.name + '渐渐不再遵守「' + STANDING[c.standing].title + '」。', 'warn'); c.standing = null;
+          }
+          if (c.standing === 'report') pushIncomingDm(c.id, '报备：' + state.characters.map(x => (x === c ? '我' : x.name) + '在' + ROOMS[x.zone].name).join('，') + '。');
+        });
+      }
+
+      function renderOrders() {
+        const o = state.orders, char = getChar(o.id), $ = id => document.getElementById(id);
+        const at = o.stage === 'after' ? 3 : Math.min(2, Math.max(0, o.used.length - (o.stage === 'pick' ? 0 : 1)));
+        $('negStepper').innerHTML = [0, 1, 2, 3].map(i => '<i class="' + (i === at ? 'now' : i < at ? 'past' : '') + '"></i>').join('');
+        $('negStepper').setAttribute('aria-label', o.stage === 'after' ? '收尾' : '第 ' + (at + 1) + ' 次指令');
+        $('negDialogueText').textContent = o.text;
+        $('negCondChips').innerHTML = '<span class="' + (o.broken ? 'broken' : 'kept') + '">底线：不要求她「' + ORDERS.find(x => x.id === ORDER_CHARS[o.id].limit).label + '」</span>';
+        $('negMeters').innerHTML = '<span>信任<b>' + char.trust + '</b></span><span>默契<b>' + (char.obey || 0) + '</b></span><span class="' + (char.alert >= 65 ? 'rose' : '') + '">警觉<b>' + char.alert + '</b></span>' + (o.witnesses.length ? '<span class="rose">被' + o.witnesses.join('、') + '撞见</span>' : '');
+        const stack = $('negChoicesStack');
+        stack.innerHTML = '';
+        const add = (text, sub, cls, move, arg) => {
+          const el = document.createElement('button');
+          el.type = 'button'; el.className = 'choice ' + cls;
+          el.innerHTML = '<span>' + text + '</span><small>' + sub + '</small>';
+          el.addEventListener('click', () => playOrder(move, arg));
+          stack.appendChild(el);
+        };
+        if (o.stage === 'pick') {
+          ORDERS.filter(x => x.id !== ORDER_CHARS[o.id].limit && !o.used.includes(x.id)).forEach(x =>
+            add('“' + x.label + '。”', x.id === 'still' && char.restrained ? '受限中更容易' : x.diff >= 16 ? '较难' : '', '', 'order', x.id));
+          add('今天就到这里', '', '', 'finish');
+        } else if (o.stage === 'done') {
+          add('肯定她', '+信任 +依赖 +默契', 'main', 'praise');
+          add('要求她再做一次', '+默契 +警觉', '', 'strict');
+        } else if (o.stage === 'reply') {
+          if (o.reply === 'waver') { add('放慢一点，等她准备好', '+信任', 'main', 'slow'); add('收回这句话', '+信任 -警觉', '', 'withdraw'); }
+          else add('尊重她的“不”', '+信任 -警觉', 'main', 'withdraw');
+          add('不许拒绝', '越界，约定作废', 'bad', 'insist');
+        } else {
+          add(char.restrained ? '解开她，陪她缓一缓' : '陪她缓一缓', '10 分钟', 'main', 'care');
+          add(char.restrained ? '让她留在原处，先离开' : '先行离开', '-信任 +警觉', '', 'leave');
+        }
+      }
+
       function condLabel(cid, charId) {
         if (cid === 'hide' && CHAR_TERMS[charId]) return '瞒着' + getChar(CHAR_TERMS[charId].hideFrom).name;
         return (CONDITIONS.find(x => x.id === cid) || { label: '既定边界' }).label;
@@ -1217,7 +1412,7 @@
       function startNegotiation(charId, conds, useLev, forceMode) {
         const char = getChar(charId);
         if (!char) return;
-        if (state.share || outOfTime()) return;
+        if (busy() || outOfTime()) return;
         const terms = conds.map(id => {
           const reason = refusalReason(char, id);
           return { id, by: 'player', status: reason ? 'rejected' : 'accepted', reason };
@@ -1544,7 +1739,7 @@
       }
 
       function openNightReport() {
-        if (state.negotiation || state.share) { showToast('请先结束当前谈话', 'warn'); return; }
+        if (busy()) { showToast('请先结束当前谈话', 'warn'); return; }
         const nextPhase = state.phase === 'night' ? 'day' : 'night';
         const nextNight = state.phase === 'night' ? state.night + 1 : state.night;
         const nextMod = NIGHT_MODIFIERS[Math.floor(Math.random() * NIGHT_MODIFIERS.length)];
@@ -1596,6 +1791,7 @@
           });
         }
         settleCravings();
+        const endedPhase = phaseIndex();
         state.phase = nextPhase; state.night = nextNight; state.minutes = 0; state.modifierId = nextMod.id;
         state.lockedRooms = { study: false, basement: false };
         if (nextPhase === 'day') {
@@ -1605,6 +1801,7 @@
           });
         }
         addLog('【时段推进】' + dayLabel() + '（' + nextMod.label + '）。', 'info');
+        settleOrders(endedPhase);
         raiseCravings();
         pendingNextPhase = null;
         document.getElementById('nightReportModal').classList.add('hidden');
@@ -1637,6 +1834,7 @@
         document.getElementById('sheetCharTitle').textContent = char.name;
         document.getElementById('sheetCharBio').textContent = char.bio;
 
+        document.getElementById('sheetTalkSetup').classList.remove('hidden');
         const levChk = document.getElementById('chkSheetLev');
         levChk.checked = false;
         const levs = getPlayerLeverages(char.id);
@@ -1669,23 +1867,36 @@
         if (char.craving) make(box, 'opt', '<span>陪她一会儿<small>她在等你回应，两次落空她会自己离开</small></span><em>20 分钟</em>', () => comfortChar(char.id));
         const debts = openDebts(char.id);
         if (debts.length) make(box, 'opt', '<span>偿还债务<small>' + debts[0].summary.replace(/^条件债务：/, '') + '</small></span><em>20 分钟</em>', () => repayDebt(char.id));
-        const rule = CHAR_RULES[char.id];
-        if (rule) {
-          const has = state.rules && state.rules[char.id];
-          make(box, 'opt', '<span>长期约定 · ' + rule.title + '<small>' + rule.desc + '</small></span><em>' + (has ? '已生效' : '立约') + '</em>', has ? null : () => establishRule(char.id));
-        }
-
-        if (char.dependency >= 40 && !isCooling(char)) make(box, 'opt', '<span>拉开距离<small>依赖 -20，今明两个时段不再加深，她会受伤</small></span><em>15 分钟</em>', () => breakDependency(char.id));
-        const others = state.characters.filter(c => c.id !== char.id && c.zone === state.player.zone && !c.restrained);
-        if (others.length && !char.restrained) make(box, 'opt', '<span>提议加入第三个人<small>两人都同意才会开始，把柄在这里没有用</small></span><em>选择</em>', () => {
+        const showMore = () => {
+          document.getElementById('sheetTalkSetup').classList.add('hidden');
           box.innerHTML = '';
-          others.forEach(o => {
-            make(box, 'opt', '<span>与' + o.name + '，三人相处<small>你们三个人一起</small></span>', () => proposeShare(char.id, o.id, 'share'));
-            make(box, 'opt', '<span>与' + o.name + '，交换独处<small>让她们单独相处，' + o.name + '用一条情报交换</small></span>', () => proposeShare(char.id, o.id, 'swap'));
+          const rule = CHAR_RULES[char.id];
+          if (rule) {
+            const has = state.rules && state.rules[char.id];
+            make(box, 'opt', '<span>长期约定 · ' + rule.title + '<small>' + rule.desc + '</small></span><em>' + (has ? '已生效' : '立约') + '</em>', has ? null : () => establishRule(char.id));
+          }
+
+          if (!char.pact) { if (!char.restrained) make(box, 'opt', '<span>约定由你下指令<small>她随时可以说不，把柄在这里没有用</small></span><em>10 分钟</em>', () => makePact(char.id)); }
+          else {
+            make(box, 'opt', '<span>下达指令<small>默契 ' + char.obey + (char.orderKey === phaseIndex() ? ' · 这个时段已经够了' : char.obey < 50 ? ' · 到 50 可立长期指令' : '') + '</small></span><em>25 分钟</em>', char.orderKey === phaseIndex() ? null : () => startOrders(char.id));
+            if (char.obey >= 50) Object.keys(STANDING).forEach(k => make(box, 'opt', '<span>长期指令 · ' + STANDING[k].title + '<small>' + STANDING[k].desc + '</small></span><em>' + (char.standing === k ? '解除' : '立下') + '</em>', () => setStanding(char.id, k)));
+          }
+          const others = state.characters.filter(c => c.id !== char.id && c.zone === state.player.zone && !c.restrained);
+          if (others.length && !char.restrained) make(box, 'opt', '<span>提议加入第三个人<small>两人都同意才会开始，把柄在这里没有用</small></span><em>选择</em>', () => {
+            box.innerHTML = '';
+            others.forEach(o => {
+              make(box, 'opt', '<span>与' + o.name + '，三人相处<small>你们三个人一起</small></span>', () => proposeShare(char.id, o.id, 'share'));
+              make(box, 'opt', '<span>与' + o.name + '，交换独处<small>让她们单独相处，' + o.name + '用一条情报交换</small></span>', () => proposeShare(char.id, o.id, 'swap'));
+            });
+            const back = document.createElement('div'); back.className = 'acts';
+            make(back, 'btn line', '返回', showMore); box.appendChild(back);
           });
+
+          if (char.dependency >= 40 && !isCooling(char)) make(box, 'opt', '<span>拉开距离<small>依赖 -20，今明两个时段不再加深，她会受伤</small></span><em>15 分钟</em>', () => breakDependency(char.id));
           const back = document.createElement('div'); back.className = 'acts';
           make(back, 'btn line', '返回', () => openActionSheet(char.id)); box.appendChild(back);
-        });
+        };
+        make(box, 'opt', '<span>更多往来<small>长期约定、指令、第三个人' + (char.dependency >= 40 ? '、拉开距离' : '') + '</small></span><em>查看</em>', showMore);
 
         const acts = document.createElement('div');
         acts.className = 'acts';
@@ -1911,7 +2122,7 @@
         $('btnTogglePausePatrol').textContent = state.patrolPaused ? '恢复走动' : '暂停走动';
 
         // 谈话时只留人物、台词与选项
-        const s = state.share, talking = !!(n || s);
+        const s = state.share, o = state.orders, talking = !!(n || s || o);
         $('appShell').classList.toggle('talking', talking && state.activeTab === 'scene');
         if (talking && !wasTalking) { state.activeTab = 'scene'; $('appShell').classList.add('talking'); window.scrollTo(0, 0); }
         wasTalking = talking;
@@ -1919,9 +2130,9 @@
         $('cinematicStageBox').classList.toggle('hidden', showMap);
         $('canvasStageBox').classList.toggle('hidden', !showMap);
         if (showMap) setTimeout(resizeCanvas, 20);
-        $('cinematicStageBox').classList.toggle('talk', !!n);
+        $('cinematicStageBox').classList.toggle('talk', !!(n || o));
         $('cinematicStageBox').classList.toggle('dark', !talking && state.modifierId === 'blackout');
-        const src = n ? ASSETS.chars[n.targetId] : ASSETS.scenes[r.id];
+        const src = n || o ? ASSETS.chars[n ? n.targetId : o.id] : ASSETS.scenes[r.id];
         if ($('sceneBgImg').getAttribute('src') !== src) $('sceneBgImg').src = src;
 
         const exp = computeExposure(r.id);
@@ -1929,6 +2140,11 @@
           $('sceneZoneName').textContent = getChar(s.a).name + '与' + getChar(s.b).name;
           $('sceneAtmosphereText').textContent = SHARE_MODES[s.mode] + '，在' + r.name;
           $('sceneExposurePct').textContent = '暴露 ' + exp + '%';
+        } else if (o) {
+          const c = getChar(o.id);
+          $('sceneZoneName').textContent = c.name;
+          $('sceneAtmosphereText').textContent = c.restrained ? '行动受限，仍可随时说不' : '她随时可以说不';
+          $('sceneExposurePct').textContent = '指令 · 暴露 ' + exp + '%';
         } else if (n) {
           const bpm = Math.min(126, Math.round(68 + n.tension * 0.42 + n.step * 5 + (getChar(n.targetId).alert > 65 ? 8 : 0)));
           $('sceneZoneName').textContent = getChar(n.targetId).name;
@@ -1984,7 +2200,7 @@
 
         $('negotiationPanel').classList.toggle('hidden', !talking);
         if (n) renderNegotiation();
-        else if (s) { renderShare(); $('btnNegQuickLock').classList.toggle('hidden', !(r.lockable && !state.lockedRooms[r.id])); }
+        else if (talking) { if (s) renderShare(); else renderOrders(); $('btnNegQuickLock').classList.toggle('hidden', !(r.lockable && !state.lockedRooms[r.id])); }
 
         const pList = $('presentCharsList');
         const present = state.characters.filter(c => c.zone === r.id);
@@ -1994,6 +2210,7 @@
           b.type = 'button'; b.className = 'item'; b.dataset.openChar = c.id; b.disabled = talking;
           const tags = [c.evolvedTrait || c.trait];
           if (c.restrained) tags.push('受限'); else if (c.following) tags.push('随行');
+          if (c.standing) tags.push(STANDING[c.standing].title);
           if (c.craving) tags.push('在等你');
           if (openDebts(c.id).length) tags.push('欠她 ' + openDebts(c.id).length + ' 笔');
           b.innerHTML = '<img class="face" src="' + ASSETS.chars[c.id] + '" alt="" /><div><h3>' + c.name + '<small>' + tags.join(' · ') + '</small></h3>' + statsHtml(c) + '</div>';
@@ -2040,7 +2257,7 @@
 
         const fLogs = state.logs.filter(l => state.logFilter === 'danger' ? (l.level === 'danger' || l.level === 'warn') : state.logFilter === 'info' ? l.level === 'info' : true);
         $('logsList').innerHTML = fLogs.map(l => '<div class="log ' + l.level + '"><small>' + l.timeLabel + '</small>' + l.text + '</div>').join('') || '<p class="empty">暂无记录。</p>';
-        const typeLabels = { intimacy: '往来', share: '分享', debt: '债务', restraint: '限制', witness: '目击', transgression: '越界', leverage: '把柄' };
+        const typeLabels = { intimacy: '往来', share: '分享', order: '指令', debt: '债务', restraint: '限制', witness: '目击', transgression: '越界', leverage: '把柄' };
         $('recordsList').innerHTML = state.records.map(x => '<div class="log"><small>第' + x.night + '晚 · ' + (typeLabels[x.type] || x.type) + (x.resolved ? ' · 已结' : '') + '</small>' + x.summary + '</div>').join('');
 
         [['tabScene', 'scene'], ['tabMessages', 'messages'], ['tabNetwork', 'network'], ['tabArchive', 'archive']].forEach(([id, k]) => $(id).classList.toggle('hidden', state.activeTab !== k));
