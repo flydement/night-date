@@ -232,6 +232,7 @@
         return day ? '半掩的门把光切成一条。' : '半私密的暗处，适合把声音放低。';
       }
       function applySceneBias(kind, actId) {
+        kind = softShift(kind, softFit(actId));
         const room = ROOMS[state.player.zone], day = state.phase === 'day';
         const intense = ['sex', 'anal', 'grind'].includes(actId);
         if (day && room.privacy === 'public' && intense) {

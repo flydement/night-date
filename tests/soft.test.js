@@ -136,3 +136,69 @@ test('谈话界面里新选项可见，且每类按钮数量正确', async () =>
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('房间与昼夜让新选项更合适或更勉强，但不改变拒绝，也不制造拒绝', async () => {
+  const { context, page, errors } = await freshPage();
+  const r = await page.evaluate(() => {
+    const t = window.__test, s = t.st(), out = {};
+    const at = (zone, phase) => { s.player.zone = zone; s.phase = phase; };
+    at('living', 'night'); out.candleNight = t.softFit('candle');
+    at('living', 'day'); out.candleDay = t.softFit('candle');
+    at('music', 'night'); out.danceMusic = t.softFit('dance');
+    at('gym', 'night'); out.danceGym = t.softFit('dance'); out.musicGym = t.softFit('music');
+    at('garden', 'day'); out.handsPublicDay = t.softFit('hands');
+    at('balcony', 'night'); out.handsPrivate = t.softFit('hands'); out.blanketBalcony = t.softFit('blanket');
+    at('study', 'night'); out.none = t.softFit('pause');
+    out.shift = {
+      upCool: t.softShift('cool', 'up'), upOk: t.softShift('ok', 'up'), upLike: t.softShift('like', 'up'), upNo: t.softShift('no', 'up'),
+      downLike: t.softShift('like', 'down'), downOk: t.softShift('ok', 'down'), downCool: t.softShift('cool', 'down'), downNo: t.softShift('no', 'down')
+    };
+    // 经过完整的偏置函数：烛光在夜里的客厅，原本「可接受」的人会升为「合意」；白天则降为「勉强」
+    at('living', 'night'); out.biasUp = t.applySceneBias('ok', 'candle');
+    at('living', 'day'); out.biasDown = t.applySceneBias('ok', 'candle');
+    at('living', 'day'); out.biasNo = t.applySceneBias('no', 'candle');
+    return out;
+  });
+  assert.equal(r.candleNight, 'up');
+  assert.equal(r.candleDay, 'down');
+  assert.equal(r.danceMusic, 'up');
+  assert.equal(r.danceGym, 'down');
+  assert.equal(r.musicGym, 'down');
+  assert.equal(r.handsPublicDay, 'down');
+  assert.equal(r.handsPrivate, 'up');
+  assert.equal(r.blanketBalcony, 'up');
+  assert.equal(r.none, null);
+  assert.deepEqual(r.shift, { upCool: 'ok', upOk: 'like', upLike: 'like', upNo: 'no', downLike: 'ok', downOk: 'cool', downCool: 'cool', downNo: 'no' });
+  assert.equal(r.biasUp, 'like');
+  assert.equal(r.biasDown, 'cool');
+  assert.equal(r.biasNo, 'no');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('按钮上会提示这里合适或勉强', async () => {
+  const { context, page, errors } = await freshPage();
+  const r = await page.evaluate(() => {
+    const t = window.__test, s = t.st();
+    s.characters.forEach(c => { c.zone = 'garden'; c.restrained = false; });
+    Object.assign(s.characters[0], { zone: 'living', trust: 80, dependency: 50, alert: 10 });
+    s.player.zone = 'living'; s.phase = 'night'; s.minutes = 0;
+    t.startNegotiation(s.characters[0].id, [], false, false);
+    Object.assign(s.negotiation, { step: 2, compliance: 90, tension: 40, askTab: 'toy' });
+    t.renderUI();
+    const find = (label) => [...document.querySelectorAll('#negChoicesStack .act-row button')].find(b => b.textContent.startsWith(label));
+    const candle = find('烛光'), music = find('音乐盒');
+    const night = { candle: candle.textContent, fit: candle.dataset.fit };
+    s.phase = 'day'; t.renderUI();
+    const day = { candle: find('烛光').textContent, fit: find('烛光').dataset.fit };
+    s.negotiation = null; s.phase = 'night'; t.renderUI();
+    return { night, day, musicNeutral: music.dataset.fit || null };
+  });
+  assert.match(r.night.candle, /这里合适/);
+  assert.equal(r.night.fit, 'up');
+  assert.match(r.day.candle, /这里勉强/);
+  assert.equal(r.day.fit, 'down');
+  assert.equal(r.musicNeutral, 'up');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

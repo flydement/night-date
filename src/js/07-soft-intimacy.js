@@ -46,3 +46,28 @@
         candle: { like: n => n + '看着烛火，轻声说：“这样的光，我愿意多待一会儿。”', ok: n => n + '把烛火拨亮一点，影子在墙上晃了晃。', cool: n => n + '看了一眼烛光，下意识往阴影里退了半步。', no: () => '“关掉火。我不喜欢这么亮的地方。”' },
         music: { like: n => n + '听着那几个音，脚尖不自觉地跟着点：“这首我记得。”', ok: n => n + '把音乐盒托在手心，听到最后一个音才抬头。', cool: n => n + '听了一会儿，眉头轻轻皱起来：“有点吵。”', no: () => '“关掉吧。我想听雨声。”' }
       };
+
+      // 房间和昼夜会改变她的感受：合适的地方更合意，不合适的地方更勉强。只调整一档，不会把拒绝变成同意，也不会制造新的拒绝。
+      const SOFT_ROOM = {
+        candle:  { up: { zones: ['living', 'study', 'balcony', 'music', 'bar'], phase: 'night' }, down: { phase: 'day' } },
+        blanket: { up: { zones: ['rooftop', 'garden', 'balcony', 'pool'], phase: 'night' }, down: { zones: ['gym', 'kitchen'] } },
+        dance:   { up: { zones: ['music', 'living'] }, down: { zones: ['gym', 'basement'] } },
+        music:   { up: { zones: ['music', 'study', 'living'] }, down: { zones: ['gaming', 'gym'] } },
+        hands:   { up: { privacy: 'private' }, down: { privacy: 'public', phase: 'day' } },
+        lean:    { up: { privacy: 'private' }, down: { privacy: 'public', phase: 'day' } },
+        brush:   { up: { zones: ['balcony', 'study'] } }
+      };
+      function softFit(actId) {
+        const rule = SOFT_ROOM[actId];
+        if (!rule) return null;
+        const room = ROOMS[state.player.zone], phase = state.phase;
+        const match = r => !!r && (!r.zones || r.zones.includes(room.id)) && (!r.phase || r.phase === phase) && (!r.privacy || r.privacy === room.privacy);
+        if (match(rule.up)) return 'up';
+        if (match(rule.down)) return 'down';
+        return null;
+      }
+      function softShift(kind, fit) {
+        if (!fit || kind === 'no') return kind;
+        if (fit === 'up') return kind === 'cool' ? 'ok' : kind === 'ok' ? 'like' : kind;
+        return kind === 'like' ? 'ok' : kind === 'ok' ? 'cool' : kind;
+      }

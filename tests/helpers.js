@@ -24,7 +24,7 @@ fs.writeFileSync(testFile, source.replace(marker, `      window.__test = {
         DUO_SCENES, chooseDuo, pickDuo, duoScene, pairScore, pairKey,
         PERSONAL_SCENES, pickPersonal, choosePersonal, CHAPTER_RECALL, HAUNTS,
         GIFT_ITEMS, GIFT_PREF, GIFT_LINE, giveGift, canGift, giftKind, giftHint,
-        MORE_ACTS, PACES, TOYS, MORE_PREF, PACE_PREF, TOY_PREF, SOFT_PREF, SOFT_REACT, moreReact, resolveAsk, prefKind, actLabel, startNegotiation
+        MORE_ACTS, PACES, TOYS, MORE_PREF, PACE_PREF, TOY_PREF, SOFT_PREF, SOFT_REACT, moreReact, resolveAsk, prefKind, actLabel, startNegotiation, softFit, softShift, applySceneBias
       };
 ${marker}`));
 

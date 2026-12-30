@@ -390,7 +390,9 @@
               items.forEach(act => {
                 const tried = (n[open.key + 'Tried'] || []).includes(act.id), b = document.createElement('button');
                 b.type = 'button'; b.disabled = tried;
-                b.innerHTML = act.label + '<small>' + (tried ? '已拒' : act.hint) + '</small>';
+                const fit = tried ? null : softFit(act.id);
+                b.innerHTML = act.label + '<small>' + (tried ? '已拒' : fit === 'up' ? '这里合适' : fit === 'down' ? '这里勉强' : act.hint) + '</small>';
+                if (fit) b.dataset.fit = fit;
                 if (!tried) b.addEventListener('click', () => playNegMove(open.key + ':' + act.id));
                 row.appendChild(b);
               });
