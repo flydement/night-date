@@ -1035,7 +1035,7 @@
         const iv = p.invite;
         p.invite = iv && ASSETS.chars[iv.id] && (p.characters || []).some(c => c.id === iv.id) && ROOMS[iv.zone] ? { id: iv.id, zone: iv.zone, knock: !!iv.knock, done: !!iv.done, first: !!iv.first, kept: !!iv.kept } : null;
         p.shirt = ASSETS.chars[p.shirt] ? p.shirt : null;
-        p.chat = p.chat && ASSETS.chars[p.chat.id] && [1, 2, 3, 4].includes(p.chat.step) ? p.chat : null;
+        p.chat = p.chat && ASSETS.chars[p.chat.id] && [1, 2, 3, 4].includes(p.chat.step) && [undefined, 0, 1, 2].includes(p.chat.set) ? p.chat : null;
         p.afterglow = Array.isArray(p.afterglow) ? p.afterglow.filter(x => ASSETS.chars[x]) : [];
         const told = p.stories && typeof p.stories === 'object' ? p.stories : {};
         p.stories = {};
@@ -3859,7 +3859,7 @@
         if (!v.knock && c.zone !== v.zone) return;
         if (inviteBlocked(v)) { showToast(c.name + '看了一眼旁边的人，没有说话', 'info'); return; }
         closeSheet('sheetAction');
-        showMoment(v.knock ? artDoor() : artPair(c.id, 1), c.name + (v.knock ? '来敲门了' : '在等你'), v.knock ? INVITE[c.id].door : v.first ? firstMeet(c.id).wait : v.chat ? CHAT[c.id].meet : INVITE[c.id].wait, null, true);
+        showMoment(v.knock ? artDoor() : artPair(c.id, 1), c.name + (v.knock ? '来敲门了' : '在等你'), v.knock ? INVITE[c.id].door : v.first ? firstMeet(c.id).wait : v.chat ? chatLine(c.id, Number(v.chat) - 1, 'meet') : INVITE[c.id].wait, null, true);
         momentOptions([[v.knock ? '让她进来' : '走过去', '15 分钟', () => acceptInvite(true)], ['什么也不做，抱着她', '20 分钟', () => acceptInvite(false)]]);
       }
       function acceptInvite(stay) {
@@ -3874,7 +3874,7 @@
           saveState(); renderUI(); showMoment(artPair(c.id, 3), c.name, INVITE[c.id].rest, null, true); return;
         }
         addLog('这一次，是' + c.name + '先来找你的。', 'info');
-        openedByHer(c, { tension: v.kept ? 80 : v.chat ? 74 : 52, dialogue: v.chat ? CHAT[c.id].start : v.kept ? ORDER_PLAY[c.id].come : v.first ? firstMeet(c.id).start : BOND[c.id].meet[Math.max(1, bondTier(c.id)) - 1] });
+        openedByHer(c, { tension: v.kept ? 80 : v.chat ? 74 : 52, dialogue: v.chat ? chatLine(c.id, Number(v.chat) - 1, 'start') : v.kept ? ORDER_PLAY[c.id].come : v.first ? firstMeet(c.id).start : BOND[c.id].meet[Math.max(1, bondTier(c.id)) - 1] });
       }
       function declineInvite() {
         const v = liveInvite(); if (!v) return;
@@ -5257,6 +5257,91 @@
           come: z => '坐标：' + z + '。|周边已清空。我等你，最多十分钟。|不，多久都等。', talk: '是。口述报告。|零时，你推开值房的门。我没有拔刀。|零时零二分，制服，全部，在地上。|零时零三分起，记录中断。原因：执笔人员，失去战斗力。', hold: '是。|原地待命。|……补充一句，这是我接过的，最难的命令。',
           meet: '陆昭站在暗处，军姿标准，手机握在背后。你走近了，才发现她的制服扣子错了一颗，从上到下，全都错开了一位。她显然是刚刚，才匆匆忙忙扣上的。', start: '你伸手去解那排扣错的扣子。她一动不动，喉头滚了一下，直到你解到最后一颗，才忽然抓住你的手腕，把你整个人带进了怀里：“支援到位，”她的声音哑得不成样子，“……现在，开始行动。”', caught: n => n + '经过我的岗位，问我为什么对着墙站。|我说，在检查墙。' }
       };
+      // 熟了以后的两套：第一套是放得开，第二套是离不开；first 是她先发来的
+      const CHAT_MORE = {
+        lin: [{
+          first: '你忙吗？|我有一个很专业的问题。|一扇门，如果里面的人一直想着外面的人，算开着，还是关着？', open: '在等你问我这句。|我把手机放在图纸正中间，这样你一亮，我就看得见。', miss: '我也是。|我本来想装得矜持一点的。只坚持了四秒。', tease: '全部。|顺序，时间，你的手在哪里。|我画了一张剖面图。你想看吗？不给你看。',
+          wear: '在。|我没有洗，也没有熨。那几道褶子，我用手指描过一遍了，是你的手形。', photo: '你说要，我就拍了。|没有数拍了几张。', lower: '太亮了！|连脖子上那个印子都照出来了……|先撤回，我去找条围巾。', hand: '闭上了。|你在左边。你的呼吸在我耳朵后面。|……我刚才，叫出声了。很小的一声。', talk: '想要你把我放到那张大桌子上，把图纸都推到地上去。|想要你不要停下来问我可不可以。|可以。都可以。我现在就先答应你。', hold: '你学坏了。|好，我数格子。一张图纸上有四千八百个格子。|数到第九个，我就又在想你了。',
+          meet: '林澈站在一地图纸中间，桌面已经自己清空了，擦得干干净净。她看看你，又看看桌子，耳朵一点一点红透：“我……只是顺手收拾了一下。”', start: '你把她抱上桌沿，桌腿响了一声。她慌忙去扶，扶到的却是你的肩膀，就再也没有松开。“承重我算过了，”她小声说，“两个人，没有问题。”' }, {
+          first: '我不等你找我了。|我现在要说一句很不讲道理的话。|想要你。没有理由，没有尺寸，没有比例尺。', open: '在想你什么时候会问。|我连回答都写好了，写了三稿，最后留下来的只有两个字：过来。', miss: '那你怎么不早说。|我等了一天，把橡皮都捏碎了。', tease: '我画了一整套。|平面，立面，还有节点大样。|第三页你要有心理准备，那个姿势，我查了结构手册。',
+          wear: '毛衣，脱了。|搭在台灯上，整个屋子都变成灰蓝色了。|还要继续吗？我不冷。', photo: '这是我最想让你看的。|以前我总站在光照不到的地方。这次我自己开的灯。', lower: '没有撤回。|你看多久都可以。|我也在看着你看。', hand: '一。二。|你数得太慢了。|……你数到七了吗？对不起，我没有等你。', talk: '语音 1:12|中间有一段没有声音，是我把脸埋起来了。|后面那一段，是没有来得及埋。', hold: '不讲道理。|我明天会去找你的，不敲门，用你给我的钥匙。|你最好把桌子也清空。',
+          meet: '灯是亮着的，全都亮着。林澈就站在最亮的那一盏底下，没有躲，没有拿图纸挡着自己。“我以前觉得，被看见是一件很危险的事，”她朝你张开手，“你看。”', start: '她搂着你，踮起脚，一边吻一边把你往后推，推得一点章法也没有。撞到墙的时候，她还腾出一只手，垫在了你的脑后：“这面墙，硬。”她喘着说，“我不想停下来，等你疼完。”' }],
+        shen: [{
+          first: '在吗在吗在吗|没有事！|就是我刚刚打了一个喷嚏，想问问，是不是你在想我。', open: '在练习不看手机！|练习失败了。都怪你。', miss: '哼。|才分开多久呀。|……我也是。从你转身的那一秒开始的。', tease: '哪、哪个部分？|前面的我都记得。后面的，我只记得天花板在转。|要不你再示范一下，我好好记。',
+          wear: '在我枕头底下！|我没有藏！就是，抱着睡比较容易睡着。', photo: '这次我用了滤镜。|没有用，骗你的。脸红是真的。', lower: '开亮了……啊不行不行！|太亮了，什么都藏不住了！|你、你就当是流星，看见了就许个愿。', hand: '闭上啦。|你先亲亲我的眼睛，然后往下。|往下……再往下一点点……|你怎么连想象里都这么会呀。', talk: '想要抱。|想要亲，亲到我说不出话的那种。|还想要那个。就是那个嘛！你明明知道的，非要人家打字！', hold: '那我睡前可以想你吗？|想也不可以？|那我偷偷想，不告诉你。啊，已经告诉你了。',
+          meet: '沈微躲在帘子后面，以为自己藏得很好，底下露着一双光脚，脚趾头紧张得蜷了起来。你走过去，她在里面憋着气问：“猜，我是谁？”', start: '你连帘子带人一起抱住了。她在里头笑得直扭，好不容易露出一张脸，头发全带了电，毛茸茸地翘着。“猜对了，”她捧着你的脸宣布，“奖品是我，不许退货！”' }, {
+          first: '我今天不想当乖小孩了。|我把灯留着，衣服没留。|你有十秒钟决定要不要回我。十，九，三，一。', open: '在想怎么把你骗过来。|我想了五个办法。第六个是直接说：我要你。', miss: '那我命令你，以后不许等。|想我了就要立刻、马上、跑着来。', tease: '这次换我折腾你。|我做了攻略的！|第一步，不许你动。第二步我忘了。反正就不许你动。',
+          wear: '脱了。|脱的是发卡。嘻嘻。|好啦好啦，这次是真的。……风吹过来，才知道自己这么烫。', photo: '以前我只敢拍一个角。|这次我对着镜子，看着自己按的。|我觉得，我还挺好看的。', lower: '不撤回！|我数到三，也没有撤回！|你快夸我，快点快点。', hand: '你数，我听你的。|一……二……|不许跳数字！三后面怎么是三点五呀！你欺负人！', talk: '语音 0:58|你不许外放！！|最后那声不是哭，你知道的吧，是、是太喜欢了。', hold: '不听。|不听不听。|……听。可是明天你要赔我双份的，一份都不许少。',
+          meet: '灯亮着，沈微端端正正坐在正中间，身上只裹着一条毯子，像一份包好的礼物，脖子上还给自己系了个蝴蝶结。“当当——”喊完她就害羞了，声音直往下掉，“……请、请签收。”', start: '你去解那个蝴蝶结，解了两下，变成了死结。她笑得倒在你怀里，又忽然不笑了，拉着你的手从毯子的缝里伸进去：“走后门吧，”她贴着你的耳朵，气声里全是得意，“我早就给你留好了。”' }],
+        gu: [{
+          first: '有空吗。|没空也得有。|我的日程表上，这个时段写的是你。', open: '看账。|看了三遍，每一遍加出来都多一个人。', miss: '分开十七分钟而已。|别误会，我没有在计时。是手表自己走的。', tease: '记得每一笔。|你欠我两次，我欠你一次。|利息另算。你打算怎么还？',
+          wear: '送去干洗了。|老板问我，是什么场合，能皱成这样。|我说，商务谈判。谈得很激烈。', photo: '增发。限量。|别人出价多少，我都不会卖。', lower: '灯光是会计师最好的朋友，也是我最大的敌人。|已撤回。|……你看见了哪一处？说。我要评估损失。', hand: '闭眼这件事，我在外面从来不做。|闭上了。|你的手比你的嘴诚实。嗯。再诚实一点。', talk: '一，你今天那条领带，我要亲手拆。|二，我不想谈，不想算，不想赢。|三，……你过来，我当面告诉你。算了，我现在就要告诉你。我想输给你。', hold: '驳回。|驳回无效？|顾言活了二十八年，还没有人敢让她排队。你是第一个。',
+          meet: '顾言面前摆着两杯酒，自己的那杯已经空了。她撑着额头看你走过来，眼神比平时松了几分，“迟到一分半，”她把另一杯推到你手边，指尖没有收回去，“罚酒。喝完，罚别的。”', start: '酒还在你嘴里，她就凑过来尝了，尝得很仔细，一点也没有浪费。“年份不错，”她坐到你腿上，慢慢地抽走了你的领带，“第一条，现在执行。”' }, {
+          first: '我刚推掉了一笔七位数的生意。|理由是身体不适。|症状是：想你。你来看看，能不能治。', open: '在签字。|签到一半发现，签的是你的名字。文件作废了，三百万。你赔。', miss: '那是你管理不善。|我就在这里，随时可以提取，不限额度。', tease: '我一向亲自操盘。|今天的计划是，先把你做空，再慢慢地，满仓。',
+          wear: '耳环，先摘了。|不满意？|……拉链在背后，我一只手够得到。你听。', photo: '核心资产。|没有审计过，没有估过值，没有给任何人看过。|现在归你了。', lower: '不撤。|落子无悔。|你要是敢截图，我就……算了。截吧。', hand: '数。|我给你十个数，换作别人，一个都没有。|……七。你跳过了七。不许，再数一遍，慢一点。', talk: '语音 1:30|商业机密，听后即焚。|里面有一句求你，我只说一次。你最好听清楚了。', hold: '你知道我最恨什么吗。|延期交付。|可是你这么说的时候，我居然觉得……很好。真是疯了。',
+          meet: '没有正装，没有高跟鞋。顾言赤着脚，穿着你落下的那件外套，头发随便挽着，正靠在那里等你。她抬起眼，第一次没有先看表：“今天没有价格，”她说，“你想要什么，直接拿。”', start: '你抱起她，她轻得让你意外，两只手自然而然地环了上来。平日里那些锋利的话，一句也没有了，她只是把嘴唇贴在你的颈侧，一遍一遍地，低声念你的名字，像念一笔终于对上了的账。' }],
+        xu: [{
+          first: '紧急线报。|目标人物，也就是你，已经两个小时没有出现在我的视线里了。|请立即说明去向。', open: '在写稿。标题是《论某人为什么还不发消息》。|撤稿了，你发了。', miss: '收到，来源可靠。|我这边也有一条，未经证实：本人心跳过快，原因不明。', tease: '我有完整的笔记。|日期，地点，你说过的每一句混账话。|关键段落我涂黑了。涂得我脸红。',
+          wear: '作为物证，保存在密封袋里。|我每天检查一次封条。|好吧，两次。好吧，每次检查，都会拆开。', photo: '第二期。订户只有一个人。|不许转载。', lower: '太亮了，会暴露拍摄地点！|撤了。|……你别光笑，你先说，好看不好看。', hand: '你知道让我闭眼，等于让我缴械吧。|闭了。|没有人靠近。只有你。怎么到处都是你。', talk: '好，独家专访，只此一次。|问：你想要什么。答：想要他把门反锁。|问：然后呢。答：然后，本报记者，失去了客观立场。', hold: '你这是新闻管制！|我抗议。|抗议无效是吧。行，我忍，我把它写成连载，明天当面念给你听，羞死你。',
+          meet: '许诺坐在暗处，膝上摊着笔记本，头也不抬：“姓名。”你报了。“来这里做什么。”你说，来见你。她的笔停住了，合上本子，嘴角压也压不下去：“……口供属实。放行。”', start: '“例行搜身，”她把你推到墙边，两只手从你的肩膀一路往下，越搜越慢，越搜越不像话，最后停在那里，抬起头来看你，声音发紧，“发现可疑物品。……我得，深入调查。”' }, {
+          first: '我没有看走廊。|我没有检查锁。|我坐在这里，满脑子都是你，来个贼把我偷走，我都不会发现。', open: '在想头条。|想了十个标题，每一个的主语都是你，谓语都不能见报。', miss: '你敢等？|我这一天看了一百四十次手机。我有截图为证。', tease: '这次没有计划，没有退路，没有假名。|我就是要明目张胆地折腾你。',
+          wear: '风衣，脱了。|挂在门把手上了，就当是请勿打扰。|你别以为我里面还有什么。', photo: '这次我没有裁掉脸。|你要是出卖我，我就完了。|我知道你不会。', lower: '不撤了。|我这辈子撤过那么多稿子，就这一篇，我想让它留着。', hand: '你数。我不看门，不听声音，只听你。|一。|……六。你声音怎么也抖了？好，那就一起抖。', talk: '语音 2:03|没有变声，没有杂音处理。|从头到尾，都是我本人。你可以拿去当证据，证明我爱上了一个混蛋。', hold: '好。|没有讨价还价，奇怪吧。|因为我知道，你说了明天，就会有明天。这件事，我以前谁都没有信过。',
+          meet: '门是开着的。许诺背对着门口坐着，这在从前是绝不可能的事。她听见你的脚步，没有回头，也没有去摸口袋：“我知道是你，”她说，肩膀松松地垂着，“别人走路，没有你这么让我心烦。”', start: '你从身后抱住她，她往后一仰，把整个后背都交给了你。“门没有锁，”她反手勾下你的头，气息热得像刚刚跑过一场，“锁不锁，随便吧。我现在，只怕你停下来。”' }],
+        jiang: [{
+          first: '你听。|（一段十秒的琴声）|最后一个音我没有弹完。你知道该怎么补上。', open: '在给琴弦上油。|手指滑滑的，忽然就想到你了。……我说的是琴油。', miss: '我听见了。|就在你发过来之前，我的弦自己响了一下。', tease: '记得你喘气的地方。|我在谱子上，都标了换气记号。|排练的时候，她们问我，这里为什么要停这么久。',
+          wear: '在，我穿着呢。|每一道皱褶我都舍不得抚平。它们是你写的，我看得懂。', photo: '我把琴弓也拍进来了一点点。|它也想你。', lower: '啊，太亮了，像舞台上的追光。|我一到光底下，就会忍不住想表演……|撤回啦。这一场，不公开售票。', hand: '闭上眼睛，我的耳朵就会变得很灵。|我听见你在解我的扣子。一颗，一颗。|是心跳？那么响的，原来是我自己。', talk: '想要你从很弱很弱开始。|想要你在我最想要的时候，慢下来。|然后，渐强。一直渐强。写不下去了，谱纸不够了。', hold: '休止符，要休到明天吗？|好长的一个休止符。|我会在里面，把你默唱一整夜的。',
+          meet: '还没有走近，就听见她在哼那段没有弹完的调子，哼到最后，总是悬在同一个地方。你走过去，在她耳边把那个音补上了。江晚的声音断了，她慢慢地转过来，眼眶微微地红：“……就是这个音。”', start: '她捉住你的手，引着它从自己的后颈慢慢滑下去，像教人认谱。“这里是引子，”她轻轻颤了一下，“这里，主题。这里……”她不再说了，仰起脸来，把剩下的都交给了你的嘴唇。' }, {
+          first: '我睡不着。不是，我不想睡。|身体里有一支曲子，它不肯停。|只有你按得住它。你来按住它，好不好？', open: '在等你。|不弹琴，不写谱，什么都不做，就只是等你。原来等待，也可以是满满的。', miss: '不许只是想。|我的每一根弦都调好了，松一分嫌低，紧一分嫌高，就等你的手。', tease: '今天不许你看谱。|我要你闭着眼睛，全凭记性。弹错一个音，就罚你，从头再来。',
+          wear: '裙子滑下去了，声音很轻，像翻过一页谱子。|下一页，是空白的。|你来写。', photo: '我把台灯放在身后，这样，你就能看见我的轮廓了。|像不像一把琴？', lower: '留着吧。|我以前总担心，被人看见会弹错。|现在我只担心，你看得不够久。', hand: '你数拍子，我跟着。|一，二，三……|你的四拍怎么这么长。我快要，抢拍了。', talk: '语音 3:20|没有伴奏。|是我第一次，不修，不剪，把自己完完整整地唱完。', hold: '你真坏。|停在属七和弦上，明明知道，它是一定要解决的。|明天，你要亲手解决它。',
+          meet: '没有琴，也没有灯，只有江晚站在微光里，头发披着，两只手空空地垂在身侧。“今天我什么乐器都没有带，”她朝你走过来，一步一步，脚步声和你的心跳叠在一起，“因为我就是。”', start: '她先吻了你，又深又长，好像要把这一整天的寂静全都还给你。分开的时候，她含着泪笑了，把你的两只手按在自己腰侧，那道弧线刚好合掌：“来吧，”她说，“别怕弹坏我。”' }],
+        su: [{
+          first: '喂！|三秒钟之内不回我，老娘就去你房里偷你的裤子！|三！二！……已经偷了。', open: '数钱呢。|数到一百二十，就忘了，全赖你那张脸突然冒出来。', miss: '哟哟哟，黏人精。|……再黏一会儿。老娘还没黏够。', tease: '记得啊！你求饶的样子，我能笑一年！|什么？求饶的是我？|放屁！那叫……那叫战术性认输！',
+          wear: '在呢，扣子崩掉两颗，我愣是没缝。|留着，天凉了拿出来瞅一眼，比喝酒暖和。', photo: '新鲜出炉！趁热！|凉了可就没这个味儿了。', lower: '好嘞，灯给你开了！|哎不对，连上回掐的那块儿都照出来了，不成不成，撤了撤了！|你下手也太狠了，哼。', hand: '成，闭眼。|一闭眼你就上来了，跟真的似的，沉甸甸的。|哎哟。你、你在我脑子里，也这么不老实。', talk: '想要你把我扛走！|想要你堵住我这张嘴，用啥都成！|想要……哎呀，怎么越说，腿越软了呢。', hold: '憋着？又憋着？！|上回那坛还没找你算账呢！|行，记两坛，外加一碟花生米。',
+          meet: '苏棠不知道从哪儿翻出一条你的裤子，套在自己身上，裤腰大得要用手提着，正学你走路的样子，学得摇摇晃晃。一回头看见你，也不躲，反而一叉腰：“还你？”裤子立刻就掉了下去，“……哎哟。”', start: '她低头看看地上的裤子，又看看你，哈哈大笑，笑到一半就被你拦腰抱了起来。“别、别闹，痒——”她捶着你的背，两条光溜溜的腿却老老实实地缠了上来，“行了行了，裤子还你，人你也一块儿拿走！”' }, {
+          first: '不跟你贫了。|我把店关了，灯也关了，酒也没喝。|我清醒得很。清清醒醒地，想你想得，浑身都疼。', open: '在给你留门。|从你走的那会儿，就一直留着呢。蚊子都放进来八只了。', miss: '那你倒是找我啊！|老娘这一天，摔了四个杯子，看谁都像你。', tease: '今天不耍花招，不灌你酒。|老娘就凭自己，把你拿下！|你就说，你怕不怕吧！',
+          wear: '脱啦。|外头那件，扔梁上去了。明儿还得找梯子够。|接着说呀，老娘身上，还有两件呢。', photo: '没摆姿势，没涂口红。|就是苏棠。你要是说不好看，我就再也不理你了。', lower: '不撤！撤什么撤！|我苏棠敢发就敢认！|……你、你慢慢看，我先去喝口凉水。', hand: '数吧，我听着呢。|一……哎你别用这个声儿数啊，要命了。|四！五！十！我数完了！你输了！', talk: '语音 0:49|前头三十秒是在骂你。|后头，后头你自己听吧。骂不动了。', hold: '唉。|成。听你的。|你说怪不怪，搁从前，谁敢叫老娘等，我拿酒坛子砸他。',
+          meet: '桌上只摆了两副碗筷，一碗面，还冒着热气。苏棠系着袖子，难得安静地看着你：“先吃。”等你吃完最后一口，她把碗一推，绕过桌子，坐到你面前：“吃饱了吧，”她眼里的火慢慢烧了起来，“那该我了。”', start: '她没有笑，也没有闹，捧着你的头，认认真真地亲了下去，舌尖上有葱花的香。“我以前老怕冷清，所以才嚷嚷，”她贴着你的额头说，手已经扯开了自己的衣襟，“有你在，我就不用嚷了。”话是这么说，没过多久，她又嚷了起来。' }],
+        wen: [{
+          first: '打扰一下。|我正在写你的观察记录，写到“触感”这一栏，发现记忆已经不够用了。|需要复核。', open: '在整理笔记。|今天所有的人，都说了很多话。我一句也没有记住，因为我一直在等这个提示音。', miss: '嗯，分离焦虑。|两个人同时出现，就不需要治疗了。需要的是见面。', tease: '细节都在。|你想听时间顺序，还是，想听强度顺序？|按强度的话，要从最后讲起。',
+          wear: '我把它叠好，又打开，又叠好。|第三次的时候，我就直接穿上了。|很不专业，是不是？', photo: '光从左边来，所以右边的，要靠你自己想象。|我猜，你会想得比我拍得好。', lower: '我刚刚打开了灯，然后看见了镜子里的自己。|那个表情，我只在别人身上见过。|已撤回。请给我一点时间，认识她。', hand: '闭上眼睛。放松肩膀。|平时这些话，是我对别人说的。|现在是你的手，在对我说。……嗯，我听得很清楚。', talk: '我想要不被理解。|不要你问我感觉怎么样，不要你等我准备好。|我想要你，把我想说的下一句话，堵回去。', hold: '你在练习我。|没有关系，我愿意被你练习。|只是记录上，今晚这一栏，我会写：睡眠质量，极差。',
+          meet: '温以宁穿着那件被你弄皱的衣服，坐得很端正，膝上放着一个本子。你走近去看，“触感”那一栏空着，铅笔搁在旁边。她抬起头，把笔递给你：“当事人来了，”她微笑着，“那么，请你来填。”', start: '你没有接那支笔，用手指在她的手臂上写。写到第三个字，她就不再笑了，呼吸跟着你的笔画走，一会儿长，一会儿短。“写了什么？”她闭着眼问。你说，猜。她握住你的手指，把它含进了唇间，算是回答。' }, {
+          first: '今天我遇到一个病例。|症状是无法集中精神，体温偏高，反复查看手机。|是我。我不打算治。', open: '我在发呆。|我曾经以为，人不可能什么都不想。原来可以，只要把别的都换成你。', miss: '我知道。我也知道，你在等我先开口。|两个聪明人，浪费了一整天。我们笨一点吧。', tease: '这一次，我不预告，不解释，不观察。|你会看见一个，连我自己都没有见过的温以宁。',
+          wear: '高领的那件，脱了。|脖子忽然凉了，像是第一次，被人看见。|你想让我继续吗？说想，不要说，都可以。', photo: '我不知道这张好不好看。|我没有检查。拍完，就直接发给你了。这对我来说，是天大的事。', lower: '好，不撤回。|让它留在那里，让我也留在那里，在你眼前，没有退路。|感觉……出乎意料地，自由。', hand: '你来数。我把控制权，交给你。|三。四。|数到几了？我听不见数字了，我只听得见你。', talk: '语音 2:41|没有一句完整的话。|我听了一遍，差点认不出那是我。然后，我又听了一遍。', hold: '好。|从前我会分析，你为什么要这样要求我。|现在我只想问，明天，是几点？',
+          meet: '温以宁把所有的书都合上了，眼镜也不知道放到了哪里。她眯着眼睛看你走近，看不清，就伸出手来，摸到你的脸，才安心地笑了：“我现在什么都看不清，”她说，“这样很好。剩下的，都用摸的。”', start: '她的手指从你的眉骨开始，一点一点地往下读，读得比任何一本书都慢。读到嘴唇，她忽然没有了耐心，自己吻了上来，长发散开，像一场憋了很久的雨，“不读了，”她含糊地说，“直接，给我结局。”' }],
+        lu: [{
+          first: '例行通讯。|一切正常。|除了我。', open: '在擦枪。|擦了四遍。教官说，心里有事的人，才擦这么多遍。', miss: '分离时长：十九分钟。|警戒等级：上调。|（我也是。）', tease: '全程有记录。|你的战术很有效，我全线溃败。|申请复盘。申请实地复盘。',
+          wear: '制服，左肩，有你的指甲印。|按条例应该更换。|我申请了保留，理由写的是：战损，光荣。', photo: '侦察照片，第二张。|目标距离：太远了。', lower: '照明弹已发射。|……完了，暴露了。全体撤退。|你刚才那三秒，笑了没有？老实回答。', hand: '闭眼，是哨兵的大忌。|闭上了。|你在我身后。我没有回头。我让你过来了。', talk: '是。汇报需求。|需求一，你的手。需求二，你的重量。|需求三，不要对我太客气。我很结实。', hold: '明白。|今晚加练，五公里，十公里，十五公里。|跑到腿断，也会往你的方向跑。',
+          meet: '陆昭立正站着，面前的地上用粉笔画了一个圈，圈里面写着：指定位置。你站了进去，刚刚好。她绷着脸，向前一步，也站了进来，圈就显得太小了：“……设计缺陷，”她低声说，“我故意的。”', start: '“复盘开始，”她抓住你的手，按在自己左肩那道印子上，“上次，从这里突破。”她领着你往下走，一处一处，报得清清楚楚，直到声音自己乱了队形，“然后是……这里……别管顺序了，直接，总攻。”' }, {
+          first: '不是例行通讯。|没有理由。没有事由。|陆昭想你。报告完毕。', open: '在你门口。|站了二十分钟，又走开了。怕你还没有想我。', miss: '你应该拉警报的。|不管多晚，多远，我都会第一个到。', tease: '今天我不请示了。|今天，你归我指挥。|第一条命令：不许你先忍不住。',
+          wear: '武装带，卸了。|落在地上的时候，声音很响。|继续吗？……我自己来。我想自己来。', photo: '这张不是侦察照片。|是投降书。', lower: '不撤退。|我守了那么多年的防线，今天，自己打开的。|你进来看吧。', hand: '你来喊口令。|一。……二。|我的身体，现在只认得你的口令了。', talk: '语音 1:05|我从来没有让人听过，这样的声音。|连我自己，都是第一次听见。', hold: '是。|……不是。|是。我服从。但是请你知道，这个“是”字，我咬着牙写了三遍。',
+          meet: '没有制服，没有武器。陆昭穿着一件最普通的旧汗衫，坐在那里，看见你，下意识想要站起来立正，又慢慢地坐了回去，拍了拍身边的位置。“今天，”她有些生疏地笑了一下，“我不站岗了。”', start: '你吻她手上的茧，一个一个地吻过去。她看了很久，忽然一把将你带倒，自己翻身压上来，眼睛亮得像夜里的火：“我保护过很多人，”她说，声音抖得厉害，动作却没有一点犹豫，“只有你，我想占为己有。”' }]
+      };
+      const CHAT_SAY = {
+        miss: ['在想你。', '刚分开，就又想你了。', '我一整天都在等你找我。'], tease: ['在想你上次没说完的那句话。', '上一次的事，你还记得多少？', '说吧，又想怎么折腾我？'],
+        photo: ['给我看一眼。', '再拍一张给我。', '这次，拍你最想让我看的。'], wear: ['你现在穿着什么？', '我弄皱的那件，还在吗？', '听我的，脱一件。'],
+        hand: ['把手放在我碰过的地方。', '闭上眼睛，当作是我。', '慢一点，等我数到十。'], lower: ['再低一点。', '灯开亮一点。', '这张，别撤回。'],
+        come: ['我现在就过去。', '我现在就过去。', '等着，我这就来。'], talk: ['别过来，就这样说给我听。', '念给我听，你现在想要什么。', '不许打字，发语音。'], hold: ['忍着，今晚不许。', '忍着，今晚不许。', '忍着，今晚不许。']
+      };
+      function chatLine(id, set, k) { return (set && CHAT_MORE[id][set - 1][k]) || CHAT[id][k]; }
+      // 亲近越深，可聊的越多；优先没听过的，再轮着来
+      function chatSet(c, low) {
+        const top = [0, 1, 1, 2][bondTier(c.id)], seen = c.chatSeen || {};
+        let best = top;
+        for (let s = top; s >= Math.min(low, top); s--) if ((seen[s] || 0) < (seen[best] || 0)) best = s;
+        c.chatSeen = Object.assign({}, seen, { [best]: (seen[best] || 0) + 1 });
+        return best;
+      }
+      // 熟了以后，她会先发来
+      function raiseChat() {
+        state.chat = null;
+        if (liveInvite() || liveEnvy() || state.arrival || Math.random() >= 0.45) return;
+        const pool = state.characters.filter(c => bondTier(c.id) >= 1 && c.trust >= 60 && chatReady(c) && !(state.threat && state.threat.id === c.id) && c.id !== state.lastChat);
+        if (!pool.length) return;
+        const c = pool[Math.floor(Math.random() * pool.length) % pool.length], set = chatSet(c, 1);
+        c.chatKey = phaseIndex(); state.lastChat = c.id; state.chat = { id: c.id, key: c.chatKey, step: 1, set };
+        chatLine(c.id, set, 'first').split('|').forEach(x => pushIncomingDm(c.id, x));
+        state.dmThreads[c.id].unread = 1; addLog('【私聊】' + c.name + '先发来了消息。', 'info');
+      }
       const CHAT_PICK = {
         1: [['miss', '在想你。', '+信任'], ['tease', '在想你上次没说完的那句话。', '+依赖']],
         2: [['photo', '给我看一眼。', ''], ['wear', '你现在穿着什么？', '+依赖']],
@@ -5282,50 +5367,51 @@
       function startChat(id) {
         const c = getChar(id);
         if (!c || !chatReady(c) || !advanceMinutes(5)) return;
-        c.chatKey = phaseIndex(); state.chat = { id, key: c.chatKey, step: 1 };
+        c.chatKey = phaseIndex(); const set = chatSet(c, 0); state.chat = { id, key: c.chatKey, step: 1, set };
         sayMine(id, '在做什么？'); addLog('【私聊】你给' + c.name + '发了一条消息。', 'info');
-        sayLater(id, CHAT[id].open.split('|'));
+        sayLater(id, chatLine(id, set, 'open').split('|'));
       }
       function chatSay(k) {
         const h = liveChat(); if (!h) return;
-        const c = getChar(h.id), L = CHAT[h.id], th = state.dmThreads[h.id];
+        const c = getChar(h.id), set = h.set || 0, L = CHAT[h.id], say = x => chatLine(c.id, set, x).split('|'), th = state.dmThreads[h.id];
         if (th.pending && th.pending.length) return;
         if (k === 'bye') { sayMine(c.id, '先聊到这里。早点歇着。'); state.chat = null; gainTrust(c, 2); saveState(); renderUI(); return; }
         const line = Object.values(CHAT_PICK).flat().find(x => x[0] === k); if (!line) return;
         if (k === 'come' && !advanceMinutes(5)) return;
-        sayMine(c.id, line[1]);
+        sayMine(c.id, CHAT_SAY[k][set]);
         if (k === 'miss') gainTrust(c, 4); else if (k !== 'come' && k !== 'hold') gainDep(c, k === 'talk' ? 10 : 5);
         let out;
         if (k === 'photo') {
-          h.photo = true; out = [{ text: '照片', pic: c.id }, ...L.photo.split('|')];
+          h.photo = true; out = [{ text: '照片', pic: c.id }, ...say('photo')];
           const s = chatPeeker(c);
           if (s && Math.random() * 100 < s.risk) {
             gainAlert(s.w, 8); c.alert = clamp100(c.alert + 5); bumpRumor(4, s.w.name + '看见了她的屏幕');
             addLog('【私聊】' + s.w.name + '看见了' + c.name + '的屏幕。', 'warn'); out.push(...L.caught(s.w.name).split('|'));
           }
-        } else if (k === 'lower') out = [{ text: '对方撤回了一张照片', gone: true }, ...L.lower.split('|')];
+        } else if (k === 'lower') out = [set === 2 ? { text: '照片', pic: c.id, near: true } : { text: '对方撤回了一张照片', gone: true }, ...say('lower')];
         else if (k === 'come') {
           const zones = INVITE_ZONES[c.id].filter(z => ROOMS[z] && z !== state.player.zone), z = zones[state.night % zones.length];
           state.characters.filter(o => o.id !== c.id && o.zone === z && !o.restrained && !o.following).forEach(o => { o.zone = z === 'living' ? 'garden' : 'living'; });
           c.zone = z; c.tipZone = null; c.following = false;
-          state.lastInvite = c.id; state.invite = { id: c.id, zone: z, knock: false, done: false, chat: true };
+          state.lastInvite = c.id; state.invite = { id: c.id, zone: z, knock: false, done: false, chat: set + 1 };
           addLog('【私聊】' + c.name + '去' + ROOMS[z].name + '等你了。', 'info'); out = L.come(inviteZoneName(z)).split('|');
-        } else { out = L[k].split('|'); if (k === 'hold') state.denied = c.id; }
+        } else { out = say(k); if (k === 'hold') state.denied = c.id; }
         if (h.step === 4) { state.chat = null; if (k === 'talk') addMemory(c.id, '她隔着屏幕，把想你的样子说给你听。'); } else h.step += 1;
         checkEvolution(c); if (h.step > 1) vibrate([15, 40, 15]);
         sayLater(c.id, out);
       }
       function chatOptions(h) {
-        const c = getChar(h.id), s = chatPeeker(c), photo = CHAT_PICK[2][0], seen = s ? s.w.name + '在旁边 · ' + s.risk + '% 被看见' : '+依赖';
-        let list = CHAT_PICK[h.step].slice();
+        const c = getChar(h.id), s = chatPeeker(c), photo = ['photo', CHAT_SAY.photo[h.set || 0], ''], seen = s ? s.w.name + '在旁边 · ' + s.risk + '% 被看见' : '+依赖';
+        const set = h.set || 0;
+        let list = CHAT_PICK[h.step].map(x => [x[0], CHAT_SAY[x[0]][set], x[0] === 'lower' && set === 2 ? '+依赖' : x[2]]);
         if (h.step === 3 && !h.photo) list[1] = photo;
         if (h.step === 4 && (state.phase !== 'night' || state.denied)) list = list.slice(0, 2);
         return [...list.map(x => x[0] === 'photo' ? [x[0], x[1], seen] : x), ['bye', '先聊到这里', '']];
       }
       // 照片只露出一角：灯影里的下颌、颈与肩
-      function artSnap(id) {
+      function artSnap(id, near) {
         return '<svg viewBox="0 0 200 220" role="img" aria-label="一张只露出一角的剪影"><defs><radialGradient id="sn_' + id + '" cx=".72" cy=".3"><stop offset="0" stop-color="#e8c48c"/><stop offset=".5" stop-color="#8d6340"/><stop offset="1" stop-color="#1f1612"/></radialGradient></defs><rect width="200" height="220" fill="url(#sn_' + id + ')"/>' +
-          '<g fill="#0c0a09" transform="translate(84 30) rotate(-9) scale(1.5)"><path d="' + PROFILE + '"/>' + HAIR[id] + '</g></svg>';
+          '<g fill="#0c0a09" transform="' + (near ? 'translate(74 44) rotate(-30) scale(1.62)' : 'translate(84 30) rotate(-9) scale(1.5)') + '"><path d="' + PROFILE + '"/>' + HAIR[id] + '</g></svg>';
       }
 
       function summonViaDm() {
@@ -5714,7 +5800,7 @@
         applyRuleEffects();
         raiseCravings();
         raiseThreat();
-        raiseInvite();
+        raiseInvite(); raiseChat();
         Object.keys(state.hiddenCache || {}).forEach(zid => {
           if (!state.hiddenCache[zid] || zid === 'room_player' || !ROOMS[zid] || !ROOMS[zid].owner) return;
           const owner = getChar(ROOMS[zid].owner);
@@ -6130,7 +6216,7 @@
           const row = document.createElement('div');
           row.className = m.from === 'me' ? 'msg me' : 'msg';
           if (m.gone) { row.className = 'msg gone'; row.textContent = m.text; return row; }
-          if (m.pic && ASSETS.chars[m.pic]) { const fig = row.appendChild(document.createElement('div')); fig.className = 'snap'; fig.innerHTML = artSnap(m.pic); if (stamp) row.appendChild(document.createElement('small')).textContent = m.time; return row; }
+          if (m.pic && ASSETS.chars[m.pic]) { const fig = row.appendChild(document.createElement('div')); fig.className = 'snap'; fig.innerHTML = artSnap(m.pic, m.near); if (stamp) row.appendChild(document.createElement('small')).textContent = m.time; return row; }
           const say = row.appendChild(document.createElement('p')); say.style.whiteSpace = 'pre-line'; say.textContent = m.text;
           if (stamp) row.appendChild(document.createElement('small')).textContent = m.time;
           return row;
