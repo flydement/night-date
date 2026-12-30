@@ -170,7 +170,8 @@
       function storyOf(c) { return (state.stories && state.stories[c.id]) || { step: 0, picks: [], at: -1 }; }
       function storyReady(c) {
         const s = storyOf(c);
-        return s.step < 3 && s.at !== phaseIndex() && c.trust >= STORY_NEED[s.step] && c.alert < 60 && !c.restrained && !openDebts(c.id).length;
+        const fresh = freshBoost(c) > 1;
+        return s.step < 3 && (fresh || s.at !== phaseIndex()) && c.trust >= STORY_NEED[s.step] && c.alert < 60 && !c.restrained && !openDebts(c.id).length;
       }
       function storyHint(c) {
         const s = storyOf(c);

@@ -288,8 +288,9 @@
           const pr = CHAR_PRIVATE_ROOMS[c.id];
           const mems = (state.memories && state.memories[c.id]) || [];
           const memHtml = mems.length ? '<p class="note" style="margin-top:4px">' + mems.slice(0, 2).map(m => '· ' + m).join('<br>') + '</p>' : '';
+          const fresh = freshBoost(c) > 1 ? ' <span class="brass">初来乍到</span>' : '';
           return '<div class="item" style="align-items:flex-start"><button type="button" class="face" data-portrait="' + c.id + '" aria-label="查看' + c.name + '立绘"><img class="face" src="' + ASSETS.chars[c.id] + '" alt="" /></button><div><h3>' + c.name + '<small>' + c.role + ' · ' +
-          (c.evolvedTrait ? c.trait + ' → ' + c.evolvedTrait : c.trait) + (pr ? ' · ' + pr.name : '') + '</small></h3><p>' + c.bio + '</p>' + memHtml + statsHtml(c) + (bondTier(c.id) ? '<p class="note" style="margin-top:4px">亲近 ' + bondOf(c.id).n + ' 次 · ' + BOND_NAMES[bondTier(c.id)] + '</p>' : '') + (storyOf(c).step ? '<button type="button" class="reread" data-reread="' + c.id + '">' + storyHint(c) + ' · 重读</button>' : '<p class="note" style="margin-top:4px">' + storyHint(c) + '</p>') + '<button type="button" class="reread" data-keep="' + c.id + '">回忆 ' + keepCount(c.id, kept) + ' / ' + KEEP.length + '</button></div></div>';
+          (c.evolvedTrait ? c.trait + ' → ' + c.evolvedTrait : c.trait) + (pr ? ' · ' + pr.name : '') + fresh + '</small></h3><p>' + c.bio + '</p>' + memHtml + statsHtml(c) + '<p class="note fate-hint" style="margin-top:4px">天亮以前 · ' + fateHint(c) + '</p>' + (bondTier(c.id) ? '<p class="note" style="margin-top:4px">亲近 ' + bondOf(c.id).n + ' 次 · ' + BOND_NAMES[bondTier(c.id)] + '</p>' : '') + (storyOf(c).step ? '<button type="button" class="reread" data-reread="' + c.id + '">' + storyHint(c) + ' · 重读</button>' : '<p class="note" style="margin-top:4px">' + storyHint(c) + '</p>') + '<button type="button" class="reread" data-keep="' + c.id + '">回忆 ' + keepCount(c.id, kept) + ' / ' + KEEP.length + '</button></div></div>';
         }).join('');
 
         const route = computeRouteEval();

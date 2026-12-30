@@ -215,7 +215,7 @@
         if (!g) return;
         const pos = roomCenter(g.zone, state.characters.length + 1);
         state.characters.push({ id: g.id, short: g.short, name: g.name, age: g.age, gender: '女', role: g.role, trait: g.trait, evolvedTrait: null, traitKey: g.traitKey, bio: g.bio,
-          zone: g.zone, following: false, restrained: false, trust: g.trust, dependency: g.dependency, alert: g.alert, intimacyCount: 0,
+          zone: g.zone, following: false, restrained: false, trust: g.trust, dependency: g.dependency, alert: g.alert, intimacyCount: 0, metAt: phaseIndex(),
           nx: pos.nx, ny: pos.ny, tx: pos.nx, ty: pos.ny, facing: 1, patrolCd: g.patrolCd });
         state.dmThreads[g.id] = { unread: 0, msgs: [], replied: false };
         pushIncomingDm(g.id, g.dm);
