@@ -701,7 +701,7 @@
         if (!g) return;
         const pos = roomCenter(g.zone, state.characters.length + 1);
         state.characters.push({ id: g.id, short: g.short, name: g.name, age: g.age, gender: '女', role: g.role, trait: g.trait, evolvedTrait: null, traitKey: g.traitKey, bio: g.bio,
-          zone: g.zone, following: false, restrained: false, trust: g.trust, dependency: g.dependency, alert: g.alert, intimacyCount: 0,
+          zone: g.zone, following: false, restrained: false, trust: g.trust, dependency: g.dependency, alert: g.alert, intimacyCount: 0, metAt: phaseIndex(),
           nx: pos.nx, ny: pos.ny, tx: pos.nx, ty: pos.ny, facing: 1, patrolCd: g.patrolCd });
         state.dmThreads[g.id] = { unread: 0, msgs: [], replied: false };
         pushIncomingDm(g.id, g.dm);
@@ -1062,6 +1062,8 @@
         p.levFilter = p.levFilter === 'mine' ? 'mine' : 'all';
         p.intenseTone = !!p.intenseTone;
         p.privateTalks = p.privateTalks && typeof p.privateTalks === 'object' && !Array.isArray(p.privateTalks) ? p.privateTalks : {};
+        // 新宾客刚到时记下相识的时段，用于前两段的相识加成；旧存档按登场夜晚推算
+        p.characters.forEach(c => { if (Number.isFinite(c.metAt)) return; const g = GUESTS.find(x => x.id === c.id); c.metAt = g ? g.night * 2 + 1 : 0; });
         p.discoveredClues = Array.isArray(p.discoveredClues) ? p.discoveredClues : [];
         p.records = Array.isArray(p.records) ? p.records : [];
         p.logs = Array.isArray(p.logs) ? p.logs : [];
@@ -2062,9 +2064,17 @@
       function tired(c) { return c.talkKey === phaseIndex() && c.talks > 1 ? 1 / 3 : 1; }
       // 一个时段里，关系只能走这么远：超出的部分只算四分之一，免得一晚就到头
       const PHASE_GAIN = { trust: 16, dep: 20 };
+      // 新登场的宾客前两个时段更容易升温；第 4、5 晚到来的人加成更高，补回相处时间
+      function freshBoost(c) {
+        const d = phaseIndex() - Number(c.metAt);
+        if (!Number.isFinite(d) || d < 0 || d > 1) return 1;
+        const g = GUESTS.find(x => x.id === c.id);
+        if (!g) return 1;
+        return g.night >= 4 ? 3 : 2;
+      }
       function paced(c, k, n) {
         if (c.gainKey !== phaseIndex()) { c.gainKey = phaseIndex(); c.gained = { trust: 0, dep: 0 }; }
-        const got = c.gained[k], free = Math.max(0, Math.min(n, PHASE_GAIN[k] * (recalls(c.id) ? 1.5 : 1) - got));
+        const got = c.gained[k], free = Math.max(0, Math.min(n, PHASE_GAIN[k] * (recalls(c.id) ? 1.5 : 1) * freshBoost(c) - got));
         c.gained[k] = got + n;
         return free + (n - free) * 0.25;
       }
@@ -6015,7 +6025,8 @@
       function storyOf(c) { return (state.stories && state.stories[c.id]) || { step: 0, picks: [], at: -1 }; }
       function storyReady(c) {
         const s = storyOf(c);
-        return s.step < 3 && s.at !== phaseIndex() && c.trust >= STORY_NEED[s.step] && c.alert < 60 && !c.restrained && !openDebts(c.id).length;
+        const fresh = freshBoost(c) > 1;
+        return s.step < 3 && (fresh || s.at !== phaseIndex()) && c.trust >= STORY_NEED[s.step] && c.alert < 60 && !c.restrained && !openDebts(c.id).length;
       }
       function storyHint(c) {
         const s = storyOf(c);
@@ -6233,6 +6244,28 @@
       }
 
       function openSheet(id) { document.getElementById(id).classList.remove('hidden'); }
+      // ===== 关系走向：不显示数值，只给一句她此刻的状态 =====
+      const FATE_HINTS = {
+        love: '她开始把「以后」说成「我们」。',
+        trust: '她愿意信你，却还在给自己留一条退路。',
+        cling: '她越来越难在你离开以后安下心。',
+        hurt: '她已经开始防着你，再这样下去，天亮时她会清算这一切。',
+        held: '她被困在这里。先恢复她的自由，别的都谈不上。',
+        far: '她仍然礼貌，但你们之间还隔着一层没有碰过的雨。'
+      };
+      function fateHint(c) {
+        if (c.restrained) return FATE_HINTS.held;
+        const kind = fateOf(c), debts = openDebts(c.id).length;
+        const crossed = state.records.some(x => x.type === 'transgression' && x.targetId === c.id);
+        if (kind === 'far' && !debts && !crossed) {
+          if (c.dependency >= 45) return '她在意你，却还不知道自己能不能信你。';
+          if (c.trust >= 45) return '她愿意让你靠近，但还没有把心事交出来。';
+          return FATE_HINTS.far;
+        }
+        if (kind === 'trust' && c.dependency >= 45) return '她信你，也在等你先说一句舍不得。';
+        if (kind === 'cling') return FATE_HINTS.cling;
+        return FATE_HINTS[kind];
+      }
       // 任何弹层打开时，宅内时间静止；返回键与 Esc 先关最上面一层
       const LAYERS = ['moment', 'sheetKeep', 'sheetAction', 'sheetSave', 'endingModal', 'nightReportModal'];
       function isOpen(id) { return !document.getElementById(id).classList.contains('hidden'); }
@@ -7138,8 +7171,9 @@
           const pr = CHAR_PRIVATE_ROOMS[c.id];
           const mems = (state.memories && state.memories[c.id]) || [];
           const memHtml = mems.length ? '<p class="note" style="margin-top:4px">' + mems.slice(0, 2).map(m => '· ' + m).join('<br>') + '</p>' : '';
+          const fresh = freshBoost(c) > 1 ? ' <span class="brass">初来乍到</span>' : '';
           return '<div class="item" style="align-items:flex-start"><button type="button" class="face" data-portrait="' + c.id + '" aria-label="查看' + c.name + '立绘"><img class="face" src="' + ASSETS.chars[c.id] + '" alt="" /></button><div><h3>' + c.name + '<small>' + c.role + ' · ' +
-          (c.evolvedTrait ? c.trait + ' → ' + c.evolvedTrait : c.trait) + (pr ? ' · ' + pr.name : '') + '</small></h3><p>' + c.bio + '</p>' + memHtml + statsHtml(c) + (bondTier(c.id) ? '<p class="note" style="margin-top:4px">亲近 ' + bondOf(c.id).n + ' 次 · ' + BOND_NAMES[bondTier(c.id)] + '</p>' : '') + (storyOf(c).step ? '<button type="button" class="reread" data-reread="' + c.id + '">' + storyHint(c) + ' · 重读</button>' : '<p class="note" style="margin-top:4px">' + storyHint(c) + '</p>') + '<button type="button" class="reread" data-keep="' + c.id + '">回忆 ' + keepCount(c.id, kept) + ' / ' + KEEP.length + '</button></div></div>';
+          (c.evolvedTrait ? c.trait + ' → ' + c.evolvedTrait : c.trait) + (pr ? ' · ' + pr.name : '') + fresh + '</small></h3><p>' + c.bio + '</p>' + memHtml + statsHtml(c) + '<p class="note fate-hint" style="margin-top:4px">天亮以前 · ' + fateHint(c) + '</p>' + (bondTier(c.id) ? '<p class="note" style="margin-top:4px">亲近 ' + bondOf(c.id).n + ' 次 · ' + BOND_NAMES[bondTier(c.id)] + '</p>' : '') + (storyOf(c).step ? '<button type="button" class="reread" data-reread="' + c.id + '">' + storyHint(c) + ' · 重读</button>' : '<p class="note" style="margin-top:4px">' + storyHint(c) + '</p>') + '<button type="button" class="reread" data-keep="' + c.id + '">回忆 ' + keepCount(c.id, kept) + ' / ' + KEEP.length + '</button></div></div>';
         }).join('');
 
         const route = computeRouteEval();

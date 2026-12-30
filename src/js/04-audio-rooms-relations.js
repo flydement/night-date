@@ -634,9 +634,17 @@
       function tired(c) { return c.talkKey === phaseIndex() && c.talks > 1 ? 1 / 3 : 1; }
       // 一个时段里，关系只能走这么远：超出的部分只算四分之一，免得一晚就到头
       const PHASE_GAIN = { trust: 16, dep: 20 };
+      // 新登场的宾客前两个时段更容易升温；第 4、5 晚到来的人加成更高，补回相处时间
+      function freshBoost(c) {
+        const d = phaseIndex() - Number(c.metAt);
+        if (!Number.isFinite(d) || d < 0 || d > 1) return 1;
+        const g = GUESTS.find(x => x.id === c.id);
+        if (!g) return 1;
+        return g.night >= 4 ? 3 : 2;
+      }
       function paced(c, k, n) {
         if (c.gainKey !== phaseIndex()) { c.gainKey = phaseIndex(); c.gained = { trust: 0, dep: 0 }; }
-        const got = c.gained[k], free = Math.max(0, Math.min(n, PHASE_GAIN[k] * (recalls(c.id) ? 1.5 : 1) - got));
+        const got = c.gained[k], free = Math.max(0, Math.min(n, PHASE_GAIN[k] * (recalls(c.id) ? 1.5 : 1) * freshBoost(c) - got));
         c.gained[k] = got + n;
         return free + (n - free) * 0.25;
       }
