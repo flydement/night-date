@@ -27,13 +27,22 @@
             ['留着，天亮后交给最信任的人', '全员信任 +2', { all: { t: 2 } }, 'open', '你把信折好，放进贴身的口袋。它会在天亮时变成一个答案，或者一个问题。']
           ] }
       ];
+      // 上一段选了什么，这一段开头就会被提起
+      const CHAPTER_RECALL = [
+        null,
+        { keep: '你想起昨天悄悄收起的那张请柬，口袋里的纸角硌得手心发痒。', open: '你想起昨天摊在餐桌上的请柬。有人到现在还不太敢看你的眼睛。' },
+        { keep: '你想起昨天蹲下看清的那串脚印。你知道的比别人多一点，也因此更不敢大意。', open: '你想起昨天敲响的铁门。那一声之后，宅里的人说话都轻了。' },
+        { keep: '你想起被涂出的压痕和那个没写完的名字，它一直在你脑子里转。', open: '你想起被你放回原处的记录本。你装作没有看过，可它好像也在看你。' },
+        { keep: '你想起那通什么也没说的来电。对面的呼吸声，你一直没有忘记。', open: '你想起自己报出名字的那一刻。“我知道是你。”这句话到现在还在耳边。' }
+      ];
       function chapterIndexFor(night) { return night - 2; }
       function startChapter() {
         if (state.phase !== 'day' || busy() || anyLayer()) return;
         const i = chapterIndexFor(state.night), ch = CHAPTERS[i];
         state.plot = state.plot || {};
         if (!ch || state.plot[i] !== undefined) return;
-        openingStep(artDoor(), ch.title, ch.text, ch.opts.map(([label, note, fx, flag, reply]) => [label, note, () => {
+        const prev = i > 0 ? state.plot[i - 1] : null, recall = prev && CHAPTER_RECALL[i] ? CHAPTER_RECALL[i][prev] : '';
+        openingStep(artDoor(), ch.title, (recall ? recall + '\n\n' : '') + ch.text, ch.opts.map(([label, note, fx, flag, reply]) => [label, note, () => {
           state.plot[i] = flag;
           if (fx.rumor) bumpRumor(fx.rumor);
           if (fx.all) state.characters.forEach(c => { if (fx.all.a) c.alert = clamp100(c.alert + fx.all.a); if (fx.all.t) gainTrust(c, fx.all.t); });

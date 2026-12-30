@@ -268,3 +268,91 @@ test('两人同在时出现双人机会，三种处理改变同盟分，每对�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('八人各有一段个人小线，发生在她常去的房间', async () => {
+  const { context, page, errors } = await freshPage();
+  const r = await page.evaluate(() => {
+    const t = window.__test, bad = [];
+    for (const [id, sc] of Object.entries(t.PERSONAL_SCENES)) {
+      if (t.HAUNTS[id] !== sc.zone) bad.push(id + ':zone');
+      if (!t.ROOMS[sc.zone]) bad.push(id + ':room');
+      for (const f of ['title', 'ask', 'wait']) if (!sc[f]) bad.push(id + ':' + f);
+      if (!sc.text('甲').includes('甲')) bad.push(id + ':name');
+    }
+    return { count: Object.keys(t.PERSONAL_SCENES).length, bad };
+  });
+  assert.equal(r.count, 8);
+  assert.deepEqual(r.bad, []);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('个人小线需要信任与不太高的警觉，只发生一次，两种做法结果不同', async () => {
+  const { context, page, errors } = await freshPage();
+  const r = await page.evaluate(() => {
+    const t = window.__test, s = t.st(), out = {};
+    const setup = (patch) => {
+      s.characters.forEach(c => { c.zone = 'garden'; c.restrained = false; c.following = false; });
+      const lin = s.characters.find(c => c.id === 'lin');
+      Object.assign(lin, { zone: 'study', trust: 50, dependency: 10, alert: 30, gainKey: -1, gained: { trust: 0, dep: 0 }, talks: 0 }, patch || {});
+      s.player.zone = 'study'; s.minutes = 0; s.negotiation = s.share = s.orders = null; s.personalSeen = {}; s.chanceRolls = null; s.chance = null;
+      return lin;
+    };
+    let lin = setup({ trust: 30 }); out.lowTrust = t.pickPersonal('study', [lin]);
+    lin = setup({ alert: 80 }); out.highAlert = t.pickPersonal('study', [lin]);
+    lin = setup(); out.ok = t.pickPersonal('study', [lin]) === lin;
+    out.wrongRoom = t.pickPersonal('garden', [lin]);
+    // ask vs wait
+    s.chance = { zone: 'study', charId: 'lin', personal: true, key: t.phaseIndex() };
+    t.renderUI(); document.getElementById('chanceBar').click();
+    out.title = document.getElementById('momentTitle').textContent;
+    out.choices = document.getElementById('momentChoices').children.length;
+    t.choosePersonal('ask'); const ask = [lin.trust, lin.dependency, lin.alert]; out.askSeen = s.personalSeen.lin;
+    lin = setup(); s.chance = { zone: 'study', charId: 'lin', personal: true, key: t.phaseIndex() };
+    t.choosePersonal('wait'); const wait = [lin.trust, lin.dependency, lin.alert];
+    out.waitHigherTrust = wait[0] > ask[0]; out.askHigherDep = ask[1] > wait[1]; out.waitLowerAlert = wait[2] < ask[2];
+    out.again = t.pickPersonal('study', [lin]);
+    out.minutes = s.minutes;
+    return out;
+  });
+  assert.equal(r.lowTrust, null);
+  assert.equal(r.highAlert, null);
+  assert.equal(r.ok, true);
+  assert.equal(r.wrongRoom, null);
+  assert.equal(r.title, '图纸角落的小字');
+  assert.equal(r.choices, 2);
+  assert.equal(r.askSeen, 'ask');
+  assert.equal(r.waitHigherTrust, true);
+  assert.equal(r.askHigherDep, true);
+  assert.equal(r.waitLowerAlert, true);
+  assert.equal(r.again, null);
+  assert.equal(r.minutes, 10);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('主线后一段会提起上一段的选择', async () => {
+  const { context, page, errors } = await freshPage();
+  const r = await page.evaluate(() => {
+    const t = window.__test, s = t.st(), out = {};
+    out.entries = t.CHAPTER_RECALL.length;
+    s.negotiation = s.share = s.orders = null; s.phase = 'day'; s.night = 3;
+    s.plot = { 0: 'keep' };
+    t.startChapter();
+    out.keep = document.getElementById('momentText').textContent.startsWith('你想起昨天悄悄收起的那张请柬');
+    document.getElementById('moment').classList.add('hidden');
+    s.plot = { 0: 'open' }; s.night = 3;
+    t.startChapter();
+    out.open = document.getElementById('momentText').textContent.includes('摊在餐桌上的请柬');
+    s.plot = {}; s.night = 2; document.getElementById('moment').classList.add('hidden');
+    t.startChapter();
+    out.first = document.getElementById('momentText').textContent.startsWith('清晨的门厅很冷');
+    return out;
+  });
+  assert.equal(r.entries, 5);
+  assert.equal(r.keep, true);
+  assert.equal(r.open, true);
+  assert.equal(r.first, true);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
