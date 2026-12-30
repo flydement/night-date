@@ -183,6 +183,7 @@
     .bar { display: flex; align-items: center; justify-content: space-between; min-height: 48px; font-size: 13px; color: var(--soft); } .bar button { min-height: 44px; color: var(--brass); }
     #dmThreadMessages { display: grid; align-content: start; gap: 14px; min-height: 180px; max-height: 42vh; overflow-y: auto; padding: 6px 0 18px; scrollbar-width: none; }
     .msg { max-width: 84%; justify-self: start; } .msg p { padding: 9px 14px; border-radius: 2px 14px 14px 14px; background: var(--raise); line-height: 1.65; } .msg small { font-size: 11px; color: var(--faint); }
+    #keepList .off { opacity: .5; } .reread + .reread { margin-left: 18px; }
     .msg.gone { justify-self: center; font-size: 12px; color: var(--faint); } .snap { width: 168px; border-radius: 2px 14px 14px 14px; overflow: hidden; } .snap svg { display: block; width: 100%; }
     .msg.me { justify-self: end; text-align: right; } .msg.me p { text-align: left; border-radius: 14px 2px 14px 14px; background: #3a332a; }
     .rule { border-top: 1px solid var(--line); }
@@ -400,6 +401,12 @@
     </div>
   </div>
 
+  <div id="sheetKeep" class="veil hidden">
+    <div class="sheet">
+      <div class="top"><div><h2 id="keepTitle"></h2><p id="keepNote" class="note" style="margin-top:2px"></p></div><button data-close-sheet="sheetKeep" type="button">关闭</button></div>
+      <div id="keepList"></div>
+    </div>
+  </div>
   <div id="sheetSave" class="veil hidden">
     <div class="sheet">
       <div class="top"><div><h2>菜单</h2><p id="menuSummary" class="note" style="margin-top:2px"></p></div><button data-close-sheet="sheetSave" type="button">关闭</button></div>
@@ -615,7 +622,7 @@
         study: [
           { x: '68%', y: '46%', label: '书架夹层', action: 'search' },
           { x: '42%', y: '55%', label: '黄铜台灯', action: 'dim_study' },
-          { x: '20%', y: '50%', label: '雨窗倒影', action: 'peek_hall' },
+          { x: '21%', y: '50%', label: '雨窗倒影', action: 'peek_hall' },
           { x: '73%', y: '29%', label: '旧收音机', action: 'take_noisebox' }
         ],
         basement: [
@@ -2139,17 +2146,20 @@
         for (let i = 0; i < 3; i++, k++) { const kind = WALK_KINDS[k % 3]; if (kind === 'pass' ? near.length : kind === 'ask' ? spots.length : true) break; }
         const kind = WALK_KINDS[k % 3], L = WALK[id], close = () => closeSheet('moment');
         c.walkAt = (k + 1) % 3; c.walkN = c.walkKey === phaseIndex() ? c.walkN + 1 : 1; c.walkKey = phaseIndex();
-        const show = (art, title, text) => { checkEvolution(c); saveState(); renderUI(); openingStep(art, title, text, [['继续往前走', '', close]]); };
-        const start = (dialogue, tension) => { close(); openedByHer(c, { tension, expr: '一路上都在忍', dialogue }); };
+        let intro = '';
+        const show = (art, title, text) => { keepsake(id, 'walk', ['pair', 2], intro + '\n\n' + text); checkEvolution(c); saveState(); renderUI(); openingStep(art, title, text, [['继续往前走', '', close]]); };
+        const start = (dialogue, tension) => { keepsake(id, 'walk', ['pair', 2], intro + '\n\n' + dialogue); close(); openedByHer(c, { tension, expr: '一路上都在忍', dialogue }); };
         const alone = others(c).length === 0;
         playTone('beat'); vibrate([20, 60, 20]); saveState();
         if (kind === 'corner') {
+          intro = L.corner;
           openingStep(artPair(id, 2), '转角', L.corner, [
             ['吻她', '+依赖', () => { gainDep(c, 8); show(artPair(id, 3), '转角', L.kiss); }],
             ['牵住她的手，接着走', '+信任', () => { gainTrust(c, 6); show(artPair(id, 1), '一起走', L.hand); }],
             ...(alone && c.trust >= 62 ? [['不走了，就是现在', '接着亲近', () => { addLog('【随行】你和' + c.name + '没能好好走完这段路。', 'info'); start(L.cant, 66); }]] : [])]);
         } else if (kind === 'pass') {
           const w = near[Math.floor(Math.random() * near.length)], risk = Math.min(65, Math.round(18 + w.alert * 0.35));
+          intro = L.pass(w.name);
           openingStep(artDoor(), w.name + '的门口', L.pass(w.name), [
             ['偏在这里停下，逗她', risk + '% 被听见', () => {
               const heard = Math.random() * 100 < risk;
@@ -2160,6 +2170,7 @@
             ['捂住她的嘴，快走', '+信任', () => { gainTrust(c, 6); show(artPair(id, 2), '溜过去了', L.hush); }]]);
         } else {
           const z = spots[Math.floor((state.night + c.walkN) % spots.length)];
+          intro = L.ask(ROOMS[z].name);
           openingStep(artPair(id, 1), '她拉住了你', L.ask(ROOMS[z].name), [
             ['听她的，跟她走', '5 分钟 · 接着亲近', () => {
               if (!advanceMinutes(5)) return;
@@ -2783,6 +2794,7 @@
         // 关掉画面不算检查过，回头还能再来
         const settle = (fn) => () => {
           if (!dueCheck(c) || !advanceMinutes(15)) return;
+          keepsake(id, 'vow', ['pair', 2], VOW[id].pub + '\n\n' + (c.vowSlip ? V.slip : V.kept[VOW_KEYS.indexOf(c.standing)]));
           c.checkKey = phaseIndex(); closeSheet('moment'); fn();
         };
         const near = (text, tension, expr) => openedByHer(c, { step: 2, tension: tension + (c.vowHeat || 0) * 6, expr, dialogue: text });
@@ -2885,13 +2897,14 @@
         } else if (move === 'allow') {
           if (o.stage !== 'edge') return;
           gainDep(char, 8 + (o.heat >= 80 ? 4 : 0)); gainTrust(char, 6); obeyUp(6); o.stage = 'after'; o.freed = true;
-          o.text = peakMoment(artThread(char.id), '你说，可以', P.allow) + ORDER_HEAT[char.id].yield; playTone('beat'); vibrate([30, 60, 30, 60, 60]);
+          keepsake(char.id, 'order', ['thread'], '三句她都照做了。她忍着，等你一句话。\n\n你说，可以。\n' + P.allow); o.text = peakMoment(artThread(char.id), '你说，可以', P.allow) + ORDER_HEAT[char.id].yield; playTone('beat'); vibrate([30, 60, 30, 60, 60]);
         } else if (move === 'deny') {
           if (o.stage !== 'edge' || o.heat < 60 || state.phase !== 'night') return;
-          gainDep(char, 10); obeyUp(12); o.stage = 'after'; o.denied = true; state.denied = char.id; o.text = P.deny; playTone('beat');
+          gainDep(char, 10); obeyUp(12); o.stage = 'after'; o.denied = true; state.denied = char.id; o.text = P.deny; keepsake(char.id, 'order', ['thread'], '三句她都照做了。她忍着，等你一句话。\n\n你说，今晚不许。\n' + P.deny); playTone('beat');
         } else if (move === 'carry') {
           if (o.stage !== 'edge' || o.heat < 80) return;
           addRecord('order', 'player', char.id, '对' + char.name + '下达了 ' + o.used.length + ' 次指令，默契 ' + (char.obey || 0) + '。');
+          keepsake(char.id, 'order', ['thread'], '三句她都照做了。她忍着，等你一句话。\n\n你没有回答，把她整个抱了起来。\n' + ORDER_HEAT[char.id].yield);
           state.orders = null; checkEvolution(char);
           openedByHer(char, { step: 2, tension: 88, expr: '还在等你的下一句', dialogue: '你没有回答，把她整个抱了起来。\n' + ORDER_HEAT[char.id].yield }); return;
         } else if (move === 'strict') {
@@ -3523,6 +3536,7 @@
           keep: '光照了过来，正好落在你扣着她腰的手上。\n' + by.name + '看了两秒，把手电关了。“……我什么都没看见。”谁都听得出，她看见了。\n' + L.keep,
           late: '你还没有想好，她先松开手，退了一步。光扫过来的时候，照见的只是两个恰好站在一起的人。'
         }[how];
+        keepsake(id, 'meet', ['pair', how === 'hide' ? 3 : 2], OPENING[id].near + '\n\n' + text);
         openingStep(artPair(id, how === 'hide' ? 3 : 2), { still: '没有被发现', hide: '窗帘后面', keep: '被看见了', late: '光扫过来了' }[how], text, [['继续', '', () => openingLure(id)]]);
       }
       function openingLure(id) {
@@ -3605,6 +3619,7 @@
         }
         gainTrust(c, x[3]); gainDep(c, x[4]); c.alert = Math.min(c.alert, 40);
         playTone('beat'); vibrate([20, 60, 20]);
+        if (part === 'second') keepsake(id, 'meet', ['pair', 2], L.turn + '\n\n' + x[2]);
         openingStep(artPair(id, part === 'first' ? 1 : 2), c.name, x[2], [['继续', '', part === 'first' ? () => openingStep(artPair(id, 2), c.name, L.turn, L.second.map((y, j) => [y[0], y[1], () => arrivalPick(id, 'second', j)])) : () => inviteFirst(id, L.title, L.lure, L.note, c.name + '约你去' + ROOMS[L.zone].name + '。')]]);
       }
 
@@ -3743,6 +3758,7 @@
           if (a.zone === c.zone && !a.restrained) a.zone = state.player.zone === 'living' ? 'garden' : 'living';
           a.alert = clamp100(a.alert + 4); a.trust = clamp100(a.trust - 2); shiftPair(c.id, a.id, -4);
         }
+        keepsake(c.id, 'envy', ['pair', 3], how === 'hug' ? ENVY[c.id].sulk(a.name) + '\n\n' + ENVY[c.id].hug : ENVY[c.id].tease(a.name) + '\n\n' + ENVY[c.id].stay(a.name));
         addLog('【醋意】' + c.name + '不想再听你解释了。', 'info');
         openedByHer(c, { envy: true, tension: 62, expr: '还带着一点气', dialogue: how === 'hug' ? ENVY[c.id].hug : ENVY[c.id].stay(a.name) });
       }
@@ -3751,6 +3767,7 @@
         const c = getChar(e.id);
         gainTrust(c, 8); gainDep(c, 4); c.alert = clamp100(c.alert - 8); checkEvolution(c);
         addLog('【醋意】你哄好了' + c.name + '。', 'info'); saveState(); renderUI();
+        keepsake(c.id, 'envy', ['pair', 2], ENVY[c.id].sulk(getChar(e.about).name) + '\n\n' + ENVY[c.id].coax);
         showMoment(artPair(c.id, 2), c.name, ENVY[c.id].coax, null, true);
       }
       function envyHold() {
@@ -3859,14 +3876,17 @@
         if (!v.knock && c.zone !== v.zone) return;
         if (inviteBlocked(v)) { showToast(c.name + '看了一眼旁边的人，没有说话', 'info'); return; }
         closeSheet('sheetAction');
-        showMoment(v.knock ? artDoor() : artPair(c.id, 1), c.name + (v.knock ? '来敲门了' : '在等你'), v.knock ? INVITE[c.id].door : v.first ? firstMeet(c.id).wait : v.chat ? chatLine(c.id, Number(v.chat) - 1, 'meet') : INVITE[c.id].wait, null, true);
+        showMoment(v.knock ? artDoor() : artPair(c.id, 1), c.name + (v.knock ? '来敲门了' : '在等你'), inviteText(v, c), null, true);
         momentOptions([[v.knock ? '让她进来' : '走过去', '15 分钟', () => acceptInvite(true)], ['什么也不做，抱着她', '20 分钟', () => acceptInvite(false)]]);
       }
+      function inviteText(v, c) { return v.knock ? INVITE[c.id].door : v.first ? firstMeet(c.id).wait : v.chat ? chatLine(c.id, Number(v.chat) - 1, 'meet') : INVITE[c.id].wait; }
       function acceptInvite(stay) {
         const v = liveInvite();
         if (!v || busy() || !advanceMinutes(stay ? 15 : 20)) return;
         const c = getChar(v.id);
         v.done = true; c.zone = v.zone; c.craving = false; c.tipZone = null; state.dmThreads[c.id].unread = 0;
+        const opened = v.chat ? chatLine(c.id, Number(v.chat) - 1, 'start') : v.kept ? ORDER_PLAY[c.id].come : v.first ? firstMeet(c.id).start : BOND[c.id].meet[Math.max(1, bondTier(c.id)) - 1];
+        if (!v.first) keepsake(c.id, 'invite', ['pair', stay ? 2 : 3], inviteText(v, c) + '\n\n' + (stay ? opened : INVITE[c.id].rest));
         document.getElementById('moment').classList.add('hidden');
         if (!stay) {
           gainTrust(c, 7); gainDep(c, 4); c.alert = clamp100(c.alert - 10); checkEvolution(c);
@@ -3874,7 +3894,7 @@
           saveState(); renderUI(); showMoment(artPair(c.id, 3), c.name, INVITE[c.id].rest, null, true); return;
         }
         addLog('这一次，是' + c.name + '先来找你的。', 'info');
-        openedByHer(c, { tension: v.kept ? 80 : v.chat ? 74 : 52, dialogue: v.chat ? chatLine(c.id, Number(v.chat) - 1, 'start') : v.kept ? ORDER_PLAY[c.id].come : v.first ? firstMeet(c.id).start : BOND[c.id].meet[Math.max(1, bondTier(c.id)) - 1] });
+        openedByHer(c, { tension: v.kept ? 80 : v.chat ? 74 : 52, dialogue: opened });
       }
       function declineInvite() {
         const v = liveInvite(); if (!v) return;
@@ -4691,6 +4711,7 @@
             const extra = [n.pace && ('节奏：' + actLabel(n.pace)), n.toy && ('道具：' + actLabel(n.toy)), n.scene && ('场面：' + actLabel(n.scene))].filter(Boolean).join(' · ');
             const peak = roomMoodLine() + '\n' + (n.envy ? '憋了很久的那口气，全化在你怀里了。\n' : '') + (extra ? extra + '\n' : '') + (n.sceneMood !== 'cool' && SCENE_AFTER[n.scene] ? SCENE_AFTER[n.scene] + '\n' : '') + (n.actMood === 'cool' || n.sceneMood === 'cool' ? '她到了，却像隔着一层没有化开的雨。\n' : '') + (n.found ? '你又回到她的' + findNamed(TOUCH, TOUCH_SECRET[char.id]).label + '。她早就在等。\n' : '') + ((n.sceneDone || []).length > 1 ? (n.scene === 'sm' ? '那个约好的词，她一直没有用上。' : n.sceneDone.includes('free') ? '她手腕上那圈浅红，成了今夜唯一的首饰。' : '带子还系着。她说，先别解。') + '\n' : '') + heatOf(char.id).peak;
             n.dialogue = (warm ? '她伏在你肩上，比刚才更近。\n' : '她伏在你肩上，很久没有说话，心跳还没有慢下来。\n') + pack.text;
+            if (n.act && n.actMood !== 'cool') keepsake(char.id, keepOf(char.id).first && bondTier(char.id) >= 3 ? 'deep' : 'first', ['lamp'], dayText(peak));
             if (state.momentsOff) n.dialogue = peak + '\n' + pack.text;
             else showMoment(artLampOut(char.id), '灯灭了', dayText(peak));
           } else if (n.step === 3 && willing(n) && n.act && n.actMood === 'cool') {
@@ -4773,6 +4794,62 @@
         saveState(); renderUI();
       }
 
+      // ===== 回忆：第一次经历的时刻，原样收起来；重新开始也不会丢 =====
+      const KEEP_KEY = 'night_date_keep_v1';
+      const KEEP = [
+        ['meet', '初遇', '开场或她到来的那一晚，不要错过'], ['first', '第一次', '情愿的亲近，张力到 70 再完成'], ['walk', '路上', '信任 55，只带她一个人同行'], ['photo', '她发来的照片', '私聊时，请她给你看一眼'],
+        ['invite', '她来找你', '放得开以后，去赴她的约'], ['bath', '水声里', '亲近之后抱着她，再一起去洗'], ['shirt', '你的衬衫', '亲近之后抱着她，拿衬衫给她穿'], ['roof', '栏杆边', '带她去天台展示'],
+        ['order', '等你允许', '三句指令，她都照做'], ['vow', '只有她懂', '立下私密约定，夜里去检查'], ['envy', '醋意', '她为别人赌气时，去找她'], ['deep', '离不开', '亲近满 4 次以后，再完成一次']
+      ];
+      const KEEP_ART = {
+        pair: (id, k) => artPair(id, k), lamp: id => artLampOut(id), steam: id => artSteam(id), thread: id => artThread(id),
+        roof: (id, pose, risk) => artRoof(risk, false, pose), snap: id => artSnap(id).replace('viewBox="0 0 200 220"', 'viewBox="0 10 200 190" preserveAspectRatio="xMidYMid slice"')
+      };
+      const KEEP_LETTER = {
+        lin: '你的抽屉里多了一卷图纸。展开来，是这座老宅，每一处你们待过的地方，都用铅笔轻轻地点了一盏灯。右下角的签名旁边，写着一行小字：\n“图纸上，原来只有房间。现在，它是一个家了。”', shen: '一本歪歪扭扭的手工册子，封面贴着一颗糖纸做的星星。每一页都是她画的你们，画得一点也不像，可是每一页上，两个小人都牵着手。最后一页写着：\n“展览名称：我喜欢的人。展期：永久。观众：只许你一个。”',
+        gu: '一份装订整齐的合同，条款全是空白，只有最后一页写了字，签了名，按了一枚口红印：\n“甲方顾言，将其全部，无偿转让予乙方。本协议不可撤销，不设期限，亦不接受任何形式的退还。”', xu: '一卷录音带，标签上写着：绝密。你放进机器里，听见一阵沙沙声，然后是她清嗓子的声音，和很久的沉默。\n“……测试，测试。我只说一遍啊。这是我这辈子，唯一一条不需要核实的消息：我爱你。完了。洗掉它。……算了，别洗。”',
+        jiang: '一页手抄的乐谱，墨迹有几处被水晕开了。没有标题，速度那一栏写着：像他走路那样。你不识谱，可是看到最后一小节，你认出来了，那个音符旁边，她写着：\n“这里，是你说话的声音。我把它放在了最后，这样，整首曲子就都在等它。”', su: '一坛酒，泥封上按着她的手印，坛子底下压着一张油乎乎的纸条，字大得快要写出去了：\n“老娘亲手酿的！不许偷喝！等你头发白了，牙掉了，咱俩再一块儿开！谁先走谁是孙子！”',
+        wen: '一个信封，里面是她一直不离身的那本观察记录。前面几十页，写满了冷静工整的字，越往后，字迹越乱，写得越少。最后一页只剩下一句：\n“观察结束。结论：我不需要理解这件事。我只需要，每天早上醒来的时候，你还在。”', lu: '一枚旧徽章，磨得很亮，是她从来不肯摘下来的那一枚。底下的卡片写得一笔一画，像刻上去的：\n“服役多年，护卫无数。现申请调往最后一个岗位：你身边。期限：终身。请批准。——陆昭”'
+      };
+      function loadKeep() {
+        try { const k = JSON.parse(localStorage.getItem(KEEP_KEY)); if (k && typeof k === 'object' && !Array.isArray(k)) return k; } catch (e) {}
+        return {};
+      }
+      function keepOf(id, all) { const k = (all || loadKeep())[id]; return k && typeof k === 'object' ? k : {}; }
+      function keepCount(id, all) { const k = keepOf(id, all); return KEEP.filter(x => k[x[0]]).length; }
+      function keepsake(id, slot, art, text) {
+        const all = loadKeep(), mine = keepOf(id, all);
+        if (mine[slot] || !text) return;
+        all[id] = Object.assign({}, mine, { [slot]: { n: state.night, d: state.phase === 'day', z: state.player.zone, art, text } });
+        try { localStorage.setItem(KEEP_KEY, JSON.stringify(all)); } catch (e) { return; }
+        addLog('【回忆】你记住了和' + getChar(id).name + '的「' + KEEP.find(x => x[0] === slot)[1] + '」。', 'info');
+      }
+      function openKeep(id) {
+        const all = loadKeep(), mine = keepOf(id, all), n = keepCount(id, all), box = document.getElementById('keepList');
+        document.getElementById('keepTitle').textContent = '和' + getChar(id).name + '的回忆';
+        document.getElementById('keepNote').textContent = n + ' / ' + KEEP.length + (n === KEEP.length ? ' · 她留了东西给你' : ' · 记下的是第一次，重新开始也还在');
+        box.innerHTML = '';
+        const row = (label, note, fn) => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'opt' + (fn ? '' : ' off'); b.disabled = !fn;
+          const a = b.appendChild(document.createElement('span')); a.textContent = label;
+          if (!fn) a.appendChild(document.createElement('small')).textContent = note; else b.appendChild(document.createElement('em')).textContent = note;
+          if (fn) b.addEventListener('click', fn);
+          box.appendChild(b);
+        };
+        if (n === KEEP.length) row('她留给你的', '打开', () => showMoment(artPair(id, 3), getChar(id).name + '留给你的', KEEP_LETTER[id], null, true));
+        KEEP.forEach(([k, label, hint]) => { const m = mine[k]; row(label, m ? keepWhen(m) : hint, m ? () => viewKeep(id, k) : null); });
+        openSheet('sheetKeep');
+      }
+      function keepWhen(m) { return '第 ' + (Number(m.n) || 1) + (m.d ? ' 天' : ' 晚') + (ROOMS[m.z] ? ' · ' + ROOMS[m.z].name : ''); }
+      function viewKeep(id, slot) {
+        const mine = keepOf(id), m = mine[slot], a = Array.isArray(m.art) ? m.art : [], draw = KEEP_ART[a[0]];
+        const next = KEEP.slice(KEEP.findIndex(x => x[0] === slot) + 1).find(x => mine[x[0]]);
+        showMoment(draw ? draw(id, ...a.slice(1)) : artPair(id, 1), KEEP.find(x => x[0] === slot)[1], keepWhen(m) + '\n\n' + m.text, next ? { label: '下一段', run: () => viewKeep(id, next[0]) } : null, true);
+        document.getElementById('btnMomentClose').textContent = '合上';
+        document.getElementById('moment').scrollTop = 0;
+      }
+
       // ===== 事后：她赖着不走。一起洗、穿走你的衬衫，然后又来招惹你 =====
       const AFTER = {
         lin: {
@@ -4839,7 +4916,7 @@
         if (!afterReady(n)) return;
         const asks = n.tempted && !n.answered;
         const tempt = () => { if (n.tempted) { n.dialogue = '她挨着你，谁也没有急着走。'; return; } n.tempted = true; n.dialogue = L.tempt; n.expr = '又来招惹你'; };
-        const then = (art, title, text, fn) => () => { fn(); checkEvolution(char); saveState(); renderUI(); openingStep(art, title, text, [['回到她身边', '', () => closeSheet('moment')]]); };
+        const then = (art, title, text, fn) => () => { fn(); keepsake(char.id, k, k === 'bath' ? ['steam'] : ['pair', 2], L[k] + '\n\n' + text); checkEvolution(char); saveState(); renderUI(); openingStep(art, title, text, [['回到她身边', '', () => closeSheet('moment')]]); };
         if (k === 'bath' && !n.bath && !asks) {
           if (!advanceMinutes(10)) return;
           n.bath = true; tempt(); playTone('beat');
@@ -4926,6 +5003,7 @@
         document.getElementById('momentTitle').textContent = title;
         document.getElementById('momentText').textContent = text;
         document.getElementById('momentChoices').innerHTML = '';
+        document.getElementById('btnMomentClose').textContent = '继续';
         document.getElementById('btnMomentClose').classList.remove('hidden');
         const mb = document.getElementById('btnMomentMore');
         mb.classList.toggle('hidden', !more);
@@ -5107,12 +5185,15 @@
         roofNext(char, run, '她没有躲', ROOF[char.id].bold + '\n窗后的人是' + who + '，站了很久，才把灯关掉。');
         run.watched = false;
       }
+      function roofKeep(char, run, text) { keepsake(char.id, 'roof', ['roof', run.pose, 40], ROOF[char.id].rail + '\n\n' + ROOF[char.id].show[run.show] + (text ? '\n\n' + text : '')); }
       function roofAfter(char, run) {
+        roofKeep(char, run, ROOF[char.id].after);
         closeSheet('moment');
         addLog('【天台展示】' + char.name + '把你拉进了水箱后面的阴影里。', 'info');
         openedByHer(char, { step: 2, tension: Math.min(92, 60 + run.show * 6 + run.used.length * 5 + (run.bold ? 8 : 0)), expr: run.bold ? '还在发抖，却在笑' : '头发上全是雨', dialogue: ROOF[char.id].after });
       }
       function roofCoat(char, run) {
+        if (run.pose !== 'coat') roofKeep(char, run, run.used.length ? ROOF[char.id][run.used[run.used.length - 1]] : '');
         gainTrust(char, run.used.length || run.show ? 6 : 3); char.alert = clamp100(char.alert - 5);
         addLog('【天台展示】你替' + char.name + '披好外套，一起下了楼梯。', 'info');
         playTone('ok'); closeSheet('moment'); saveState(); renderUI(); showToast('你替她披好外套，她靠了你一会儿', 'info');
@@ -5382,6 +5463,7 @@
         if (k === 'miss') gainTrust(c, 4); else if (k !== 'come' && k !== 'hold') gainDep(c, k === 'talk' ? 10 : 5);
         let out;
         if (k === 'photo') {
+          keepsake(c.id, 'photo', ['snap'], '“' + CHAT_SAY.photo[set] + '”\n\n' + say('photo').join('\n'));
           h.photo = true; out = [{ text: '照片', pic: c.id }, ...say('photo')];
           const s = chatPeeker(c);
           if (s && Math.random() * 100 < s.risk) {
@@ -5843,7 +5925,7 @@
 
       function openSheet(id) { document.getElementById(id).classList.remove('hidden'); }
       // 任何弹层打开时，宅内时间静止；返回键与 Esc 先关最上面一层
-      const LAYERS = ['moment', 'sheetAction', 'sheetSave', 'endingModal', 'nightReportModal'];
+      const LAYERS = ['moment', 'sheetKeep', 'sheetAction', 'sheetSave', 'endingModal', 'nightReportModal'];
       function isOpen(id) { return !document.getElementById(id).classList.contains('hidden'); }
       function disguised() { return isOpen('disguiseOverlay'); }
       function anyLayer() { return disguised() || document.getElementById('portrait').open || isOpen('ageGateModal') || LAYERS.some(isOpen); }
@@ -6146,6 +6228,8 @@
         showPortrait(list[(index + delta + list.length) % list.length].id);
       }
       document.getElementById('charDossierList').addEventListener('click', e => {
+        const keep = e.target.closest('[data-keep]');
+        if (keep) { openKeep(keep.dataset.keep); return; }
         const again = e.target.closest('[data-reread]');
         if (again) { rereadStory(again.dataset.reread, 0); return; }
         const button = e.target.closest('[data-portrait]');
@@ -6731,12 +6815,13 @@
           levList.appendChild(row);
         });
 
+        const kept = loadKeep();
         $('charDossierList').innerHTML = state.characters.map(c => {
           const pr = CHAR_PRIVATE_ROOMS[c.id];
           const mems = (state.memories && state.memories[c.id]) || [];
           const memHtml = mems.length ? '<p class="note" style="margin-top:4px">' + mems.slice(0, 2).map(m => '· ' + m).join('<br>') + '</p>' : '';
           return '<div class="item" style="align-items:flex-start"><button type="button" class="face" data-portrait="' + c.id + '" aria-label="查看' + c.name + '立绘"><img class="face" src="' + ASSETS.chars[c.id] + '" alt="" /></button><div><h3>' + c.name + '<small>' + c.role + ' · ' +
-          (c.evolvedTrait ? c.trait + ' → ' + c.evolvedTrait : c.trait) + (pr ? ' · ' + pr.name : '') + '</small></h3><p>' + c.bio + '</p>' + memHtml + statsHtml(c) + (bondTier(c.id) ? '<p class="note" style="margin-top:4px">亲近 ' + bondOf(c.id).n + ' 次 · ' + BOND_NAMES[bondTier(c.id)] + '</p>' : '') + (storyOf(c).step ? '<button type="button" class="reread" data-reread="' + c.id + '">' + storyHint(c) + ' · 重读</button>' : '<p class="note" style="margin-top:4px">' + storyHint(c) + '</p>') + '</div></div>';
+          (c.evolvedTrait ? c.trait + ' → ' + c.evolvedTrait : c.trait) + (pr ? ' · ' + pr.name : '') + '</small></h3><p>' + c.bio + '</p>' + memHtml + statsHtml(c) + (bondTier(c.id) ? '<p class="note" style="margin-top:4px">亲近 ' + bondOf(c.id).n + ' 次 · ' + BOND_NAMES[bondTier(c.id)] + '</p>' : '') + (storyOf(c).step ? '<button type="button" class="reread" data-reread="' + c.id + '">' + storyHint(c) + ' · 重读</button>' : '<p class="note" style="margin-top:4px">' + storyHint(c) + '</p>') + '<button type="button" class="reread" data-keep="' + c.id + '">回忆 ' + keepCount(c.id, kept) + ' / ' + KEEP.length + '</button></div></div>';
         }).join('');
 
         const route = computeRouteEval();
@@ -6756,6 +6841,7 @@
           '<div class="album-card"><b>夜末事件</b><strong>' + alb.events.length + ' / ' + NIGHT_EVENTS.length + '</strong></div>' +
           '<div class="album-card"><b>成就徽章</b><strong>' + badgeNames.length + ' / ' + BADGES.length + '</strong></div>' +
           '<div class="album-card"><b>她们的心事</b><strong>' + (alb.stories || []).length + ' / 24</strong></div>' +
+          '<div class="album-card"><b>回忆</b><strong>' + Object.keys(ASSETS.chars).reduce((s, id) => s + keepCount(id, kept), 0) + ' / 96</strong></div>' +
           '<div class="album-card"><b>终局路线</b><strong>' + alb.endings.length + ' 项</strong></div>' +
           '<div class="album-card full"><b>已解锁徽章</b><span>' + (badgeNames.length ? badgeNames.join(' · ') : '尚未解锁') + '</span></div>' +
           '<div class="album-card full"><b>过场剪影 · ' + alb.moments.length + ' 幕</b><span>' + (alb.moments.length ? alb.moments.join('、') : '尚未解锁') + '</span></div>' +
