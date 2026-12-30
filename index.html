@@ -1024,6 +1024,8 @@
         const near = p.bonds && typeof p.bonds === 'object' ? p.bonds : {};
         p.bonds = {};
         (p.characters || []).forEach(c => { const b = near[c.id]; p.bonds[c.id] = b ? { n: Math.max(0, Math.floor(Number(b.n)) || 0), last: b.last && typeof b.last === 'object' ? b.last : null } : { n: Number(c.intimacyCount) || 0, last: null }; });
+        const ev = p.envy, has = id => (p.characters || []).some(c => c.id === id);
+        p.envy = ev && has(ev.id) && has(ev.about) && ev.id !== ev.about && ['sulk', 'tease', 'share'].includes(ev.kind) ? { id: ev.id, about: ev.about, kind: ev.kind, at: Number(ev.at) || 0 } : null;
         const iv = p.invite;
         p.invite = iv && ASSETS.chars[iv.id] && (p.characters || []).some(c => c.id === iv.id) && ROOMS[iv.zone] ? { id: iv.id, zone: iv.zone, knock: !!iv.knock, done: !!iv.done } : null;
         p.afterglow = Array.isArray(p.afterglow) ? p.afterglow.filter(x => ASSETS.chars[x]) : [];
@@ -1347,9 +1349,11 @@
         const k = pairKey(a, b);
         state.pairShift[k] = Math.max(-40, Math.min(40, (state.pairShift[k] || 0) + delta));
       }
-      function checkJealousy(withIds) {
+      function checkJealousy(withIds, deep) {
+        if (deep) raiseEnvy(withIds[0]);
         const key = phaseIndex();
-        const jealous = state.characters.filter(c => !withIds.includes(c.id) && (c.craving || c.dependency >= 65) && c.jealousKey !== key);
+        const jealous = state.characters.filter(c => !withIds.includes(c.id) && (c.craving || c.dependency >= 65 || (state.envy && state.envy.id === c.id && state.envy.at === key)) && c.jealousKey !== key)
+          .sort((x, y) => (state.envy ? (y.id === state.envy.id) - (x.id === state.envy.id) : 0));
         jealous.slice(0, 1).forEach(c => {
           c.jealousKey = key;
           c.alert = clamp100(c.alert + 5);
@@ -1945,6 +1949,8 @@
           if (inTalk(c.id)) return;
           const inv = liveInvite();
           if (inv && inv.id === c.id && !inv.knock) return;
+          const env = liveEnvy();
+          if (env && env.id === c.id) return;
           // 门从里面反锁着，屋里的人不会自己离开
           if (c.zone === state.player.zone && state.lockedRooms[c.zone]) { c.tipZone = null; return; }
           c.patrolCd -= dt * speedMult;
@@ -3004,6 +3010,169 @@
       // 白天亲近时，文字里的“今晚”换成“今天”
       function dayText(s) { return state.phase === 'day' ? String(s).replace(/今晚/g, '今天') : s; }
 
+      // ===== 她们之间的醋意：赌气、当面撩你、干脆提出三个人 =====
+      // native 是她最常用的方式；n 为她在意的那个人
+      const ENVY = {
+        lin: { native: 'sulk',
+          sulk: n => '她在画图，听见你进来也没有抬头。纸上是一栋双人住的房子，她正把其中一扇门一笔一笔涂掉。“' + n + '来过吧，”她说，“你身上有她的味道。”',
+          tease: n => n + '还在旁边，林澈却忽然走过来，挽住你的手臂，把脸贴在你袖子上。她抖得厉害，也没有松开。“我也可以的，”她小声说，“别人能做的，我都量过了。”',
+          share: n => '她把' + n + '领到你面前，自己先低下头：“我画了很久，怎么画都少一个人。”她牵起你们两个的手，放在一起，“……三个人的图，我也会画。”',
+          hug: '你抱住她，铅笔滚到地上。她僵了一会儿，忽然反过来把你抱得很紧，牙齿轻轻磕在你锁骨上：“那你今天，把她碰过的地方，都让我重新量一遍。”',
+          coax: '你陪她把那扇门重新画了回去。她在门边添了一把很小的椅子，说是给你留的。', stay: n => '你没有推开她。' + n + '看见了，安静地带上门出去。门一合，林澈的膝盖就软了：“我刚才……是不是很坏？”她抬起头，眼睛里没有一点后悔。',
+          after: '她在你胸口用指尖描了一个框，很小，刚好写得下一个名字。“这里，”她说，“是我的。”', miss: '那扇门我涂掉了。不是生气，只是怕自己老往那里看。', chosen: '她点点头，慢慢松开你的袖子：“……我知道了。”', held: '林澈怔了怔，手指一根一根扣进你的指缝里，扣到最紧。' },
+        shen: { native: 'sulk',
+          sulk: n => '她裹着毯子背对你，声音瓮瓮的：“我没有不高兴。”过了一会儿，“就是你和' + n + '在一起的时候，我把一页书看了四十分钟。”',
+          tease: n => '她当着' + n + '的面坐到你腿上，坐得太急，差点滑下去，又赶紧搂住你的脖子。“我来了，”她对你说，眼睛却看着对面，“我先来的。”',
+          share: n => '她拉着' + n + '的衣角站在你面前，鼓了半天气：“我问过她了。她说可以。”说完又赶紧补一句，“我也可以。我想试试……不用轮流等你。”',
+          hug: '你连人带毯子一起抱住。她在里面挣了两下，伸出一只手，把你也拽了进去。毯子底下很黑，很热，她的唇找了一会儿才找到你：“不许想别人。”',
+          coax: '你把那一页念给她听，念了三遍。第三遍的时候，她转过身，把冰凉的脚塞进你怀里。', stay: n => '“那我先走啦。”' + n + '笑着退了出去。沈微还坐在你腿上，后知后觉地捂住脸：“我刚刚是不是当着别人的面……”你说是。她想了想，把手放下来，“那就再过分一点。”',
+          after: '她凑过来，在你颈侧很用力地亲了一口，退开看看那个印子，满意了：“这样她就看得见了。”', miss: '那本书我看完了，结局很好。就是没有人可以讲。', chosen: '她飞快地眨了几下眼：“没事，我回去把书看完。”', held: '沈微瞪大了眼睛，随即把你的手抱进怀里，谁来都不给。' },
+        gu: { native: 'tease',
+          sulk: n => '“坐。”她头也不抬，推过来一张纸，上面只有两行：' + n + '，一次；顾言，空着。“我不吃醋，”她说，“我只是不接受坏账。”',
+          tease: n => '她当着' + n + '的面，伸手替你把衣领扣好，扣到最上面，指尖顺势在你喉间划了一道。“借一步？”她问的是你，看的是' + n + '，“我出价，向来比别人高。”',
+          share: n => '“谈过了。”她朝' + n + '抬了抬下巴，像刚签完一份合同，“与其两个人分别计较，不如并账。”她解下手表放到桌上，“条件只有一个：我不喜欢被冷落。”',
+          hug: '你绕过桌子把她抱了起来，那张纸被压在底下，皱成一团。她扯着你的头发让你看着她：“别以为这样就能抵。”停了停，“……继续抵。”',
+          coax: '你在那行空白后面签了自己的名字。她看了很久，把纸折好，收进贴身的口袋。', stay: n => n + '识趣地走了。顾言慢悠悠地把刚替你扣好的扣子，又一颗一颗解开：“我这个人，最讨厌替别人包装。”',
+          after: '她伏在你身上，咬着你的耳垂对账：“现在，你重新说一遍，谁的分量更重？”', miss: '那张表我撕了。你不来认账，留着也是一堆废纸。', chosen: '她把手收回去，理了理袖口：“好。这一局，我记着。”', held: '顾言垂眼看了看你们扣着的手，没有说话，拇指却在你手背上压了压，像盖章。' },
+        xu: { native: 'sulk',
+          sulk: n => '她把一张照片推到你面前，是你和' + n + '的背影，隔着两层玻璃拍的。“我没打算用。”她说，“我就是想知道，我拍的时候，为什么手会抖。”',
+          tease: n => '她从背后贴上来，当着' + n + '的面，把手伸进你外套的口袋里，不紧不慢地摸了一圈：“找点东西。”什么也没找到，手也没有拿出来。',
+          share: n => '她把门窗都查了，把' + n + '拉进来，落锁。“我盯了你们三天，”她说，“与其一直在外面看，不如进来。”她脱下风衣，“这一条，谁都不许发。”',
+          hug: '你把照片翻过去扣在桌上，吻住她。她还想问，你不答。她恼了，揪着你的领子把你按进椅子：“行。那我自己查。”',
+          coax: '你让她给你们两个也拍了一张。她对焦对了很久，按下快门的时候，靠过来的是她自己。', stay: n => n + '走后，许诺的手才从口袋里出来，掌心全是汗。“我从来不在别人面前这样。”她看着自己的手，然后把它放到了更过分的地方。',
+          after: '她拿起相机，对着凌乱的床单按了一张，没有拍到任何人。“证据，”她说，“证明今天你在我这里。”', miss: '照片我烧了。你放心，没有底片。……没有人需要知道我拍过。', chosen: '她把手抽出来，插回自己的口袋，往门口退了一步：“明白。”', held: '许诺下意识想抽手，抽到一半停住，反过来攥住了你的手腕。' },
+        jiang: { native: 'sulk',
+          sulk: n => '她在弹一首很快的曲子，弹得又急又重，你叫她，她不停。最后一个和弦砸下去，她才说：“你给' + n + '的时间，够我弹十一遍。”',
+          tease: n => '她弹着琴，忽然抬起头，对着你唱了一句。词是现编的，里面有你昨晚说过的话。' + n + '停下了手里的事。江晚的目光没有躲：“还要我往下唱吗？”',
+          share: n => '她把琴凳拉出来，让' + n + '坐在一边，自己坐在另一边，中间空着。“三重奏，”她拍了拍空的地方，睫毛垂着，“中间这个声部，只能是你。”',
+          hug: '你从背后环住她，按住她还在琴键上的手。十根手指下面，乱七八糟地响成一片。她向后仰，把整个人的重量都给了你：“那就把前面欠的，都补上。”',
+          coax: '你坐到她身边，用一根手指替她弹最简单的低音。她慢了下来，慢到最后，成了一首摇篮曲。', stay: n => n + '摇摇头，替你们合上了门。江晚的歌声停了，手指还搭在琴键上，一个音也没有按下去：“现在，没有听众了。”她说，“你想听哪一种？”',
+          after: '她闭着眼睛，用气声把那支曲子又哼了一遍，把词里那个“你”，换成了你的名字。', miss: '那首快的我不弹了。一个人弹，像在跟谁吵架。', chosen: '她低头合上琴盖，很轻：“嗯。那我换一首。”', held: '江晚的手很凉，被你握住以后，跟着你的心跳，一下一下地回握。' },
+        su: { native: 'tease',
+          sulk: n => '她给别人都倒了酒，到你这里，递过来一杯白开水。“你今天喝够了吧，”她笑眯眯的，“在' + n + '那儿。”',
+          tease: n => '她拎着酒走过来，当着' + n + '的面，往你膝上一坐，自己喝一口，低头喂给你。酒咽下去了，她还没有让开。“好喝吗？”她回头冲' + n + '眨眼，“我这儿，管够。”',
+          share: n => '她一手拽着' + n + '，一手拎着三只杯子，用脚把门带上。“别瞪我，”她对你说，“我俩刚才聊了半瓶酒，发现口味差不多。”她把三只杯子一字排开，“你说巧不巧？”',
+          hug: '你把那杯白开水喝完，把杯子倒扣在桌上，然后去吻她。她躲了一下，没有躲第二下：“哼，满嘴没味道。”她咬着你的唇含混地说，“我给你……加点。”',
+          coax: '你给自己调了一杯最难喝的，当着她的面喝光。她看着你皱成一团的脸，到底没绷住，把自己那杯推了过来。', stay: n => n + '摆摆手走了。苏棠从你腿上滑下去，跪坐在你两膝之间，仰头看你，舌尖抵着杯沿：“碍事的走了。现在，咱们慢慢算算，你今天到底偏了谁的心。”',
+          after: '她翻了个身，压在你身上，拿指尖戳你的胸口：“记住了，外头的酒，喝可以。醉，只许醉在我这儿。”', miss: '那杯水我替你倒了。以后要喝什么，自己来拿，我不送了。', chosen: '她端着酒站起来，满不在乎地耸耸肩，那口酒却喝得很急。', held: '苏棠“哎”了一声，把酒杯塞给旁边的人，腾出两只手来握你。' },
+        wen: { native: 'tease',
+          sulk: n => '“我在做一个练习，”她说，“把‘嫉妒’这两个字写一百遍，写到它失去意义。”本子摊开着，写了六十几个，后面全是' + n + '的名字，又全划掉了。',
+          tease: n => '她在' + n + '面前坐得很端正，桌下的脚却脱了鞋，沿着你的小腿一点一点往上。“你刚才说到哪里了？”她温和地问' + n + '，连声音都没有起伏。',
+          share: n => '“我们聊了一个下午，”她和' + n + '并肩坐着，手叠在一起，“结论是，让你选，对三个人都是折磨。”她微微偏过头，“所以，不选了，好不好？”',
+          hug: '你拿走她的笔，在本子最后写了她的名字。她看着那几个字，一直维持得很好的表情，从嘴角开始塌下来。然后她把你拉过去，吻得毫无章法。',
+          coax: '你陪她把剩下的几十遍写完。写到最后一个，她说：“没有失去意义。”又说，“不过，也没有那么疼了。”', stay: n => n + '说完了话，起身告辞。门关上，温以宁的脚还停在你膝上。“我刚才一个字也没有听进去，”她承认，“你呢？”',
+          after: '她枕着你的肩，忽然说：“我修正一下。嫉妒不是病，是食欲。”她又靠近了一点，“我还饿。”', miss: '练习做完了。结论是，有些字写一万遍也没有用。', chosen: '她微微颔首，像接受一个预料之中的诊断：“谢谢你，没有让我猜。”', held: '温以宁低头看着你们的手，呼吸停了一拍，才轻轻地收拢了手指。' },
+        lu: { native: 'sulk',
+          sulk: n => '她在擦剑，擦得能照见人影。“你去' + n + '那里，我在走廊守了一个半小时。”她的语气像在报告，“没有异常。”剑身上，映着她抿紧的嘴。',
+          tease: n => '她走到你和' + n + '中间，站定，把你挡在身后。“换岗。”她对' + n + '说。然后她转过身，当着' + n + '的面，低头吻了你，时间不长，意思很清楚。',
+          share: n => '她把' + n + '带了进来，自己立在门边，像下了很大的决心。“我想过，把你守住，谁也不让进。”她解下佩剑，搁在三个人够不着的地方，“后来想，不如，一起守。”',
+          hug: '你握住她擦剑的手，把剑放到一边。她看了你一会儿，忽然单膝压上来，把你困在椅子里，额头抵着额头：“下次，先从我这扇门过。”',
+          coax: '你陪她又守了半小时走廊，两个人并肩站着。快结束的时候，她的手背碰了碰你的手背，说：“现在，有异常了。”', stay: n => n + '看了看她的脸色，侧身出去了。陆昭把门闩落下，转过来，方才的气势散得干干净净。“我越界了，”她说，“……要罚吗？”',
+          after: '她把你整个圈在怀里，手臂收得一点缝都不留：“这一班，不换人。”', miss: '剑擦好了。以后你去哪里，不用经过我这边，我不问。', chosen: '她立正，后退一步，让开了路：“是。”', held: '陆昭反手扣住你，站到了你身侧，再没有往后退。' }
+      };
+      function envyCanGo(c) { return bondTier(c.id) >= 1 && c.trust >= 50 && !openDebts(c.id).length; }
+      function liveEnvy() {
+        const e = state.envy, b = e && getChar(e.id), a = e && getChar(e.about);
+        return a && b && !b.restrained ? e : null;
+      }
+      // 情愿的亲近之后，在意你的人里有一个会吃醋；同一个人隔两个时段才会再来一次
+      function raiseEnvy(aboutId) {
+        if (liveEnvy()) return;
+        const a = getChar(aboutId), v = liveInvite(), now = phaseIndex();
+        const pool = state.characters.filter(c => c.id !== aboutId && !c.restrained && !c.following && !c.craving && !(v && v.id === c.id) && (bondTier(c.id) >= 1 || c.dependency >= 50) && now - (c.envyKey ?? -9) >= 2);
+        if (!pool.length || Math.random() > 0.75) return;
+        const b = pool[Math.floor(Math.random() * pool.length) % pool.length], kinds = [ENVY[b.id].native, 'sulk'];
+        if (envyCanGo(b) && !a.restrained) { kinds.push('tease'); if (bondTier(b.id) >= 2 && Math.min(shareWill(a, b, 'share'), shareWill(b, a, 'share')) >= 50) kinds.push('share', 'share'); }
+        let kind = kinds[Math.floor(Math.random() * kinds.length) % kinds.length];
+        if (kind === 'tease' && (!envyCanGo(b) || a.restrained)) kind = 'sulk';
+        b.envyKey = now; state.envy = { id: b.id, about: aboutId, kind, at: now };
+      }
+      function settleEnvy(endedPhase) {
+        const e = state.envy;
+        if (!e || endedPhase <= e.at) return;
+        state.envy = null;
+        const c = getChar(e.id);
+        if (!c || c.restrained) return;
+        pushIncomingDm(c.id, ENVY[c.id].miss);
+        c.trust = clamp100(c.trust - 4); loseDep(c, 4); shiftPair(e.id, e.about, -6);
+        addLog('【醋意】' + c.name + '等你开口，你没有。她把这件事咽了回去。', 'warn');
+      }
+      function meetEnvy() {
+        const e = liveEnvy();
+        if (!e || busy()) return;
+        const c = getChar(e.id), a = getChar(e.about), L = ENVY[c.id];
+        if (c.zone !== state.player.zone) return;
+        const both = e.kind !== 'sulk' && !a.restrained;
+        if (both && a.zone !== c.zone) { a.zone = c.zone; a.following = false; addLog(c.name + '把' + a.name + '也叫了过来。', 'info'); saveState(); renderUI(); }
+        closeSheet('sheetAction');
+        const kind = both ? e.kind : 'sulk', go = envyCanGo(c), opts = [];
+        if (kind === 'sulk') {
+          if (go) opts.push(['抱住她，不解释', '15 分钟', () => envyGo('hug')]);
+          opts.push(['好好哄她', '20 分钟', envyCoax]);
+        } else {
+          if (kind === 'share') opts.push(['留下她们两个', '10 分钟', envyShare]);
+          if (go) opts.push(['只留下' + c.name, '15 分钟 · ' + a.name + '会离开', () => envyGo('stay')]);
+          opts.push(['牵住' + a.name + '的手', c.name + ' -信任', envyHold]);
+        }
+        showMoment(kind === 'sulk' ? artPair(c.id, 1) : artTrio(c.id, a.id, 1), c.name + { sulk: '在赌气', tease: '是故意的', share: '有个提议' }[kind], L[kind](a.name), null, true);
+        momentOptions(opts);
+      }
+      function momentOptions(opts) {
+        const box = document.getElementById('momentChoices');
+        opts.forEach(([a, b, fn]) => {
+          const el = document.createElement('button');
+          el.type = 'button'; el.className = 'opt'; el.innerHTML = '<span>' + a + '</span><em>' + b + '</em>'; el.addEventListener('click', fn); box.appendChild(el);
+        });
+        document.getElementById('btnMomentClose').classList.add('hidden');
+        box.firstChild.focus({ preventScroll: true });
+      }
+      function openedByHer(c, extra) {
+        c.talks = c.talkKey === phaseIndex() ? c.talks + 1 : 1; c.talkKey = phaseIndex();
+        state.negotiation = Object.assign({ targetId: c.id, step: 1, compliance: Math.max(78, evaluateCompliance(c, [], false)), tension: 52, noise: state.player.zone === 'basement' ? 10 : 22, forced: false, invited: true, terms: [], conditions: [], violated: [], witnesses: [], stopped: false, expr: '是她先开的口', dialogue: '' }, extra);
+        playTone('beat'); vibrate([20, 60, 20]); saveState(); renderUI();
+      }
+      function endEnvy(minutes) {
+        const e = liveEnvy();
+        if (!e || busy() || !advanceMinutes(minutes)) return null;
+        state.envy = null; state.dmThreads[e.id].unread = 0;
+        document.getElementById('moment').classList.add('hidden');
+        return e;
+      }
+      function envyGo(how) {
+        const e = endEnvy(15); if (!e) return;
+        const c = getChar(e.id), a = getChar(e.about);
+        if (how === 'stay') {
+          if (a.zone === c.zone && !a.restrained) a.zone = state.player.zone === 'living' ? 'garden' : 'living';
+          a.alert = clamp100(a.alert + 4); a.trust = clamp100(a.trust - 2); shiftPair(c.id, a.id, -4);
+        }
+        addLog('【醋意】' + c.name + '不想再听你解释了。', 'info');
+        openedByHer(c, { envy: true, tension: 62, expr: '还带着一点气', dialogue: how === 'hug' ? ENVY[c.id].hug : ENVY[c.id].stay(a.name) });
+      }
+      function envyCoax() {
+        const e = endEnvy(20); if (!e) return;
+        const c = getChar(e.id);
+        gainTrust(c, 8); gainDep(c, 4); c.alert = clamp100(c.alert - 8); checkEvolution(c);
+        addLog('【醋意】你哄好了' + c.name + '。', 'info'); saveState(); renderUI();
+        showMoment(artPair(c.id, 2), c.name, ENVY[c.id].coax, null, true);
+      }
+      function envyHold() {
+        const e = endEnvy(5); if (!e) return;
+        const c = getChar(e.id), a = getChar(e.about);
+        c.trust = clamp100(c.trust - 5); c.alert = clamp100(c.alert + 6); shiftPair(c.id, a.id, -8);
+        gainTrust(a, 7); gainDep(a, 7); checkEvolution(a);
+        addLog('【醋意】你当着' + c.name + '的面，牵住了' + a.name + '。', 'warn'); saveState(); renderUI();
+        showMoment(artPair(a.id, 2), a.name, ENVY[a.id].held + '\n' + ENVY[c.id].chosen.replace(/^她/, c.name), null, true);
+      }
+      // 她们先开的口，仍旧走同一套双方同意的流程
+      function envyShare() {
+        const e = liveEnvy();
+        if (!e || busy() || outOfTime()) return;
+        state.envy = null; state.shareKey = null; state.dmThreads[e.id].unread = 0;
+        document.getElementById('moment').classList.add('hidden');
+        shiftPair(e.id, e.about, 6);
+        proposeShare(e.id, e.about, 'share');
+      }
+
       // 她主动来找你：放得开以后，会约你去某处，或者在夜里来敲你的房门
       const INVITE_ZONES = { lin: ['music', 'room_lin'], shen: ['gaming', 'room_shen'], gu: ['bar', 'room_gu'], xu: ['gym', 'room_xu'], jiang: ['music', 'room_jiang'], su: ['bar', 'basement'], wen: ['study', 'room_wen'], lu: ['gym', 'room_lu'] };
       const INVITE = {
@@ -3082,13 +3251,7 @@
         if (inviteBlocked(v)) { showToast(c.name + '看了一眼旁边的人，没有说话', 'info'); return; }
         closeSheet('sheetAction');
         showMoment(v.knock ? artDoor() : artPair(c.id, 1), c.name + (v.knock ? '来敲门了' : '在等你'), v.knock ? INVITE[c.id].door : INVITE[c.id].wait, null, true);
-        const box = document.getElementById('momentChoices');
-        [[v.knock ? '让她进来' : '走过去', '15 分钟', () => acceptInvite(true)], ['什么也不做，抱着她', '20 分钟', () => acceptInvite(false)]].forEach(([a, b, fn]) => {
-          const el = document.createElement('button');
-          el.type = 'button'; el.className = 'opt'; el.innerHTML = '<span>' + a + '</span><em>' + b + '</em>'; el.addEventListener('click', fn); box.appendChild(el);
-        });
-        document.getElementById('btnMomentClose').classList.add('hidden');
-        box.firstChild.focus({ preventScroll: true });
+        momentOptions([[v.knock ? '让她进来' : '走过去', '15 分钟', () => acceptInvite(true)], ['什么也不做，抱着她', '20 分钟', () => acceptInvite(false)]]);
       }
       function acceptInvite(stay) {
         const v = liveInvite();
@@ -3101,10 +3264,8 @@
           addMemory(c.id, '那晚你什么也没做，只是抱着她。'); addLog('你抱着' + c.name + '，待了很久。', 'info');
           saveState(); renderUI(); showMoment(artPair(c.id, 3), c.name, INVITE[c.id].rest, null, true); return;
         }
-        c.talks = c.talkKey === phaseIndex() ? c.talks + 1 : 1; c.talkKey = phaseIndex();
-        state.negotiation = { targetId: c.id, step: 1, compliance: Math.max(78, evaluateCompliance(c, [], false)), tension: 52, noise: v.zone === 'basement' ? 10 : 22, forced: false, invited: true, terms: [], conditions: [], violated: [], witnesses: [], stopped: false, expr: '是她先开的口', dialogue: BOND[c.id].meet[Math.max(1, bondTier(c.id)) - 1] };
-        addLog('这一次，是' + c.name + '先来找你的。', 'info'); playTone('beat'); vibrate([20, 60, 20]);
-        saveState(); renderUI();
+        addLog('这一次，是' + c.name + '先来找你的。', 'info');
+        openedByHer(c, { dialogue: BOND[c.id].meet[Math.max(1, bondTier(c.id)) - 1] });
       }
       function declineInvite() {
         const v = liveInvite(); if (!v) return;
@@ -3114,7 +3275,13 @@
       }
       function renderInvite() {
         const v = liveInvite(), bar = document.getElementById('inviteBar');
-        bar.classList.toggle('hidden', !v || busy());
+        const e = v ? null : liveEnvy();
+        bar.classList.toggle('hidden', !(v || e) || busy());
+        if (e) {
+          const w = getChar(e.id), near = w.zone === state.player.zone;
+          bar.innerHTML = '<span>' + w.name + '在为' + getChar(e.about).name + '吃醋' + (near ? '' : '，她在' + (ROOMS[w.zone].isPersonal ? '私人房间' : ROOMS[w.zone].name)) + '</span><em>' + (near ? '去她身边' : '过去') + '</em>';
+          return;
+        }
         if (!v) return;
         const c = getChar(v.id), here = state.player.zone === v.zone;
         bar.innerHTML = '<span>' + (v.knock ? c.name + '今晚会来敲你的门' : c.name + '在' + (ROOMS[v.zone].isPersonal ? '她的房间' : ROOMS[v.zone].name) + '等你') + '</span><em>' + (here ? (inviteBlocked(v) ? '还有别人' : '去她身边') : v.knock ? '回主卧' : '过去') + '</em>';
@@ -3809,7 +3976,7 @@
             const warm = n.actMood === 'like';
             gainTrust(char, warm ? 6 : n.actMood === 'cool' ? 1 : 4); gainDep(char, warm ? 8 : n.actMood === 'cool' ? 3 : 6);
             const extra = [n.pace && ('节奏：' + actLabel(n.pace)), n.toy && ('道具：' + actLabel(n.toy)), n.scene && ('场面：' + actLabel(n.scene))].filter(Boolean).join(' · ');
-            const peak = roomMoodLine() + '\n' + (extra ? extra + '\n' : '') + (n.sceneMood !== 'cool' && SCENE_AFTER[n.scene] ? SCENE_AFTER[n.scene] + '\n' : '') + (n.actMood === 'cool' || n.sceneMood === 'cool' ? '她到了，却像隔着一层没有化开的雨。\n' : '') + (n.found ? '你又回到她的' + findNamed(TOUCH, TOUCH_SECRET[char.id]).label + '。她早就在等。\n' : '') + ((n.sceneDone || []).length > 1 ? (n.scene === 'sm' ? '那个约好的词，她一直没有用上。' : n.sceneDone.includes('free') ? '她手腕上那圈浅红，成了今夜唯一的首饰。' : '带子还系着。她说，先别解。') + '\n' : '') + heatOf(char.id).peak;
+            const peak = roomMoodLine() + '\n' + (n.envy ? '憋了很久的那口气，全化在你怀里了。\n' : '') + (extra ? extra + '\n' : '') + (n.sceneMood !== 'cool' && SCENE_AFTER[n.scene] ? SCENE_AFTER[n.scene] + '\n' : '') + (n.actMood === 'cool' || n.sceneMood === 'cool' ? '她到了，却像隔着一层没有化开的雨。\n' : '') + (n.found ? '你又回到她的' + findNamed(TOUCH, TOUCH_SECRET[char.id]).label + '。她早就在等。\n' : '') + ((n.sceneDone || []).length > 1 ? (n.scene === 'sm' ? '那个约好的词，她一直没有用上。' : n.sceneDone.includes('free') ? '她手腕上那圈浅红，成了今夜唯一的首饰。' : '带子还系着。她说，先别解。') + '\n' : '') + heatOf(char.id).peak;
             n.dialogue = (warm ? '她伏在你肩上，比刚才更近。\n' : '她伏在你肩上，很久没有说话，心跳还没有慢下来。\n') + pack.text;
             if (state.momentsOff) n.dialogue = peak + '\n' + pack.text;
             else showMoment(artLampOut(char.id), '灯灭了', dayText(peak));
@@ -3837,7 +4004,7 @@
           playTone('beat'); vibrate([20, 60, 20]);
         } else if (move === 'hold') {
           if (n.step !== 4 || n.held || n.stopped || !willing(n) || !advanceMinutes(10)) return;
-          n.held = true; n.dialogue = PILLOW[char.id]; n.expr = '眼睛半闭着，不想动';
+          n.held = true; n.dialogue = n.envy ? ENVY[char.id].after : PILLOW[char.id]; n.expr = '眼睛半闭着，不想动';
           gainTrust(char, 4); gainDep(char, 5); char.alert = clamp100(char.alert - 8); playTone('ok');
         } else if (move === 'linger') {
           n.linger = n.linger || 0;
@@ -3883,7 +4050,7 @@
             (n.scene ? '，场面：' + actLabel(n.scene) : '') +
             (n.conditions.length ? '，约定：' + n.conditions.map(id => condLabel(id, char.id)).join('、') : '') + '。');
           addLog('【归档】与' + char.name + '的本轮交互已写入跨晚档案。', 'info');
-          if (!n.stopped && !n.crossed) { checkJealousy([char.id]); checkQuest('visit', char.id); }
+          if (!n.stopped && !n.crossed) { checkJealousy([char.id], willing(n) && n.act && n.actMood !== 'cool'); checkQuest('visit', char.id); }
           if (n.crossed) bumpRumor(12, '越界违约');
           evaluateBadges();
           state.negotiation = null; showToast('已归档至跨晚档案', 'info'); playTone('ok');
@@ -4439,6 +4606,7 @@
         });
         const waiting = state.characters.filter(c => c.craving);
         if (waiting.length) facts.push('<span class="brass">' + waiting.map(c => c.name).join('、') + '还在等你回应</span>');
+        if (liveEnvy()) facts.push('<span class="brass">' + getChar(state.envy.id).name + '还在为' + getChar(state.envy.about).name + '吃醋</span>');
         if (liveInvite()) facts.push('<span class="brass">' + getChar(state.invite.id).name + (state.invite.knock ? '还没等到你回房间' : '还在' + (ROOMS[state.invite.zone].isPersonal ? '她的房间' : ROOMS[state.invite.zone].name) + '等你') + '</span>');
         if (state.threat) facts.push('<span class="rose">还没答复' + getChar(state.threat.id).name + '，她会把你和' + getChar(state.threat.about).name + '的事说出去</span>');
         facts.push('未结债务 ' + activeDebts + ' · 把柄 ' + activeLev + ' · 证物 ' + state.discoveredClues.length + '/' + Object.keys(ROOM_CLUES).length);
@@ -4488,6 +4656,7 @@
         }
         addLog('【时段推进】' + dayLabel() + '（' + nextMod.label + '）。', 'info');
         settleOrders(endedPhase);
+        settleEnvy(endedPhase);
         arriveGuests();
         applyRuleEffects();
         raiseCravings();
@@ -4683,6 +4852,7 @@
         // 需要你先回应的事，放在最上面
         urgent.innerHTML = '';
         if (char.restrained && zone === 'basement') item('解除限制', '她仍被束缚着', '松开', () => toggleRestraint(char.id), { to: urgent });
+        if (liveEnvy() && state.envy.id === char.id && char.zone === zone) item('她在吃醋', '因为你和' + getChar(state.envy.about).name, '去她身边', meetEnvy, { to: urgent });
         if (char.craving) item('陪她一会儿', '她在等你回应，两次落空她会自己离开', '20 分钟', () => comfortChar(char.id), { to: urgent });
         if (storyReady(char)) {
           const alone = !state.characters.some(o => o.id !== char.id && o.zone === zone);
@@ -5345,6 +5515,7 @@
           if (c.restrained) tags.push('受限'); else if (c.following) tags.push('随行');
           if (c.standing) tags.push(STANDING[c.standing].title);
           if (c.craving) tags.push('在等你');
+          if (liveEnvy() && state.envy.id === c.id) tags.push('在吃醋');
           if (storyReady(c)) tags.push('有话想说');
           if (state.dmThreads[c.id] && state.dmThreads[c.id].unread > 0) tags.push('新私信');
           if (openDebts(c.id).length) tags.push('欠她 ' + openDebts(c.id).length + ' 笔');
@@ -5496,7 +5667,7 @@
       document.getElementById('btnGuideSkip').addEventListener('click', () => { state.guideStep = GUIDE.length; saveState(); renderUI(); });
       document.getElementById('btnMomentClose').addEventListener('click', () => document.getElementById('moment').classList.add('hidden'));
       document.getElementById('btnToggleCalm').addEventListener('click', () => { state.calmMode = !state.calmMode; saveState(); renderUI(); });
-      document.getElementById('inviteBar').addEventListener('click', () => { const v = liveInvite(); if (!v) return; if (state.player.zone === v.zone) meetInvite(); else movePlayerTo(v.zone); });
+      document.getElementById('inviteBar').addEventListener('click', () => { const v = liveInvite(); if (v) { if (state.player.zone === v.zone) meetInvite(); else movePlayerTo(v.zone); return; } const e = liveEnvy(); if (!e) return; const z = getChar(e.id).zone; if (state.player.zone !== z) movePlayerTo(z); if (state.player.zone === z) meetEnvy(); });
       document.getElementById('btnToggleMoments').addEventListener('click', () => { state.momentsOff = !state.momentsOff; saveState(); renderUI(); });
       document.getElementById('btnReportBack').addEventListener('click', () => { pendingNextPhase = null; closeSheet('nightReportModal'); });
       document.getElementById('btnBackToScene').addEventListener('click', () => { state.viewMode = 'cinematic'; saveState(); renderUI(); });
