@@ -1026,10 +1026,12 @@
         (p.characters || []).forEach(c => { const b = near[c.id]; p.bonds[c.id] = b ? { n: Math.max(0, Math.floor(Number(b.n)) || 0), last: b.last && typeof b.last === 'object' ? b.last : null } : { n: Number(c.intimacyCount) || 0, last: null }; });
         const ev = p.envy, has = id => (p.characters || []).some(c => c.id === id);
         p.envy = ev && has(ev.id) && has(ev.about) && ev.id !== ev.about && ['sulk', 'tease', 'share'].includes(ev.kind) ? { id: ev.id, about: ev.about, kind: ev.kind, at: Number(ev.at) || 0 } : null;
+        p.denied = has(p.denied) ? p.denied : null;
+        p.orderKnown = p.orderKnown && typeof p.orderKnown === 'object' ? p.orderKnown : {};
         p.opening = p.opening === 0 ? 0 : 1;
         p.arrival = p.phase === 'night' && ASSETS.chars[p.arrival] && has(p.arrival) ? p.arrival : null;
         const iv = p.invite;
-        p.invite = iv && ASSETS.chars[iv.id] && (p.characters || []).some(c => c.id === iv.id) && ROOMS[iv.zone] ? { id: iv.id, zone: iv.zone, knock: !!iv.knock, done: !!iv.done, first: !!iv.first } : null;
+        p.invite = iv && ASSETS.chars[iv.id] && (p.characters || []).some(c => c.id === iv.id) && ROOMS[iv.zone] ? { id: iv.id, zone: iv.zone, knock: !!iv.knock, done: !!iv.done, first: !!iv.first, kept: !!iv.kept } : null;
         p.afterglow = Array.isArray(p.afterglow) ? p.afterglow.filter(x => ASSETS.chars[x]) : [];
         const told = p.stories && typeof p.stories === 'object' ? p.stories : {};
         p.stories = {};
@@ -2379,8 +2381,19 @@
         { id: 'tell',  label: '说出此刻的感受', diff: 8 },
         { id: 'hush',  label: '保持安静',       diff: 10 },
         { id: 'blind', label: '闭上眼睛',       diff: 16 },
-        { id: 'still', label: '不许动',         diff: 20 }
+        { id: 'still', label: '不许动',         diff: 20 },
+        { id: 'lap',   label: '坐到我腿上来',   diff: 12 },
+        { id: 'undo',  label: '自己解开，慢一点', diff: 16 },
+        { id: 'beg',   label: '想要什么，求我', diff: 18 },
+        { id: 'teeth', label: '用嘴，不许用手', diff: 18 },
+        { id: 'own',   label: '说，你是谁的',   diff: 20 },
+        { id: 'edge',  label: '忍住，等我允许', diff: 22 }
       ];
+      // 三句指令，一句比一句近：立规矩 → 靠过来 → 交出去
+      const ORDER_STEPS = [['look', 'tell', 'hush', 'blind', 'still'], ['lap', 'undo', 'beg'], ['teeth', 'own', 'edge']];
+      const ORDER_STEP_NAMES = ['立规矩', '靠过来', '交出去'];
+      // 每个人都有一句最听不得的，要你自己找
+      const ORDER_FAV = { lin: 'own', shen: 'lap', gu: 'beg', xu: 'edge', jiang: 'own', su: 'teeth', wen: 'beg', lu: 'lap' };
       const STANDING = {
         report: { title: '每日报备', desc: '每个时段开始时，她会私信告诉你所有人的位置' },
         stay:   { title: '留在原处', desc: '她不再四处走动，除非你带她走' },
@@ -2455,7 +2468,7 @@
         if (!advanceMinutes(25)) return;
         char.orderKey = phaseIndex();
         const traitNote = char.evolvedTrait === '深度顺从' ? '（她早已习惯将决定交给你）' : char.evolvedTrait === '情感依赖' ? '（她的目光始终追随着你）' : char.evolvedTrait === '重新自主' ? '（她平静地看着你，保持着自己的节奏）' : '';
-        state.orders = { id: charId, stage: 'pick', cmd: null, used: [], reply: null, witnesses: [], gained: 0, text: char.name + '安静下来，等你开口。' + traitNote };
+        state.orders = { id: charId, stage: 'pick', cmd: null, used: [], reply: null, witnesses: [], gained: 0, heat: 15, text: char.name + '安静下来，等你开口。' + traitNote };
         closeSheet('sheetAction'); addLog('【指令】' + char.name + '把主动权交到你手里。', 'info');
         state.characters.filter(c => c.zone === state.player.zone && c.id !== charId).forEach(witnessOrders);
         playTone('ok'); saveState(); renderUI();
@@ -2473,18 +2486,28 @@
         if (!o) return;
         const char = getChar(o.id), lines = ORDER_CHARS[o.id];
         const obeyUp = n => { char.obey = clamp100((char.obey || 0) + n); o.gained += n; };
-        const obeyed = () => { o.stage = 'done'; o.reply = 'obey'; o.good = (o.good || 0) + 1; o.text = held(char) ? lines.obey[o.used.length % 2] : ORDER_HEAT[char.id][o.cmd]; };
-        const next = text => {
-          o.stage = o.used.length >= 3 ? 'after' : 'pick'; o.text = text;
-          if (o.stage === 'after' && o.good === 3 && !held(char)) {
-            gainDep(char, 6);
-            o.text = peakMoment(artThread(char.id), '她没有松手', ORDER_HEAT[char.id].yield) + text;
+        const P = ORDER_PLAY[char.id], tense = n => { o.heat = Math.max(0, Math.min(100, (o.heat || 0) + n)); };
+        const obeyed = () => {
+          o.stage = 'done'; o.reply = 'obey'; o.good = (o.good || 0) + 1;
+          if (held(char)) { o.text = lines.obey[o.used.length % 2]; return; }
+          o.text = ORDER_HEAT[char.id][o.cmd] || P[o.cmd];
+          tense(14 + 4 * o.used.length); vibrate([20, 60, 20]);
+          if (ORDER_FAV[char.id] === o.cmd) {
+            const first = !(state.orderKnown || {})[char.id];
+            state.orderKnown = Object.assign({}, state.orderKnown, { [char.id]: true });
+            tense(16); obeyUp(5); o.fav = true;
+            if (first) { o.text += '\n你记住了：这是她最听不得的一句。'; addMemory(char.id, '她最听不得「' + ORDERS.find(x => x.id === o.cmd).label + '」。'); }
           }
+        };
+        // 三句都做到，就停在边缘，等你一句话
+        const next = text => {
+          const full = o.used.length >= 3, brink = full && o.good === 3 && !held(char) && !o.witnesses.length;
+          o.stage = brink ? 'edge' : full ? 'after' : 'pick'; o.text = brink ? text + '\n' + P.ask : text;
         };
         if (move === 'order') {
           const cmd = ORDERS.find(x => x.id === arg);
           o.cmd = arg; o.used.push(arg);
-          let v = orderBase(char) + (char.obey || 0) * 0.4 - cmd.diff;
+          let v = orderBase(char) + (char.obey || 0) * 0.4 + (o.heat || 0) * 0.15 - cmd.diff;
           if (char.restrained && arg === 'still') v += 15;
           if (char.traitKey === 'risk_averse' && computeExposure(state.player.zone) >= 60) v -= 15;
           if (o.witnesses.length) v -= 15;
@@ -2492,11 +2515,26 @@
           else { o.stage = 'reply'; o.reply = v >= 8 ? 'waver' : 'resist'; o.text = lines[o.reply]; }
           playTone(o.reply === 'obey' ? 'ok' : 'warn');
         } else if (move === 'praise') {
-          gainTrust(char, 4); gainDep(char, 4); obeyUp(8);
-          next('你告诉她，她做得很好。她垂下眼睛，没能完全藏住笑意。'); playTone('ok');
+          gainTrust(char, 4); gainDep(char, 4); obeyUp(8); if (!held(char)) tense(6);
+          next(held(char) ? '你告诉她，她做得很好。她没有看你。' : P.praise); playTone('ok');
+        } else if (move === 'tease') {
+          if (held(char) || o.stage !== 'done') return;
+          gainDep(char, 7); obeyUp(4); tense(20); next(P.tease); playTone('beat'); vibrate([20, 60, 20]);
+        } else if (move === 'allow') {
+          if (o.stage !== 'edge') return;
+          gainDep(char, 8 + (o.heat >= 80 ? 4 : 0)); gainTrust(char, 6); obeyUp(6); o.stage = 'after'; o.freed = true;
+          o.text = peakMoment(artThread(char.id), '你说，可以', P.allow) + ORDER_HEAT[char.id].yield; playTone('beat'); vibrate([30, 60, 30, 60, 60]);
+        } else if (move === 'deny') {
+          if (o.stage !== 'edge' || o.heat < 60 || state.phase !== 'night') return;
+          gainDep(char, 10); obeyUp(12); o.stage = 'after'; o.denied = true; state.denied = char.id; o.text = P.deny; playTone('beat');
+        } else if (move === 'carry') {
+          if (o.stage !== 'edge' || o.heat < 80) return;
+          addRecord('order', 'player', char.id, '对' + char.name + '下达了 ' + o.used.length + ' 次指令，默契 ' + (char.obey || 0) + '。');
+          state.orders = null; checkEvolution(char);
+          openedByHer(char, { step: 2, tension: 88, expr: '还在等你的下一句', dialogue: '你没有回答，把她整个抱了起来。\n' + ORDER_HEAT[char.id].yield }); return;
         } else if (move === 'strict') {
-          obeyUp(13); char.alert = clamp100(char.alert + 5);
-          next('你只说了一句“再来一次”。' + lines.obey[o.used.length % 2]); playTone('ok');
+          obeyUp(13); char.alert = clamp100(char.alert + 5); if (!held(char)) tense(12);
+          next(held(char) ? '你只说了一句“再来一次”。' + lines.obey[o.used.length % 2] : P.strict); playTone('ok');
         } else if (move === 'slow') {
           gainTrust(char, 3);
           if (char.trust >= 50 && !o.witnesses.length) { obeyed(); obeyUp(4); }
@@ -2555,13 +2593,13 @@
 
       function renderOrders() {
         const o = state.orders, char = getChar(o.id), $ = id => document.getElementById(id);
-        const at = o.stage === 'after' ? 3 : Math.min(2, Math.max(0, o.used.length - (o.stage === 'pick' ? 0 : 1)));
+        const at = o.stage === 'after' || o.stage === 'edge' ? 3 : Math.min(2, Math.max(0, o.used.length - (o.stage === 'pick' ? 0 : 1)));
         $('negStepper').innerHTML = [0, 1, 2, 3].map(i => '<i class="' + (i === at ? 'now' : i < at ? 'past' : '') + '"></i>').join('');
-        $('negStepper').setAttribute('aria-label', o.stage === 'after' ? '收尾' : '第 ' + (at + 1) + ' 次指令');
+        $('negStepper').setAttribute('aria-label', o.stage === 'after' ? '收尾' : o.stage === 'edge' ? '等你允许' : '第 ' + (at + 1) + ' 次指令');
         $('negDialogueText').textContent = o.text;
-        setHero(o.stage === 'done' && !held(char) ? 'order' + o.cmd : '', () => artOrder(char.id, o.cmd));
+        setHero(o.stage === 'edge' ? 'orderedge' : o.stage === 'done' && !held(char) ? 'order' + o.cmd : '', () => artOrder(char.id, o.stage === 'edge' ? 'edge' : o.cmd));
         $('negCondChips').innerHTML = '<span class="' + (o.broken ? 'broken' : 'kept') + '">底线：不要求她「' + ORDERS.find(x => x.id === ORDER_CHARS[o.id].limit).label + '」</span>';
-        $('negMeters').innerHTML = '<span>信任<b>' + char.trust + '</b></span><span>默契<b>' + (char.obey || 0) + '</b></span><span class="' + (char.alert >= 65 ? 'rose' : '') + '">警觉<b>' + char.alert + '</b></span>' + (o.witnesses.length ? '<span class="rose">被' + o.witnesses.join('、') + '撞见</span>' : '');
+        $('negMeters').innerHTML = '<span>信任<b>' + char.trust + '</b></span><span>默契<b>' + (char.obey || 0) + '</b></span>' + (held(char) ? '' : '<span class="' + ((o.heat || 0) >= 80 ? 'brass' : '') + '">张力<b>' + (o.heat || 0) + '</b></span>') + '<span class="' + (char.alert >= 65 ? 'rose' : '') + '">警觉<b>' + char.alert + '</b></span>' + (o.witnesses.length ? '<span class="rose">被' + o.witnesses.join('、') + '撞见</span>' : '');
         const stack = $('negChoicesStack');
         stack.innerHTML = '';
         const add = (text, sub, cls, move, arg) => {
@@ -2572,12 +2610,19 @@
           stack.appendChild(el);
         };
         if (o.stage === 'pick') {
-          ORDERS.filter(x => x.id !== ORDER_CHARS[o.id].limit && !o.used.includes(x.id)).forEach(x =>
-            add('“' + x.label + '。”', x.id === 'still' && char.restrained ? '受限中更容易' : x.diff >= 16 ? '较难' : '', '', 'order', x.id));
+          // 有人在看，或她是被迫受限的，就只停在第一步
+          const step = held(char) || o.witnesses.length ? 0 : Math.min(2, o.used.length), known = (state.orderKnown || {})[char.id];
+          ORDERS.filter(x => ORDER_STEPS[step].includes(x.id) && x.id !== ORDER_CHARS[o.id].limit && !o.used.includes(x.id)).forEach(x =>
+            add('“' + x.label + '。”', known && ORDER_FAV[char.id] === x.id ? '<span class="brass">她最听不得这句</span>' : x.id === 'still' && char.restrained ? '受限中更容易' : orderBase(char) + (char.obey || 0) * 0.4 + (o.heat || 0) * 0.15 - x.diff < 25 ? '她会犹豫' : '', '', 'order', x.id));
           add('今天就到这里', '', '', 'finish');
         } else if (o.stage === 'done') {
-          add('肯定她', '+信任 +依赖 +默契', 'main', 'praise');
+          add(held(char) ? '肯定她' : '奖赏她', '+信任 +依赖', 'main', 'praise');
+          if (!held(char)) add('吊着她', '+依赖 +张力', '', 'tease');
           add('要求她再做一次', '+默契 +警觉', '', 'strict');
+        } else if (o.stage === 'edge') {
+          add('“可以。”', '允许她', 'main', 'allow');
+          if (o.heat >= 80) add('不回答，抱她走', '接着亲近', '', 'carry');
+          if (o.heat >= 60 && state.phase === 'night') add('“今晚不许。”', '她会记到下次', '', 'deny');
         } else if (o.stage === 'reply') {
           if (o.reply === 'waver') { add('放慢一点，等她准备好', '+信任', 'main', 'slow'); add('收回这句话', '+信任 -警觉', '', 'withdraw'); }
           else add('尊重她的“不”', '+信任 -警觉', 'main', 'withdraw');
@@ -3413,6 +3458,16 @@
           return;
         }
         if (state.arrival) return;
+        const kept = state.denied && getChar(state.denied);
+        if (kept && !kept.restrained && !kept.following && !openDebts(kept.id).length) {
+          const spots = INVITE_ZONES[kept.id].filter(z => ROOMS[z] && z !== state.player.zone), spot = spots[spots.length - 1];
+          state.denied = null; state.lastInvite = kept.id; state.invite = { id: kept.id, zone: spot, knock: false, done: false, kept: true };
+          state.characters.filter(o => o.id !== kept.id && o.zone === spot && !o.restrained && !o.following).forEach(o => { o.zone = spot === 'living' ? 'garden' : 'living'; });
+          kept.zone = spot; kept.tipZone = null;
+          pushIncomingDm(kept.id, ORDER_PLAY[kept.id].dm); addLog(kept.name + '忍了很久，她在' + ROOMS[spot].name + '等你。', 'info');
+          return;
+        }
+        state.denied = null;
         const list = state.characters.filter(inviteReady), fresh = list.filter(c => c.id !== state.lastInvite), pool = fresh.length ? fresh : list;
         if (!pool.length || Math.random() > 0.65) return;
         const c = pool[Math.floor(Math.random() * pool.length) % pool.length], knock = state.phase === 'night' && state.player.zone !== 'room_player' && Math.random() < 0.4;
@@ -3451,7 +3506,7 @@
           saveState(); renderUI(); showMoment(artPair(c.id, 3), c.name, INVITE[c.id].rest, null, true); return;
         }
         addLog('这一次，是' + c.name + '先来找你的。', 'info');
-        openedByHer(c, { dialogue: v.first ? firstMeet(c.id).start : BOND[c.id].meet[Math.max(1, bondTier(c.id)) - 1] });
+        openedByHer(c, { tension: v.kept ? 80 : 52, dialogue: v.kept ? ORDER_PLAY[c.id].come : v.first ? firstMeet(c.id).start : BOND[c.id].meet[Math.max(1, bondTier(c.id)) - 1] });
       }
       function declineInvite() {
         const v = liveInvite(); if (!v) return;
@@ -3752,6 +3807,106 @@
           yield: '“别人让我放下武器，我只会握得更紧。”她把手套放进你手里，又把手也放了进来，“你没有让我放。你只是，一直等到我想放。”' }
       };
 
+      // 指令的后两步、你的回应，与最后停在边缘的那一刻
+      const ORDER_PLAY = {
+        lin: {
+          lap: '她走过来，在你面前站了两秒，像在核对尺寸，然后侧身坐下，膝盖并得很紧。你把她的腿分到两边，她倒吸一口气，跨坐稳了，才敢把重量一点一点交给你。',
+          undo: '她从最下面一颗开始，解一颗，看你一眼，等你点头，再解下一颗。解到心口那颗，你故意不点头。她就停在那里，手指捏着扣子，胸口起伏得越来越快。',
+          beg: '“请……”她说了一个字就说不下去了。你等着。她把脸偏到一边，声音像从纸背后透出来：“请你……碰我。哪里都可以。哪里都想。”',
+          teeth: '她把双手背到身后，自己握住自己，然后低下头，用牙齿去咬你的扣子。咬了三次才咬开第一颗，她抬起眼，唇边有一点湿，像做完了一道很难的题。',
+          own: '“你的。”她几乎没有想。说完她怔了一下，好像才听见自己说了什么，眼眶慢慢地热了，又说了一遍，这回一个字一个字，“林澈，是你的。”',
+          edge: '她点头，把下唇咬得发白。你的手每往前一寸，她就数一个数，数到后来全乱了，只剩下摇头：“还没有……我没有。”她抖得像一根绷到头的墨线，就是没有断。',
+          praise: '你吻了吻她的额头，说她做得很好。她整个人松了下去，像一直就在等这几个字。', tease: '你收回手，靠回椅背，只是看着她。她跪直了身子追过来，又想起没有得到许可，硬生生停在半路。', strict: '“再来一次，看着我做。”她照做了，这一次眼睛一下也没有躲，连睫毛都在用力。',
+          ask: '“可以了吗？”她的声音细得快要听不见。她没有伸手，也没有靠近，只是用一双湿透的眼睛看着你，把最后那一点，端端正正地捧在你面前。',
+          allow: '“可以。”你刚说完，她就像被抽掉了承重的那根梁，整个人塌进你怀里。她喊了你的名字，喊得一点分寸都没有，好像这辈子画过的线，全在这一刻被她自己擦掉了。',
+          deny: '“今晚不许。”她睁大了眼睛，过了很久，才很慢很慢地点了头。她替你把扣子重新扣好，手抖得扣错了两颗。走到门口，她又回头看了你一眼。',
+          dm: '我没有。……我一直在忍，你说过不许的。可是我今天一条直线都画不出来了。', come: '她一见你就跪坐下来，把额头抵在你膝上，说话都带着颤：“我听话了。整整一夜，都听话了。”她抬起头，“现在，可以了吗？”' },
+        shen: {
+          lap: '她脸腾地红了，却走得很快，像怕自己反悔。坐上来以后，她不知道手该往哪里放，最后环住你的脖子，把自己藏了进去：“……这个，我喜欢。”她小声承认，“再抱紧一点。”',
+          undo: '她转过身去，背对着你解。你说不行，转回来。她又慢慢转回来，手指按在领口上，解开一颗，就用手遮住一点。你没有再说话，她自己，把手放下了。',
+          beg: '“我、我不会求。”她急得快哭了。你说，那就说实话。她想了很久，凑到你耳边，把实话一股脑全说了，说到最后，自己先软在了你身上。',
+          teeth: '她很认真地听完，很认真地点头，然后像小猫喝水一样低下头来。牙齿碰到扣子，嗒的一声，她吓了一跳，抬头看你，见你没有笑她，才又低下去，一颗，一颗。',
+          own: '“我是……”她卡住了，像站在很高的跳台上。你握住她的手。她闭上眼，往前迈了一步：“是你的。从你第一次问我可不可以的时候，就是了。”',
+          edge: '“忍、忍住是什么意思？”下一秒她就懂了。她抓着你的手腕，不知道是要推开还是要留住，眼泪掉了下来，嘴里却在说：“我能忍住，我能的，你别停。”',
+          praise: '“真乖。”她捂住耳朵，又从指缝里偷听，像在等你说第二遍。你说了第二遍。', tease: '你停下来，去给自己倒了杯水。她坐在原地，衣服乱着，头发乱着，委屈得要命，又一步都不敢动：“……你快点喝。”', strict: '“刚才那次不算。”她睁大眼睛，吸了吸鼻子，居然真的从头做了一遍，比刚才还要认真。',
+          ask: '“我是不是，”她断断续续地问，“是不是可以……你说一下好不好？你说一下，我就……”她说不完，只好把脸贴在你手心里，来回地蹭。',
+          allow: '你在她耳边说了那两个字。她像是一直等着有人推开窗，风一下子全涌了进来。她又哭又笑，手脚都不知道该放在哪里，只记得抱紧你，抱得死死的。',
+          deny: '“啊？”她呆住了，嘴巴慢慢扁了下去，“……好。”她把外套裹好，坐在床沿晃了一会儿脚，忽然小声说：“那明天，你要加倍还给我。”',
+          dm: '我昨晚没有睡着。我把枕头都抱变形了。我真的没有哦，我很乖的。你什么时候回来？', come: '她是跑过来的，一头撞进你怀里，撞得你退了半步。“到明天了，”她仰着脸，气都没有喘匀，“你说的加倍，还算数吗？”' },
+        gu: {
+          lap: '“这是椅子不够，还是你贪心？”话是这么说，她还是走了过来，把裙摆提高一寸，坐下，坐得像在主持会议。只有贴着你的那一处，一点也不会说谎。',
+          undo: '她把袖扣先摘了，放在桌上，一只，又一只，摆得整整齐齐。然后是衬衫。她解得很慢，眼睛始终看着你，像在一页一页翻给你看一份从未公开的底稿。',
+          beg: '她沉默了很久。这辈子只有别人求她。她摘掉眼镜，用手背遮住眼睛，那句话从牙缝里挤出来，烫得像刚铸好的硬币：“……求你。我要你。别让我再讲一次条件。”',
+          teeth: '“荒唐。”她说着，已经俯下了身。她用牙齿叼住你的领带，慢慢往外抽，抽到最后一截，松开口，领带落在你胸前，上面留着一道很浅的口红印。',
+          own: '“我不属于任何人。”她答得很快。你不说话，只是把手停住。过了很久，她把脸偏进阴影里：“……百分之五十一。你控股。别得意。”',
+          edge: '“我最擅长的，就是控制成本。”她还有力气嘴硬。没过多久，她的指甲就陷进了扶手的皮面里，脊背弓成一道绷紧的弧，一个字都不肯说，也一个字都说不出来了。',
+          praise: '你低头吻了她的指节，像在一份协议上盖印。她轻哼一声，手却没有抽回去。', tease: '你理了理袖口，说，先到这里，中场休息。她盯着你，足足盯了十秒，气得笑了出来：“你会后悔的。”她的膝盖却悄悄夹紧了。', strict: '“重做。刚才那遍敷衍。”她眯起眼睛，看了你一会儿，然后一丝不苟地，从头来过。这一次，连呼吸都没有偷工减料。',
+          ask: '她撑在你身上，散下来的头发把两张脸围在里面。“批，还是不批？”她还想维持一点体面，可尾音已经完全散了架，“……快点批。”',
+          allow: '“准了。”她像等这一笔款子等了一生。所有的账目同时到期，所有的门同时打开，她伏在你肩头，把你的名字念了一遍又一遍，每一遍，都像在签字。',
+          deny: '“驳回？”她不敢相信地看着你。你替她把第一颗扣子扣好。她深深吸了一口气，抓起外套，走到门边，咬着牙笑了：“很好。这笔利息，我会算得你倾家荡产。”',
+          dm: '开了三个会，签错两次名。我现在正式通知你：我很生气。……今晚有空吗。', come: '她进门就把你推坐下，扯掉自己的丝巾丢到一边。“延期交付，”她跨上来，一字一顿，“违约金，一分都不许少。”' },
+        xu: {
+          lap: '她先看了一眼门，又看了一眼你，最后还是坐了过来，背对着你，好看住门口。你环住她的腰，在她后颈吹了口气。她僵了一会儿，慢慢地，把头往后靠在了你肩上。',
+          undo: '她解风衣像拆一封信，先看封口，再看有没有人动过。里面那件，她停了停：“灯。”你说灯不许关。她瞪着你，手却没有停下来，耳朵一点一点地红透了。',
+          beg: '“我只提问，不求人。”你说，那就提问。她咬着牙，挤出一个问句：“你……能不能不要再折磨我了？”问完，她把自己的脸埋进了手里。',
+          teeth: '她凑近你的扣子，像凑近一个不能碰的证物。用牙齿解开第二颗的时候，她含混地说了句什么。你问她说什么，她抬头：“我说，这段，掐掉不播。”',
+          own: '“信源保密。”她说。你捏住她的下巴。她和你对视了很久，眼神终于松了：“……是你的。你要是敢引用，我就说是你编的。”可她的手，把你抱得很紧。',
+          edge: '“别说话，别动，别让我……”她忽然抓住你的手，全身都绷住了，睫毛抖得厉害。最怕失控的人，把失控的开关交到了你手上，自己都不敢相信，“……要你说了，才算？”她声音发颤，“好。那就，你说了算。”',
+          praise: '你在她耳边说，今天的表现，头版头条。她推了你一把，没有推动，也没有再推。', tease: '你忽然停下，侧耳去听门外。她也跟着屏住呼吸，听了半天，什么也没有。她反应过来，狠狠掐了你一把：“……你故意的。”', strict: '“再核实一遍。”她被自己的口头禅堵得哑口无言，磨了磨牙，老老实实地，又做了一遍。',
+          ask: '她已经说不出整句的话了，只剩零碎的词，一个一个地蹦出来：“现在。快。求证。可以吗。”她把你的手拉到自己唇边，像拉着一支递到嘴边的话筒，等你先开口。',
+          allow: '“可以发了。”她闭着眼睛，像终于按下了那个从来不敢按的键。所有压着的稿子一起飞了出去，满天都是白纸。她咬住你的肩膀，把最后那一声，留作了独家。',
+          deny: '“压稿？！”她撑起身子，头发全乱着，难以置信地看着你，“你压我的稿？”她抓过风衣裹住自己，走了几步，又退回来，在你唇上狠狠咬了一口。',
+          dm: '我写了一整天，全是废话。所有句子的主语都是你。你欠我一个截稿时间。', come: '她把门锁了三道，转过身，把表摘下来扔进抽屉。“没有截稿时间了，”她把你按在门上，“我等不了审批，我来自首。”' },
+        jiang: {
+          lap: '她侧坐上来，轻得像怕压坏什么。你让她坐实，她才把重量一点一点放下来，每放一点，就叹一口气，到最后，那口气成了一个很长很软的音。',
+          undo: '她闭着眼睛解，像在弹一首背熟了的曲子，手指不慌不忙。最后一根系带滑下去的时候，她睁开眼，看见你的表情，忽然弹错了一拍。',
+          beg: '“我求过很多人，求他们留下来听完。”她捧住你的脸，“可我从来没有这样求过。”她的声音低下去，低到只剩气，“求你，别停在这一句。”',
+          teeth: '她把手指背到身后，说这样公平，它们今天太抢戏了。然后她低下头，用唇去找你的扣子，解开一颗，就在露出来的地方落一个吻，像在标注强音。',
+          own: '她忽然不动了。你以为她为难，她却哭着笑了出来。“再问我一遍，”她说，“从来没有人问过我是谁的。”你又问了一遍。“你的，”她吻着你，把这两个字重复成了一整段副歌，“你的，你的，你的。”',
+          edge: '她把那个音含在喉咙里，不敢放，也舍不得咽。你越慢，它就越长，长到她整个人都在跟着颤，像一根被按住了一半的弦：“……还要多少拍？你告诉我，我数。”',
+          praise: '你替她把汗湿的头发拨开，说，很好听。她咬着唇，眼睛弯了起来，把你这句话，悄悄地记进了谱子里。', tease: '你在最该落下的地方，停了整整一个小节。她弓着背等，等得脚尖都绷直了：“你漏了……”她带着哭腔，“你漏了一个音。”', strict: '“从头。”她就从头来。同一段，她给了你一个完全不同的弹法，更慢，更深，像把心都垫在了下面。',
+          ask: '她的手指在你背上乱弹，没有调，也没有拍子，只剩最高处那一个音，反反复复。“给我，”她几乎在唱，“把最后一个音，给我。”',
+          allow: '你点了头。她等的那个音，终于落下来了，不是一个，是满满一架琴。她仰着头，把它唱得又长又亮，唱到没有气了，还在你怀里，轻轻地打着颤音。',
+          deny: '你按住了她的手。乐声断在半空，她茫然地睁开眼，眼泪还挂着。“……好，”她哑着嗓子，乖乖靠回你身上，“那我把它留着，明天，弹给你听。”',
+          dm: '那个音还卡在我身体里。今天不管弹什么，到了那里，手就自己停下来了。', come: '她没有开灯，径直走过来，把你的手按在自己身上。“昨晚停在这里，”她说，声音还是哑的，“我没有动过它。你来，接着弹。”' },
+        su: {
+          lap: '“早说嘛。”她一屁股坐上来，搂住你的脖子，还颠了两下，挑衅地看着你。你扣住她的腰，不许她再动。她“哎”了一声，忽然就老实了。',
+          undo: '她解得像开场表演，肩带滑一半，停住，冲你抛个眼神，又拉回去。你说，不许耍花样。她撇撇嘴，这一回真的慢了下来，慢得连她自己都开始脸热。',
+          beg: '“求你？”她哈哈大笑，笑着笑着，你什么都没做，她先急了。“行行行，求你，”她抓住你的手往自己身上带，“求求你了，祖宗，成不成？”',
+          teeth: '她眼睛一下子亮了，二话不说就把两只手举过头顶。“这个我会。”她用牙齿叼开你的皮带扣，叼得又稳又准，抬起头来，唇上沾着一点水光，得意得像只偷到酒的狐狸，“我开瓶，从来不用手。”',
+          own: '“老娘是自由的。”她说。你就停下来不动。她忍了半分钟，骂了一句，凑过来咬你的耳朵：“……是你的，行了吧。就今晚。”过了一会儿，“明晚也是。”',
+          edge: '“不带这样的啊！”她哀嚎着倒在你肩上，手指头都蜷了起来，嘴里把你从头骂到脚，骂得又软又没有力气。可你说了忍，她就真的，咬着牙一直忍着。',
+          praise: '你喂了她一口酒当奖赏。她含着酒不肯咽，非要还你一半。', tease: '你把她最想要的，举到她够不着的地方，晃了晃。她扑了个空，瞪着你，胸口一起一伏：“你等着，你给我等着。”', strict: '“不够好，重来。”她难得没有顶嘴，舔了舔唇，重新做了一遍，做完用眼角瞟你：“这回，够味儿了吧？”',
+          ask: '她整个人都红透了，从耳朵一直红到胸口，像刚从酒缸里捞出来。“开了吧，”她额头抵着你的肩，连骂人的力气都没有了，“再不开……瓶子要炸了。”',
+          allow: '你说，开。她就真的炸了，酒沫、笑声、骂你的话，一起喷涌出来，浇得两个人浑身湿透。她瘫在你身上，半天才缓过一口气：“……值了。这一瓶，醒得真值。”',
+          deny: '“啥？”她腾地坐起来，瞪着你，抓起枕头就砸。砸完了，自己倒回床上，盯着天花板笑出了声：“行，你有种。老娘还从来没有被人这么晾过。”',
+          dm: '我今天喝了三杯冰水，一点用都没有。你最好祈祷我别在走廊里碰见你。', come: '“逮着你了。”她拽着你的衣领就往里拖，脚跟一带，把门踹上了，“晾了我一夜是吧？来，一杯一杯，都给我补上。”' },
+        wen: {
+          lap: '她考虑了一下，像在考虑一个不太合规的请求。然后她走过来，拢好裙摆，坐下，把手搭在你肩上，和你平视。“这个角度，”她轻声说，“我看不到自己的表情。你看得到，是吗？”',
+          undo: '她从手腕的那颗扣子开始，然后是领口。每解一颗，她就说一句真话。“我今天一直在等你。”“我换过两次衣服。”解到最后一颗，她停了停，“……我没有穿里面那件。”',
+          beg: '“我教过很多人，如何表达需要。”她垂下眼，呼吸已经不稳了，“原来轮到自己，是这么难的一件事。”她握住你的手，贴在自己发烫的脸上，把那句话说得完完整整：“我需要你。求你，不要再让我分析下去了。”',
+          teeth: '她把眼镜递给你保管，说不想弄脏。她俯身的样子很优雅，用唇齿一颗一颗地解，解到中间，她停下来，靠着你的胸口听了一会儿：“你也不太冷静，”她微笑着说，“很好。”',
+          own: '“归属感，是一种……”她刚开了个头，自己笑着摇了摇头。“不用术语了，”她说，看着你的眼睛，“是你的。写这个结论，我没有任何依据。”',
+          edge: '她试图用呼吸来控制，吸气四秒，停四秒。第三轮就乱了。她睁开眼，惊讶地看着你，像第一次见到自己的身体：“它不听我的了，”她喃喃地说，“它在等你。”',
+          praise: '你说，谢谢你告诉我。她怔了一会儿，低头笑了：“这句话，原来听起来是这种感觉。”', tease: '你坐回对面，十指交叠，学她平时的样子：“你现在，感觉怎么样？”她被自己的问题问住了，脸颊慢慢地烧起来：“……感觉，你很坏。”', strict: '“不要表演，再来一次。”她安静了几秒，把那层得体的壳脱掉，重新做了一遍。这一次，没有一个动作是好看的，每一个都是真的。',
+          ask: '她伏在你怀里，长发散了你一身，所有的句子都说到一半。“我想……”“你能不能……”最后，她放弃了语言，只是抬起头，把答案明明白白地写在了眼睛里，等你来读。',
+          allow: '“不用再忍了。”她听懂了，眼泪和笑一起涌了上来。那个永远坐在旁边记录的人，扔下笔，头也不回地跑了进来，跑进自己的身体里，跑得头发都散了。她喊出声的时候，一点也不像她，又从来没有这样像她。',
+          deny: '她闭上眼睛，过了一会儿，轻轻笑出了声，笑里全是颤音。“延迟满足，”她说，“我给别人布置过这个作业。”她替你把衣领理好，手指在上面停了很久，“……我现在知道，他们为什么恨我了。”',
+          dm: '我把今天的来访都改期了。理由写的是身体不适。这不算说谎。', come: '她没有寒暄，关上门，背靠着门板看着你，胸口还在起伏。“作业写完了，”她说着，自己取下了发簪，“老师，来检查吧。”' },
+        lu: {
+          lap: '“我很重。”她说。你说，过来。她绷着脸走过来，扶着椅背，慢慢坐下，浑身的肌肉都是硬的。你的手掌抚上她的后腰，她抖了一下，那身硬邦邦的铠甲，一片接一片，哗啦啦地全掉在了地上。',
+          undo: '她解得像在拆一把枪，每个零件都摆得整整齐齐。直到最后，手里没有东西可拆了，她才意识到自己站在你面前，什么防备都没有。她没有遮，只是把下巴抬高了一点。',
+          beg: '她单膝跪着，背挺得笔直，嘴唇动了几次都没有出声。你俯身去听。“……请求支援。”她说完，自己闭上了眼睛，从脖子一直红到锁骨。',
+          teeth: '她把双手反扣在背后，像被自己铐住了，然后倾身过来。她的牙齿很稳，气息却烫得不像话，喷在你皮肤上，一颗扣子，一阵热浪。解完，她抬起头：“任务完成。请……继续下令。”',
+          own: '“我不听命于任何人。”她看着你，过了很久，抓起你的手，按在自己喉咙上，那是她全身上下最不设防的地方，“……除了你。”',
+          edge: '她能憋气四分钟，能举剑一小时不抖。可是现在，她额角的青筋都浮了起来，汗顺着脊沟往下淌，牙关咬得咯咯响：“报告……”她喘着，“还能……坚持。”',
+          praise: '你说，稍息。她愣了一秒，嘴角很快地弯了一下，把额头轻轻地磕在了你肩上。', tease: '你绕着她走，手指始终离她一寸远。她目视前方，呼吸却跟着你转，你走到哪里，哪里的皮肤就起了一层细细的战栗。', strict: '“动作不标准，重来。”她的眼睛亮了，那是棋逢对手的亮。她重做了一遍，标准得无可挑剔，做完，挑衅似的看着你。',
+          ask: '“请求……”她的声音碎得拼不起来，额头死死抵着你的锁骨，两只手抓着你，指节都发了白，“请求……撤防。”',
+          allow: '“批准。”她守了三十四年的城门，轰的一声，从里面打开了。千军万马奔涌而过，她抱着你，喉咙里滚出一声又低又长的吼，然后整座城都安静下来，只剩雪，慢慢地落。',
+          deny: '“是。”她几乎是咬碎了牙，才把这个字说出来。她站起身，系扣子的手稳得可怕，敬了个礼，转身出门。三秒后，走廊里传来一声闷响：她一拳砸在了墙上。',
+          dm: '晨跑二十公里。冷水澡三次。无效。请指示。', come: '她推门进来，反锁，把钥匙、手套、佩剑，一样一样放在你脚边，然后跪了下来，仰头看你，眼睛里全是火：“命令执行完毕。现在，请你，收回成命。”' }
+      };
+
       function trioSvg(a, b, round) {
         const g = [132, 104, 76], from = g[Math.max(0, round - 1)], to = g[round], tilt = [0, 3, 7][round];
         const side = (x, scale, body) => '<g transform="translate(' + x + ' 124) scale(' + scale + ') rotate(' + tilt + ')"><path d="' + PROFILE + '"/>' + body + '</g>';
@@ -3769,7 +3924,9 @@
 
       // 指令：一人的侧影，加一件说明动作的东西
       function artOrder(id, cmd) {
-        if (cmd === 'look') return artPair(id, 1);
+        const near = { look: 1, undo: 1, lap: 2, teeth: 3, edge: 3 }[cmd];
+        if (near) return artPair(id, near);
+        if (cmd === 'beg' || cmd === 'own') cmd = 'tell';
         const thing = {
           tell: '<g fill="none" stroke="#f0d9ae" stroke-width="2" stroke-linecap="round"><path class="say" d="M42 10c8 5 8 13 2 19"/><path class="say" d="M56 2c14 10 14 26 2 36"/><path class="say" d="M71-6c20 16 20 36 3 52"/></g>',
           hush: '<g class="feather" transform="translate(62 18) rotate(24)"><path d="M0-34C13-24 14 2 2 24L0 30-2 24C-14 2-13-24 0-34Z" fill="#ead9bb"/><path d="M0-28V44" stroke="#8a6238" stroke-width="1.400" stroke-linecap="round"/><path d="M0-8l9-9M0 4l9-9M0 14l7-7M0-4l-9-9M0 8l-8-8" stroke="#8a6238" stroke-opacity=".55" fill="none"/></g>',
