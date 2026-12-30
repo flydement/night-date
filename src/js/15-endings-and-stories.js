@@ -258,7 +258,7 @@
         const route = computeRouteEval();
         markAlbum('endings', route.title);
         document.getElementById('endingTitle').textContent = route.title;
-        document.getElementById('endingSummary').textContent = route.desc;
+        document.getElementById('endingSummary').textContent = route.desc + (plotEpilogue() ? '\n' + plotEpilogue() : '');
         renderFateList();
         document.getElementById('btnLoopEnd').classList.toggle('hidden', !state.dawnEnded);
         document.getElementById('loopEndNote').textContent = state.dawnEnded ? loopHint() : '';
@@ -369,6 +369,9 @@
         document.getElementById('nightReportModal').classList.add('hidden');
         updateRainAcoustics(); playTone('ok'); saveState(); renderUI();
         startArrival();
+        state.chance = null; state.chanceRolls = null;
+        rollRoomChance(true);
+        if (nextPhase === 'day') startChapter();
         if (nextPhase === 'day' && nextNight >= 7 && !state.dawnEnded) {
           state.dawnEnded = true;
           evaluateBadges();

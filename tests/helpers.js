@@ -19,7 +19,8 @@ fs.writeFileSync(testFile, source.replace(marker, `      window.__test = {
         envyCoax, raiseEnvy, settleEnvy, fateOf, showFate, computeRouteEval,
         storyReady, storyOf, phaseIndex, openNightReport, confirmNightNext,
         doTogether, questOptions, questNeed, checkQuest, eventChoiceText,
-        bindHoldButton, advanceMinutes
+        bindHoldButton, advanceMinutes,
+        ROOM_CHANCES, CHAR_STYLE, ROOM_FX, CHAPTERS, rollRoomChance, liveChance, openChance, chooseChance, chooseChanceSolo, startChapter, plotEpilogue, movePlayerTo, ROOMS
       };
 ${marker}`));
 
