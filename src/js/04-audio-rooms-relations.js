@@ -548,6 +548,7 @@
         });
         addLog('前往' + ROOMS[zoneId].name + (targetRoom.isPersonal && targetRoom.owner !== 'player' ? '，' + ownerName(targetRoom) + '的房间' : '') + (followers.length ? '（' + followers.join('、') + '随行）' : '') + '。', 'info');
         updateRainAcoustics();
+        rollRoomChance();
         playTone('ok'); saveState(); renderUI();
         meetInvite();
         const only = state.characters.filter(c => c.following && !c.restrained);

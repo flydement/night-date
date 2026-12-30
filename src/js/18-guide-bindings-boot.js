@@ -109,6 +109,9 @@
         $('cinematicStageBox').classList.toggle('talk', !!(n || o));
         $('cinematicStageBox').classList.toggle('day-src', !talking && ['garden', 'pool', 'kitchen', 'balcony'].includes(bgKey));
         $('cinematicStageBox').classList.toggle('dark', !talking && state.modifierId === 'blackout');
+        $('cinematicStageBox').dataset.fx = ROOM_FX[r.id] || '';
+        const moodChar = n ? getChar(n.targetId) : null;
+        $('cinematicStageBox').dataset.mood = moodChar ? (moodChar.alert >= 65 ? 'tense' : moodChar.trust >= 70 ? 'warm' : '') : '';
         const src = n || o ? ASSETS.chars[n ? n.targetId : o.id] : ASSETS.scenes[bgKey];
         if ($('sceneBgImg').getAttribute('src') !== src) $('sceneBgImg').src = src;
 
@@ -223,6 +226,7 @@
         renderGuide();
         renderTalkTip();
         renderInvite();
+        renderChance();
         const pList = $('presentCharsList');
         const present = state.characters.filter(c => c.zone === r.id);
         pList.innerHTML = present.length ? '' : '<p class="empty">这里没有别人。可以查看画面中的物件，或在私信里约人过来。</p>';
@@ -505,6 +509,28 @@
       });
 
 
+      document.getElementById('chanceBar').addEventListener('click', openChance);
+      // 左右滑动切换底部页面：只在页面内容区、没有弹层、没有横向滚动时生效
+      (function bindSwipeTabs() {
+        const order = ['scene', 'messages', 'network', 'archive'];
+        let sx = 0, sy = 0, st = 0, ok = false;
+        const main = document.querySelector('main');
+        main.addEventListener('touchstart', e => {
+          const t = e.touches[0];
+          sx = t.clientX; sy = t.clientY; st = Date.now();
+          ok = e.touches.length === 1 && !anyLayer() && !busy() && !e.target.closest('textarea, input, #networkSvg, #dmThreadMessages, .spot, svg');
+        }, { passive: true });
+        main.addEventListener('touchend', e => {
+          if (!ok) return;
+          const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+          if (Date.now() - st > 600 || Math.abs(dx) < 80 || Math.abs(dy) > 45 || Math.abs(dx) < Math.abs(dy) * 2) return;
+          const i = order.indexOf(state.activeTab), next = order[i + (dx < 0 ? 1 : -1)];
+          if (!next) return;
+          state.activeTab = next;
+          if (next === 'messages') { openDm(state.activeDmId); return; }
+          saveState(); renderUI();
+        }, { passive: true });
+      })();
       initDialogA11y();
       bindHoldButton(document.getElementById('btnLoopEnd'), startLoop);
       bindHoldButton(document.getElementById('btnLoop'), startLoop);

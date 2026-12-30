@@ -257,6 +257,32 @@
     #ageGateModal h1 { font: 400 52px/1.2 var(--serif); letter-spacing: .1em; } #ageGateModal h1 small { display: block; margin-top: 4px; font-size: 18px; letter-spacing: .3em; color: var(--soft); } #ageGateModal p { margin: 20px 0 28px; color: #c9c1b3; }
 
     #disguiseOverlay { position: fixed; inset: 0; z-index: 80; color-scheme: light; background: #f8fafc; color: #334155; padding: calc(18px + env(safe-area-inset-top, 0px)) 20px calc(18px + env(safe-area-inset-bottom, 0px)); } #disguiseOverlay .top { align-items: center; padding-bottom: 14px; border-bottom: 1px solid #e2e8f0; font-size: 17px; } #disguiseOverlay .top button { color: #64748b; min-height: 44px; }
+
+    /* 房间氛围光效与情绪色调：只用 opacity / transform，避免布局抖动 */
+    #heroFx { position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; opacity: .9; }
+    #heroFx::before, #heroFx::after { content: ""; position: absolute; inset: -20%; will-change: transform, opacity; }
+    .hero[data-fx="rain"] #heroFx::before { background: repeating-linear-gradient(104deg, rgba(190,210,230,.0) 0 14px, rgba(190,210,230,.16) 14px 15px); animation: fxRain 1.1s linear infinite; }
+    .hero[data-fx="rain"] #heroFx::after { background: repeating-linear-gradient(104deg, rgba(190,210,230,.0) 0 26px, rgba(190,210,230,.1) 26px 27px); animation: fxRain 1.7s linear infinite; }
+    .hero[data-fx="ember"] #heroFx::before { background: radial-gradient(60% 40% at 30% 85%, rgba(255,160,70,.28), transparent 70%); animation: fxFlicker 3.2s ease-in-out infinite; }
+    .hero[data-fx="dust"] #heroFx::before { background: radial-gradient(2px 2px at 20% 30%, rgba(255,230,190,.5), transparent 60%), radial-gradient(1.5px 1.5px at 65% 55%, rgba(255,230,190,.4), transparent 60%), radial-gradient(2px 2px at 80% 25%, rgba(255,230,190,.35), transparent 60%); animation: fxDrift 9s ease-in-out infinite; }
+    .hero[data-fx="water"] #heroFx::before { background: linear-gradient(115deg, transparent 30%, rgba(120,190,220,.16) 48%, transparent 66%); animation: fxSweep 6s ease-in-out infinite; }
+    .hero[data-fx="neon"] #heroFx::before { background: radial-gradient(50% 40% at 70% 20%, rgba(150,110,255,.22), transparent 70%); animation: fxPulse 4s ease-in-out infinite; }
+    .hero[data-fx="steam"] #heroFx::before { background: radial-gradient(40% 50% at 35% 70%, rgba(255,255,255,.12), transparent 70%); animation: fxDrift 7s ease-in-out infinite; }
+    .hero[data-mood="warm"]::before { content: ""; position: absolute; inset: 0; z-index: 4; pointer-events: none; background: radial-gradient(70% 60% at 50% 40%, rgba(255,150,130,.2), transparent 75%); }
+    .hero[data-mood="tense"]::before { content: ""; position: absolute; inset: 0; z-index: 4; pointer-events: none; background: radial-gradient(90% 80% at 50% 50%, transparent 40%, rgba(10,12,25,.55)); }
+    .hero[data-mood="tense"] > img { filter: saturate(.6) brightness(.9); }
+    @keyframes fxRain { from { transform: translate3d(-4%, -6%, 0); } to { transform: translate3d(4%, 6%, 0); } }
+    @keyframes fxFlicker { 0%, 100% { opacity: .55; } 40% { opacity: 1; } 70% { opacity: .75; } }
+    @keyframes fxDrift { 0%, 100% { transform: translate3d(-2%, 0, 0); opacity: .5; } 50% { transform: translate3d(3%, -4%, 0); opacity: 1; } }
+    @keyframes fxSweep { 0%, 100% { transform: translate3d(-12%, 0, 0); opacity: .3; } 50% { transform: translate3d(12%, 0, 0); opacity: 1; } }
+    @keyframes fxPulse { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+    .hero.talk #heroFx { opacity: .45; }
+    #chanceBar { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: calc(100% - 40px); min-height: 56px; margin: 0 20px; border-bottom: 1px solid var(--line); text-align: left; font: 400 15px/1.4 var(--serif); color: var(--ink); }
+    #chanceBar small { display: block; font: 12px/1.4 -apple-system, "PingFang SC", sans-serif; color: var(--faint); }
+    #chanceBar em { flex: none; font-style: normal; font-size: 13px; color: var(--brass); }
+    /* 长列表离屏不渲染，降低手机上的重绘成本 */
+    .log, .item, #recordsList > div { content-visibility: auto; contain-intrinsic-size: auto 64px; }
+    main { overscroll-behavior-x: none; }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
     #portrait { width: min(92vw, 410px); max-height: 94dvh; padding: 0; border: 1px solid var(--line); border-radius: 16px; color: var(--ink); background: var(--raise); overscroll-behavior: contain; }
     #portrait::backdrop { background: rgba(7,6,5,.8); }
@@ -297,6 +323,7 @@
       <section id="tabScene">
         <div id="cinematicStageBox" class="hero">
           <img id="sceneBgImg" alt="" />
+          <div id="heroFx" aria-hidden="true"></div>
           <div id="heroArt" data-key=""></div>
           <div id="hotspotLayer"></div>
           <div class="caption">
@@ -316,6 +343,7 @@
         <div id="guide" class="guide hidden"><span id="guideText"></span><button id="btnGuideSkip" type="button">跳过</button></div>
         <div id="questActive" class="hidden"><div><span id="questTitle"></span><p id="questText"></p></div><button id="btnQuestCheck" type="button"></button></div>
         <button id="inviteBar" type="button" class="hidden"></button>
+        <button id="chanceBar" type="button" class="hidden"></button>
         <div id="presentCharsList" class="pad"></div>
         <p id="sceneBanter" class="note pad hidden"></p>
         <div class="pad">
@@ -1076,6 +1104,9 @@
         p.levFilter = p.levFilter === 'mine' ? 'mine' : 'all';
         p.intenseTone = !!p.intenseTone;
         p.immersive = !!p.immersive;
+        p.plot = p.plot && typeof p.plot === 'object' && !Array.isArray(p.plot) ? p.plot : {};
+        p.chance = p.chance && ROOM_CHANCES[p.chance.zone] ? p.chance : null;
+        p.chanceRolls = p.chanceRolls && typeof p.chanceRolls === 'object' && Array.isArray(p.chanceRolls.zones) ? p.chanceRolls : null;
         p.privateTalks = p.privateTalks && typeof p.privateTalks === 'object' && !Array.isArray(p.privateTalks) ? p.privateTalks : {};
         // 新宾客刚到时记下相识的时段，用于前两段的相识加成；旧存档按登场夜晚推算
         p.characters.forEach(c => { if (Number.isFinite(c.metAt)) return; const g = GUESTS.find(x => x.id === c.id); c.metAt = g ? g.night * 2 + 1 : 0; });
@@ -2015,6 +2046,7 @@
         });
         addLog('前往' + ROOMS[zoneId].name + (targetRoom.isPersonal && targetRoom.owner !== 'player' ? '，' + ownerName(targetRoom) + '的房间' : '') + (followers.length ? '（' + followers.join('、') + '随行）' : '') + '。', 'info');
         updateRainAcoustics();
+        rollRoomChance();
         playTone('ok'); saveState(); renderUI();
         meetInvite();
         const only = state.characters.filter(c => c.following && !c.restrained);
@@ -2276,6 +2308,198 @@
         });
         return m[1] + '（' + hint + '）';
       }
+      // ===== 房间机会：走进一间房，偶尔会有一件只属于这里的小事 =====
+      // 有人在场时是三种态度（放轻 / 靠近 / 说实话），她按自己的习惯回应；没人在场时是一次独自的小选择。
+      const CHAR_STYLE = { lin: 'gentle', shen: 'gentle', jiang: 'gentle', gu: 'honest', xu: 'honest', wen: 'honest', su: 'bold', lu: 'bold' };
+      const TONE_NOTE = { gentle: '放轻', bold: '靠近', honest: '说实话' };
+      const ROOM_CHANCES = {
+        rooftop: {
+          pair: { title: '风把外套吹开了', text: n => '天台的风忽然转急，' + n + '的外套被掀起一角。她抬手去按，指尖却被你先握住了。',
+            gentle: n => n + '没有抽回手。你替她把衣角压好，她望着对楼的灯，说：“这样就不冷了。”',
+            bold: n => '你把她半拢进怀里挡风。' + n + '僵了一秒，随后慢慢靠上来，呼吸落在你颈侧。',
+            honest: n => '“我想碰你，但先问一句。”你说。' + n + '看了你很久，才点头：“……谢谢你问。”' },
+          solo: { title: '对楼有一扇窗亮了', text: '天台边缘能看见对楼的窗。有一扇亮了，又很快暗下去。',
+            a: ['记下那扇窗的位置', '风声 -4', { rumor: -4 }, '你把窗的位置记在心里。以后在这里停留，会更有数。'],
+            b: ['不去想，只吹一会儿风', '全员警觉 -2', { all: { a: -2 } }, '风把脑子里的杂念吹空了。回到楼里，你的神色松了一些。'] } },
+        balcony: {
+          pair: { title: '纱帘后的影子', text: n => '二楼露台的纱帘被夜风掀起，' + n + '站在后面，像是早就知道你会来。',
+            gentle: n => '你没有说话，只是把另一把椅子拉到她身边。' + n + '坐下，轻声说：“我就想要这个。”',
+            bold: n => '你伸手拨开纱帘，把她从影子里带了出来。' + n + '笑了一下，脸有点红。',
+            honest: n => '“我不太会等人，所以直接来了。”你说。' + n + '愣了愣：“……这样也好。”' },
+          solo: { title: '茶几上留着半杯茶', text: '露台茶几上有半杯早凉了的茶，杯沿印着一道很浅的唇印。',
+            a: ['把杯子洗净放回去', '风声 -3', { rumor: -3 }, '你擦掉了不该留下的痕迹，茶几又恢复了整洁。'],
+            b: ['闻一闻，记下茶的味道', '获得咖啡一杯', { item: 'coffee' }, '茶里有一点苦橙皮的味道。你顺手带走了厨房里配好的一杯咖啡。'] } },
+        living: {
+          pair: { title: '壁炉快灭了', text: n => '客厅的壁炉只剩一点余烬，' + n + '蹲在炉边，用拨火棍一下一下挑着灰。',
+            gentle: n => '你蹲到她旁边，把最后一根柴递过去。' + n + '接过，火苗重新亮起，映在她眼底。',
+            bold: n => '你握住她拿拨火棍的手，一起把火拨旺。' + n + '没有挣开，只是耳尖热了。',
+            honest: n => '“我今晚其实有点怕。”你说。' + n + '怔了怔，把靠垫分你一半：“那就坐近一点。”' },
+          solo: { title: '留声机在空转', text: '旧留声机的唱针停在最后一圈，沙沙作响，像有人刚走开。',
+            a: ['换一张慢板唱片', '全员警觉 -3', { all: { a: -3 } }, '唱片转起来，客厅里的人声不自觉放低了。'],
+            b: ['关掉它，听雨声', '风声 -3', { rumor: -3 }, '屋子静下来，你听见雨一直没停。'] } },
+        kitchen: {
+          pair: { title: '最后一份宵夜', text: n => '餐厨的灯只开了一盏，' + n + '站在灶边，手里是只剩一份的宵夜。',
+            gentle: n => '你把碗推回给她：“你先吃。”' + n + '抿了抿嘴，又把勺子分了你一半。',
+            bold: n => '你直接拿她的勺子尝了一口。' + n + '瞪你一眼，却把碗往你那边推了推。',
+            honest: n => '“我饿了，也想和你一起吃。”你说。' + n + '笑出声：“这句比什么都管用。”' },
+          solo: { title: '咖啡机还热着', text: '咖啡机的指示灯还亮着，旁边有人留了一张便条：别倒掉。',
+            a: ['接一杯带走', '获得咖啡一杯', { item: 'coffee' }, '你接了一杯，杯壁还烫手。'],
+            b: ['把便条放回原位', '风声 -3', { rumor: -3 }, '你把便条放回去，没有人会知道你来过。'] } },
+        bar: {
+          pair: { title: '两杯同样的酒', text: n => '吧台上有两杯颜色一模一样的酒，' + n + '倚着台边，笑着问你：“猜猜哪杯没动过？”',
+            gentle: n => '你说：“都不重要。”' + n + '怔了怔，把其中一杯推到你手里，自己拿起另一杯。',
+            bold: n => '你把两杯都拿走，各抿一口，再递还给她。' + n + '挑眉：“你很会赖。”',
+            honest: n => '“我猜不出来，但我想和你喝同一杯。”你说。' + n + '低头笑了，把杯子递过来。' },
+          solo: { title: '杯垫背面有字', text: '吧台角落有一枚被酒渍浸软的杯垫，背面写着一行没写完的话。',
+            a: ['擦掉字迹', '风声 -4', { rumor: -4 }, '字迹被擦成一片浅灰，不会再有人读懂。'],
+            b: ['调一杯酒带走', '获得红酒一杯', { item: 'wine' }, '你顺手调了一杯，放进随身的口袋。'] } },
+        music: {
+          pair: { title: '琴盖上落着一片花瓣', text: n => '琴房里，' + n + '坐在琴凳边缘，手指悬在琴键上方，迟迟没有落下。',
+            gentle: n => '你在她身边坐下，替她按下第一个音。' + n + '深吸一口气，接着弹了下去。',
+            bold: n => '你握住她的手，带着她把那一小节弹完。' + n + '没有说话，指尖却一直在抖。',
+            honest: n => '“我不会弹，但我想听你弹。”你说。' + n + '低头笑：“那你要听完。”' },
+          solo: { title: '唱片架少了一张', text: '唱片架上空了一格，灰尘里有一个很新的指印。',
+            a: ['把空格补上', '全员警觉 -2', { all: { a: -2 } }, '空格补上之后，房间的气氛没那么紧了。'],
+            b: ['翻一翻谱子', '风声 -3', { rumor: -3 }, '谱子里夹着一张便条，写的是谁也不会在意的日期。'] } },
+        study: {
+          pair: { title: '一页没有读完的书', text: n => '书房的台灯下，' + n + '翻开一本旧书，目光却一直停在同一页。',
+            gentle: n => '你搬来一张椅子，安静地陪她坐着。' + n + '翻过一页，低声说：“刚才一直没读进去。”',
+            bold: n => '你抽走她手里的书，换成自己的手。' + n + '抬眼看你，没有抽开。',
+            honest: n => '“我想知道你在想什么。”你说。' + n + '合上书：“那我告诉你一件小事。”' },
+          solo: { title: '抽屉没有关严', text: '书桌最下面一层抽屉露着一道缝，里面有纸张的边角。',
+            a: ['轻轻关上', '风声 -3', { rumor: -3 }, '你把抽屉推回去，像什么都没看见。'],
+            b: ['调暗灯，坐一会儿', '全员警觉 -2', { all: { a: -2 } }, '台灯调到最暗，你在黑影里静静坐了一会儿。'] } },
+        gaming: {
+          pair: { title: '最后一局', text: n => '电竞房的屏幕亮着，' + n + '握着手柄，说：“再来一局，输的人听赢的人一件事。”',
+            gentle: n => '你让了她两分，她察觉了，却没有拆穿。' + n + '最后赢得很安静：“我想让你多陪我一会儿。”',
+            bold: n => '你毫不留情地赢了。' + n + '咬着唇瞪你，片刻后笑出来：“……你想要什么？”',
+            honest: n => '“我会尽全力，你也别让我。”你说。' + n + '眼睛亮了：“好，这才有意思。”' },
+          solo: { title: '主机没有关', text: '主机还停在上一局的暂停界面，游戏角色等着有人接着打。',
+            a: ['替她打完这局', '全员警觉 -2', { all: { a: -2 } }, '你替那个看不见的人收了尾，房间里的紧张感少了一点。'],
+            b: ['关掉主机', '风声 -3', { rumor: -3 }, '屏幕暗下去，你把痕迹也一并关掉。'] } },
+        garden: {
+          pair: { title: '雨点打在伞面上', text: n => '花园里，' + n + '撑着一把太小的伞，站在绣球旁，回头看你。',
+            gentle: n => '你把伞往她那边偏了偏，自己肩膀湿了。' + n + '看见了，没说话，却把你拉近半步。',
+            bold: n => '你直接钻进伞下，几乎贴着她。' + n + '低声笑：“这把伞太小了。”你说：“正好。”',
+            honest: n => '“我想和你多走一会儿。”你说。' + n + '点头：“那就绕远一点。”' },
+          solo: { title: '绣球被雨压弯了', text: '廊下的绣球被雨水压得垂下头，花瓣上全是水。',
+            a: ['剪一枝带走', '获得绣球一束', { item: 'flower' }, '你剪了一枝浅蓝的绣球，水珠顺着花梗往下滴。'],
+            b: ['把花扶起来', '风声 -3', { rumor: -3 }, '你扶起那一株，雨声里多了一点安静的响动。'] } },
+        pool: {
+          pair: { title: '水面的光', text: n => '泳池的灯调得很暗，' + n + '坐在池边，赤脚浸在水里，水面的光在她小腿上晃。',
+            gentle: n => '你在她旁边坐下，也把脚放进水里。' + n + '没有说话，只是轻轻碰了碰你的脚踝。',
+            bold: n => '你把她的脚从水里捞起来，放在自己膝上。' + n + '倒吸一口气，脸红得很明显。',
+            honest: n => '“我想靠近你，但不想吓到你。”你说。' + n + '低头笑：“那就慢一点。”' },
+          solo: { title: '池灯在闪', text: '池灯闪了两下，水面的光一阵碎一阵合，像有谁刚离开。',
+            a: ['把灯调暗', '全员警觉 -2', { all: { a: -2 } }, '灯光沉下去，水声变得很轻。'],
+            b: ['站着看一会儿', '风声 -3', { rumor: -3 }, '你看着水面的光，一点一点把杂念理顺。'] } },
+        gym: {
+          pair: { title: '镜子里的两个人', text: n => '健身房的镜墙前，' + n + '正在拉伸，从镜子里看见了你。',
+            gentle: n => '你替她扶住横杆，什么也没说。' + n + '呼出一口气，轻轻说：“这样刚好。”',
+            bold: n => '你绕到她身后，替她压住肩。' + n + '稳了稳呼吸，镜子里的眼神很亮。',
+            honest: n => '“我想陪你练，不是来比的。”你说。' + n + '笑了：“那你得跟上我的节奏。”' },
+          solo: { title: '储物柜的锁没扣', text: '储物柜的锁没扣，露出一角叠得整整齐齐的毛巾。',
+            a: ['递一条毛巾给最近的人', '全员警觉 -2', { all: { a: -2 } }, '一条毛巾，几句没有目的的闲话，气氛缓了下来。'],
+            b: ['把柜门锁好', '风声 -3', { rumor: -3 }, '你把柜门扣好，咔哒一声很轻。'] } },
+        basement: {
+          pair: { title: '一盏没有灯罩的灯', text: n => '地下室的灯没有灯罩，光很硬。' + n + '站在门边，双手抱着手臂，像在判断自己是不是该留下。',
+            gentle: n => '你先把灯调暗，又把门开了一半。' + n + '松了一口气：“谢谢你给我留了出口。”',
+            bold: n => '你直接关上门，却把钥匙放在她手里。' + n + '怔了怔，攥紧钥匙，又慢慢松开：“……你想说什么？”',
+            honest: n => '“你随时可以走，我不会拦你。”你说。' + n + '沉默片刻，选择留下：“那我再待一会儿。”' },
+          solo: { title: '墙边多了一只箱子', text: '地下室的墙边多了一只没有标签的箱子，表面落了一层新灰。',
+            a: ['不碰，原样放好', '风声 -4', { rumor: -4 }, '你什么也没碰，让它保持原样。'],
+            b: ['整理出一条通道', '全员警觉 -2', { all: { a: -2 } }, '你清出了一条路，下次不用摸黑。'] } }
+      };
+
+      function chanceCandidates(zone) {
+        const spec = ROOM_CHANCES[zone];
+        if (!spec) return null;
+        const present = state.characters.filter(c => c.zone === zone && !c.restrained && !c.following);
+        return { spec, present };
+      }
+      function rollRoomChance(force) {
+        if (state.chance || busy() || anyLayer()) return;
+        const zone = state.player.zone, cand = chanceCandidates(zone);
+        if (!cand) return;
+        const key = phaseIndex();
+        state.chanceRolls = state.chanceRolls && state.chanceRolls.key === key ? state.chanceRolls : { key, n: 0, zones: [] };
+        if (state.chanceRolls.n >= 2 || state.chanceRolls.zones.includes(zone)) return;
+        if (!force && Math.random() > 0.5) return;
+        state.chanceRolls.n++; state.chanceRolls.zones.push(zone);
+        const c = cand.present.length ? cand.present[Math.floor(Math.random() * cand.present.length)] : null;
+        state.chance = { zone, charId: c ? c.id : null, key };
+        addLog('【房间机会】' + ROOMS[zone].name + '里有一件小事等你。', 'info');
+      }
+      function liveChance() {
+        const ch = state.chance;
+        if (!ch) return null;
+        if (ch.key !== phaseIndex() || ch.zone !== state.player.zone) return null;
+        if (ch.charId && (!getChar(ch.charId) || getChar(ch.charId).zone !== ch.zone)) return null;
+        return ch;
+      }
+      function chanceTitle(ch) {
+        const spec = ROOM_CHANCES[ch.zone];
+        return ch.charId ? spec.pair.title : spec.solo.title;
+      }
+      function renderChance() {
+        const bar = document.getElementById('chanceBar');
+        if (!bar) return;
+        if (state.chance && state.chance.key !== phaseIndex()) state.chance = null;
+        const ch = liveChance();
+        bar.classList.toggle('hidden', !ch || busy());
+        if (!ch) return;
+        const c = ch.charId ? getChar(ch.charId) : null;
+        bar.innerHTML = '<span>' + chanceTitle(ch) + '<small>' + (c ? c.name + '在这里' : '只有你一个人') + ' · 10 分钟</small></span><em>去看看</em>';
+      }
+      function chooseChance(tone) {
+        const ch = liveChance();
+        if (!ch || !ch.charId || busy() || !advanceMinutes(10)) return;
+        const c = getChar(ch.charId), spec = ROOM_CHANCES[ch.zone].pair;
+        const match = CHAR_STYLE[c.id] === tone;
+        const bristle = tone === 'bold' && !match && c.alert >= 50;
+        gainTrust(c, bristle ? 0 : match ? 7 : 3);
+        gainDep(c, match ? 3 : 1);
+        c.alert = clamp100(c.alert + (bristle ? 6 : match ? -5 : 0));
+        if (bristle) c.trust = clamp100(c.trust - 2);
+        checkEvolution(c);
+        if (match) addMemory(c.id, '在' + ROOMS[ch.zone].name + '里，你懂她想怎样被对待');
+        addLog('【房间机会 · ' + ROOMS[ch.zone].name + '】' + spec.title + '：' + TONE_NOTE[tone] + '。' + (bristle ? c.name + '被你的靠近惊了一下。' : match ? c.name + '很受用。' : ''), bristle ? 'warn' : 'info');
+        state.chance = null;
+        playTone(bristle ? 'warn' : 'ok'); saveState(); renderUI();
+        const reply = spec[tone](c.name) + (bristle ? '\n她轻轻后退了半步。“……太快了。”' : '');
+        showMoment(artPair(c.id, match ? 2 : 1), c.name, reply, null, true);
+        momentOptions([['收下这一刻', '', () => closeSheet('moment')]]);
+      }
+      function chooseChanceSolo(index) {
+        const ch = liveChance();
+        if (!ch || ch.charId || busy() || !advanceMinutes(10)) return;
+        const spec = ROOM_CHANCES[ch.zone].solo, opt = spec[index ? 'b' : 'a'], fx = opt[2];
+        if (fx.rumor) bumpRumor(fx.rumor);
+        if (fx.all) state.characters.forEach(c => { c.alert = clamp100(c.alert + (fx.all.a || 0)); });
+        if (fx.item) state.items[fx.item] = Math.min(2, (state.items[fx.item] || 0) + 1);
+        addLog('【房间机会 · ' + ROOMS[ch.zone].name + '】' + spec.title + '。' + opt[3], 'info');
+        state.chance = null;
+        playTone('ok'); saveState(); renderUI();
+        showMoment(`<img src="${ASSETS.scenes[ch.zone]}" alt="" style="width:100%;height:100%;object-fit:cover;filter:brightness(.6)">`, spec.title, opt[3], null, true);
+        momentOptions([['收下这一刻', '', () => closeSheet('moment')]]);
+      }
+      function openChance() {
+        const ch = liveChance();
+        if (!ch || busy() || outOfTime()) return;
+        const spec = ROOM_CHANCES[ch.zone];
+        if (ch.charId) {
+          const c = getChar(ch.charId);
+          showMoment(artPair(c.id, 1), spec.pair.title, spec.pair.text(c.name), null, true);
+          const LABEL = { gentle: '放轻一点，陪着她', bold: '靠近一点，让她知道', honest: '直接说出你想要的' };
+          momentOptions(['gentle', 'bold', 'honest'].map(tone => [LABEL[tone], TONE_NOTE[tone], () => chooseChance(tone)]));
+        } else {
+          showMoment(`<img src="${ASSETS.scenes[ch.zone]}" alt="" style="width:100%;height:100%;object-fit:cover;filter:brightness(.6)">`, spec.solo.title, spec.solo.text, null, true);
+          momentOptions([[spec.solo.a[0], spec.solo.a[1], () => chooseChanceSolo(0)], [spec.solo.b[0], spec.solo.b[1], () => chooseChanceSolo(1)]]);
+        }
+      }
+
+      // 每个房间的环境光效：只用 transform / opacity 动画，手机上也流畅
+      const ROOM_FX = { rooftop: 'rain', balcony: 'rain', garden: 'rain', living: 'ember', study: 'dust', basement: 'dust', pool: 'water', bar: 'neon', gaming: 'neon', music: 'ember', kitchen: 'steam', gym: 'neon' };
       // ===== 随行：路上只有你们两个。转角 → 别人的门口 → 她提议改去别处 =====
       const WALK = {
         lin: {
@@ -6307,7 +6531,7 @@
         const route = computeRouteEval();
         markAlbum('endings', route.title);
         document.getElementById('endingTitle').textContent = route.title;
-        document.getElementById('endingSummary').textContent = route.desc;
+        document.getElementById('endingSummary').textContent = route.desc + (plotEpilogue() ? '\n' + plotEpilogue() : '');
         renderFateList();
         document.getElementById('btnLoopEnd').classList.toggle('hidden', !state.dawnEnded);
         document.getElementById('loopEndNote').textContent = state.dawnEnded ? loopHint() : '';
@@ -6418,6 +6642,9 @@
         document.getElementById('nightReportModal').classList.add('hidden');
         updateRainAcoustics(); playTone('ok'); saveState(); renderUI();
         startArrival();
+        state.chance = null; state.chanceRolls = null;
+        rollRoomChance(true);
+        if (nextPhase === 'day') startChapter();
         if (nextPhase === 'day' && nextNight >= 7 && !state.dawnEnded) {
           state.dawnEnded = true;
           evaluateBadges();
@@ -6470,6 +6697,60 @@
         if (kind === 'trust' && c.dependency >= 45) return '她信你，也在等你先说一句舍不得。';
         if (kind === 'cling') return FATE_HINTS.cling;
         return FATE_HINTS[kind];
+      }
+      // ===== 屋主的线索：五个白天，五段主线 =====
+      // 每个白天开始时出现一段。选项不改变人物关系的主线，只留下一个「态度」，天亮时会被提起。
+      const CHAPTERS = [
+        { title: '门厅里的请柬', text: '清晨的门厅很冷。信箱下面掉着一张没有署名的请柬副本，日期正是你们到来的那一晚。每位宾客的名字后面都有一行很小的批注，笔迹像是同一个人写的。',
+          opts: [
+            ['悄悄收起来，不让别人看见', '全员警觉 -2', { all: { a: -2 } }, 'keep', '你把请柬塞进口袋。门厅里很静，只有雨水沿着屋檐滴落。'],
+            ['摊在餐桌上，让大家一起看', '风声 +4，全员信任 +1', { rumor: 4, all: { t: 1 } }, 'open', '请柬被传了一圈。没有人说话，但每个人都在看别人的名字后面写了什么。']
+          ] },
+        { title: '被换过的锁', text: '雨停了半小时。后院的铁门被人换过锁，新锁亮得像刚擦过。门边的泥地上有两种脚印，一种很深，一种很浅。',
+          opts: [
+            ['蹲下来，把脚印看清', '风声 -4', { rumor: -4 }, 'keep', '你记下脚印的大小和朝向。宅里有人在避着什么，你心里有数了。'],
+            ['敲一敲门，看有没有人回应', '风声 +3', { rumor: 3 }, 'open', '门后没有声音，但敲门声传得很远。楼上有人推开了窗。']
+          ] },
+        { title: '被撕掉的一页', text: '值夜记录的最后一页被撕掉了，缺口很整齐，像是用直尺比着撕的。上一页留着一行压痕：“她们不知道，我也不知道。”',
+          opts: [
+            ['用铅笔轻轻涂出压痕', '全员警觉 -2', { all: { a: -2 } }, 'keep', '压痕慢慢显出来：一串房间号，和一个没有写完的名字。'],
+            ['把记录本放回原处', '风声 -3', { rumor: -3 }, 'open', '你把本子推回原位，像从来没有翻开过。']
+          ] },
+        { title: '深夜的来电', text: '前厅的座机忽然响了。铃声响到第七下，没有人接。你走过去，听筒里只有很轻的呼吸声，和一段断断续续的钢琴。',
+          opts: [
+            ['接起来，什么也不说', '全员警觉 -3', { all: { a: -3 } }, 'keep', '呼吸声停了一秒，对面挂断了。你把听筒放回去，掌心全是汗。'],
+            ['接起来，报出自己的名字', '风声 +4，全员信任 +1', { rumor: 4, all: { t: 1 } }, 'open', '“……我知道是你。”对面说，然后线断了。']
+          ] },
+        { title: '最后一页', text: '天快亮了，你在门厅的伞架里摸到一封信，信封是湿的，封口只写了三个字：“交给他”。信纸没有署名，只写着一句话：“你们从来不是客人。”',
+          opts: [
+            ['把信烧在壁炉里', '全员警觉 -3', { all: { a: -3 } }, 'keep', '火舌卷过信纸，字迹蜷成黑色的蝶。你站在炉边，直到最后一点余烬暗下去。'],
+            ['留着，天亮后交给最信任的人', '全员信任 +2', { all: { t: 2 } }, 'open', '你把信折好，放进贴身的口袋。它会在天亮时变成一个答案，或者一个问题。']
+          ] }
+      ];
+      function chapterIndexFor(night) { return night - 2; }
+      function startChapter() {
+        if (state.phase !== 'day' || busy() || anyLayer()) return;
+        const i = chapterIndexFor(state.night), ch = CHAPTERS[i];
+        state.plot = state.plot || {};
+        if (!ch || state.plot[i] !== undefined) return;
+        openingStep(artDoor(), ch.title, ch.text, ch.opts.map(([label, note, fx, flag, reply]) => [label, note, () => {
+          state.plot[i] = flag;
+          if (fx.rumor) bumpRumor(fx.rumor);
+          if (fx.all) state.characters.forEach(c => { if (fx.all.a) c.alert = clamp100(c.alert + fx.all.a); if (fx.all.t) gainTrust(c, fx.all.t); });
+          addLog('【屋主的线索】' + ch.title + '：' + label, 'info');
+          markAlbum('events', 'chapter:' + i);
+          saveState(); renderUI();
+          showMoment(artDoor(), ch.title, reply, null, true);
+          momentOptions([['继续', '', () => closeSheet('moment')]]);
+        }]));
+      }
+      function plotEpilogue() {
+        const done = Object.values(state.plot || {});
+        if (!done.length) return '';
+        const keep = done.filter(x => x === 'keep').length, open = done.filter(x => x === 'open').length;
+        if (keep >= 4) return '你把线索一件件收进口袋。天亮时，没有人知道你知道多少，只有你自己明白，这座老宅从来没有真正对你开过门。';
+        if (open >= 4) return '你让每一件事都摊在桌面上。天亮时，没有人再需要假装，老宅里第一次有了没有秘密的早晨。';
+        return '你有时藏，有时摊开。天亮时，有人记得你替她挡过的那一次，也有人记得你把真相放在桌上的那一刻。';
       }
       // ===== 自定义弹层的键盘与读屏支持 =====
       // 页面里很多弹层是直接切换 hidden 类打开的，用 MutationObserver 统一补上焦点管理。
@@ -7279,6 +7560,9 @@
         $('cinematicStageBox').classList.toggle('talk', !!(n || o));
         $('cinematicStageBox').classList.toggle('day-src', !talking && ['garden', 'pool', 'kitchen', 'balcony'].includes(bgKey));
         $('cinematicStageBox').classList.toggle('dark', !talking && state.modifierId === 'blackout');
+        $('cinematicStageBox').dataset.fx = ROOM_FX[r.id] || '';
+        const moodChar = n ? getChar(n.targetId) : null;
+        $('cinematicStageBox').dataset.mood = moodChar ? (moodChar.alert >= 65 ? 'tense' : moodChar.trust >= 70 ? 'warm' : '') : '';
         const src = n || o ? ASSETS.chars[n ? n.targetId : o.id] : ASSETS.scenes[bgKey];
         if ($('sceneBgImg').getAttribute('src') !== src) $('sceneBgImg').src = src;
 
@@ -7393,6 +7677,7 @@
         renderGuide();
         renderTalkTip();
         renderInvite();
+        renderChance();
         const pList = $('presentCharsList');
         const present = state.characters.filter(c => c.zone === r.id);
         pList.innerHTML = present.length ? '' : '<p class="empty">这里没有别人。可以查看画面中的物件，或在私信里约人过来。</p>';
@@ -7675,6 +7960,28 @@
       });
 
 
+      document.getElementById('chanceBar').addEventListener('click', openChance);
+      // 左右滑动切换底部页面：只在页面内容区、没有弹层、没有横向滚动时生效
+      (function bindSwipeTabs() {
+        const order = ['scene', 'messages', 'network', 'archive'];
+        let sx = 0, sy = 0, st = 0, ok = false;
+        const main = document.querySelector('main');
+        main.addEventListener('touchstart', e => {
+          const t = e.touches[0];
+          sx = t.clientX; sy = t.clientY; st = Date.now();
+          ok = e.touches.length === 1 && !anyLayer() && !busy() && !e.target.closest('textarea, input, #networkSvg, #dmThreadMessages, .spot, svg');
+        }, { passive: true });
+        main.addEventListener('touchend', e => {
+          if (!ok) return;
+          const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+          if (Date.now() - st > 600 || Math.abs(dx) < 80 || Math.abs(dy) > 45 || Math.abs(dx) < Math.abs(dy) * 2) return;
+          const i = order.indexOf(state.activeTab), next = order[i + (dx < 0 ? 1 : -1)];
+          if (!next) return;
+          state.activeTab = next;
+          if (next === 'messages') { openDm(state.activeDmId); return; }
+          saveState(); renderUI();
+        }, { passive: true });
+      })();
       initDialogA11y();
       bindHoldButton(document.getElementById('btnLoopEnd'), startLoop);
       bindHoldButton(document.getElementById('btnLoop'), startLoop);

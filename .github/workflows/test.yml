@@ -11,6 +11,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: Static check
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts eslint@9
+          ESLINT="$PWD/node_modules/.bin/eslint" node tools/lint.js
       - name: Install Playwright
         run: |
           npm install --no-save --no-package-lock --ignore-scripts playwright@1
