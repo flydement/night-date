@@ -74,6 +74,10 @@
               const L = PRIVATE_TALKS[char.id][pt.stage];
               item('私密话题 · ' + L.title, pt.ok ? '有些话只在这个时候说' : '要等只剩你们两个', pt.ok ? '15 分钟' : '还有别人', pt.ok ? () => openPrivateTalk(char.id) : null);
             }
+            Object.keys(GIFT_ITEMS).filter(k => (state.items[k] || 0) > 0).forEach(k => {
+              const ok = canGift(char);
+              item('送礼 · ' + GIFT_ITEMS[k] + ' ×' + state.items[k], giftHint(char.id, k), ok ? '5 分钟' : char.giftKey === phaseIndex() ? '本时段已收过' : '不能送', ok ? () => giveGift(char.id, k) : null);
+            });
             const acts = document.createElement('div');
             acts.className = 'acts';
             if (canWarm(char)) item('陪她待一会儿', '不谈，也不问，只是靠近一点', '20 分钟', () => warmUp(char.id));
