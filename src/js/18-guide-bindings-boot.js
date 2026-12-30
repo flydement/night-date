@@ -443,8 +443,10 @@
       });
       document.addEventListener('visibilitychange', updateRainAcoustics);
       document.addEventListener('keydown', e => { if (e.key === 'Escape' && !document.getElementById('portrait').open) goBack(); });
-      history.pushState({ in: 1 }, '');
-      window.addEventListener('popstate', () => { if (goBack()) history.pushState({ in: 1 }, ''); else history.back(); });
+      // 部分手机端网页查看器和受限浏览器不允许修改历史，不能因此影响进入游戏
+      function armBackTrap() { try { history.pushState({ in: 1 }, ''); } catch (e) {} }
+      armBackTrap();
+      window.addEventListener('popstate', () => { if (goBack()) armBackTrap(); else { try { history.back(); } catch (e) {} } });
       document.querySelectorAll('[data-close-sheet]').forEach(b => b.addEventListener('click', () => closeSheet(b.dataset.closeSheet)));
       document.querySelectorAll('.nav-tab-btn').forEach(b => b.addEventListener('click', () => {
         state.activeTab = b.dataset.tab;

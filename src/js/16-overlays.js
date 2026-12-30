@@ -66,6 +66,11 @@
 
         const pages = {
           talk: () => {
+            const pt = privateTalkOffer(char);
+            if (pt) {
+              const L = PRIVATE_TALKS[char.id][pt.stage];
+              item('私密话题 · ' + L.title, pt.ok ? '有些话只在这个时候说' : '要等只剩你们两个', pt.ok ? '15 分钟' : '还有别人', pt.ok ? () => openPrivateTalk(char.id) : null);
+            }
             const acts = document.createElement('div');
             acts.className = 'acts';
             if (canWarm(char)) item('陪她待一会儿', '不谈，也不问，只是靠近一点', '20 分钟', () => warmUp(char.id));
