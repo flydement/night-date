@@ -183,6 +183,7 @@
     .bar { display: flex; align-items: center; justify-content: space-between; min-height: 48px; font-size: 13px; color: var(--soft); } .bar button { min-height: 44px; color: var(--brass); }
     #dmThreadMessages { display: grid; align-content: start; gap: 14px; min-height: 180px; max-height: 42vh; overflow-y: auto; padding: 6px 0 18px; scrollbar-width: none; }
     .msg { max-width: 84%; justify-self: start; } .msg p { padding: 9px 14px; border-radius: 2px 14px 14px 14px; background: var(--raise); line-height: 1.65; } .msg small { font-size: 11px; color: var(--faint); }
+    .msg.gone { justify-self: center; font-size: 12px; color: var(--faint); } .snap { width: 168px; border-radius: 2px 14px 14px 14px; overflow: hidden; } .snap svg { display: block; width: 100%; }
     .msg.me { justify-self: end; text-align: right; } .msg.me p { text-align: left; border-radius: 14px 2px 14px 14px; background: #3a332a; }
     .rule { border-top: 1px solid var(--line); }
     #networkSvg { display: block; width: 100%; margin-top: 10px; }
@@ -1034,6 +1035,7 @@
         const iv = p.invite;
         p.invite = iv && ASSETS.chars[iv.id] && (p.characters || []).some(c => c.id === iv.id) && ROOMS[iv.zone] ? { id: iv.id, zone: iv.zone, knock: !!iv.knock, done: !!iv.done, first: !!iv.first, kept: !!iv.kept } : null;
         p.shirt = ASSETS.chars[p.shirt] ? p.shirt : null;
+        p.chat = p.chat && ASSETS.chars[p.chat.id] && [1, 2, 3, 4].includes(p.chat.step) ? p.chat : null;
         p.afterglow = Array.isArray(p.afterglow) ? p.afterglow.filter(x => ASSETS.chars[x]) : [];
         const told = p.stories && typeof p.stories === 'object' ? p.stories : {};
         p.stories = {};
@@ -1960,7 +1962,7 @@
         const zoneIds = PUBLIC_ROOM_IDS;
         state.characters.forEach((c, idx) => {
           if (c.restrained || c.following || (c.standing === 'stay' && !c.tipZone)) return;
-          if (inTalk(c.id)) return;
+          if (inTalk(c.id) || (liveChat() && state.chat.id === c.id)) return;
           const inv = liveInvite();
           if (inv && inv.id === c.id && !inv.knock) return;
           const env = liveEnvy();
@@ -3857,7 +3859,7 @@
         if (!v.knock && c.zone !== v.zone) return;
         if (inviteBlocked(v)) { showToast(c.name + '看了一眼旁边的人，没有说话', 'info'); return; }
         closeSheet('sheetAction');
-        showMoment(v.knock ? artDoor() : artPair(c.id, 1), c.name + (v.knock ? '来敲门了' : '在等你'), v.knock ? INVITE[c.id].door : v.first ? firstMeet(c.id).wait : INVITE[c.id].wait, null, true);
+        showMoment(v.knock ? artDoor() : artPair(c.id, 1), c.name + (v.knock ? '来敲门了' : '在等你'), v.knock ? INVITE[c.id].door : v.first ? firstMeet(c.id).wait : v.chat ? CHAT[c.id].meet : INVITE[c.id].wait, null, true);
         momentOptions([[v.knock ? '让她进来' : '走过去', '15 分钟', () => acceptInvite(true)], ['什么也不做，抱着她', '20 分钟', () => acceptInvite(false)]]);
       }
       function acceptInvite(stay) {
@@ -3872,7 +3874,7 @@
           saveState(); renderUI(); showMoment(artPair(c.id, 3), c.name, INVITE[c.id].rest, null, true); return;
         }
         addLog('这一次，是' + c.name + '先来找你的。', 'info');
-        openedByHer(c, { tension: v.kept ? 80 : 52, dialogue: v.kept ? ORDER_PLAY[c.id].come : v.first ? firstMeet(c.id).start : BOND[c.id].meet[Math.max(1, bondTier(c.id)) - 1] });
+        openedByHer(c, { tension: v.kept ? 80 : v.chat ? 74 : 52, dialogue: v.chat ? CHAT[c.id].start : v.kept ? ORDER_PLAY[c.id].come : v.first ? firstMeet(c.id).start : BOND[c.id].meet[Math.max(1, bondTier(c.id)) - 1] });
       }
       function declineInvite() {
         const v = liveInvite(); if (!v) return;
@@ -5212,6 +5214,120 @@
         }, 650);
       }
 
+      // ===== 私聊：你一句，她一句。竖线分开的是一条条气泡 =====
+      const CHAT = {
+        lin: {
+          open: '在画图。|其实没有在画。铅笔拿了半个小时，纸还是白的。', miss: '……|我把手机扣在桌上，又翻过来看了三遍。|你能不能再发一次。', tease: '哪一句？|那句不能打字。打出来，我就没办法假装没有想过了。',
+          wear: '那件灰色的毛衣。|领口有点大，老是滑到肩膀下面。|我刚才没有把它拉回去。', photo: '拍了七张。只有这张没有发抖。', lower: '对不起，手滑了。|不是手滑。|……你看清楚了吗？', hand: '放了。|没有你的手重。也没有你的热。|我在学你的顺序，可是学到一半，就忘记下一步了。',
+          come: z => '你别过来找我，我去' + z + '。|灯在左手边，不要开。', talk: '那我小声说。|你先到门口，没有敲门。你站在我身后，看我画画。然后线就断了。|……后面我说不出来了。你听我的呼吸，应该听得懂。', hold: '忍到什么时候？|好。我把两只手都放在桌子上，你可以放心。|我不放心我自己。',
+          meet: '林澈在黑暗里坐着，手机屏幕还亮着，照出她半张脸。最后那行字她打了又删，没有发出来。你低头去看，写的是：快一点。', start: '她把手机塞进你手里，好像那是罪证。“刚才说的那些，都是真的，”她拉住你，整个人贴上来，毛衣领口又滑了下去，“现在，不用打字了。”', caught: n => '完了，' + n + '刚刚从我后面走过去。|我把手机塞进毛衣里了。好凉。' },
+        shen: {
+          open: '你怎么知道我在等你消息！！|没有等。就是刚好在看手机。看了一个小时。', miss: '啊啊啊啊啊|等一下，我去把脸埋一会儿|……我回来了。我也想你。想得胃里都在打滚。', tease: '你怎么还记得啊！|我是想说，下次可不可以，久一点。|好了我说完了我要把手机扔掉了',
+          wear: '小熊睡衣。|骗你的。|是上次你说好看的那条裙子，我偷偷又穿上了，里面……里面没有来得及。', photo: '只许看，不许存！|……存也可以。不许告诉我。', lower: '啊啊我点错了！！|你什么都没有看见！|……看见了的话，好看吗？', hand: '放、放好了。|好奇怪，明明是我自己的手，可是一想到是你叫我放的，它就不听我的话了。|你快说点什么，我要坏掉了。',
+          come: z => '我已经在往' + z + '跑了！|你慢一点来，让我先喘口气。|不对，你快一点来。', talk: '那你不许笑我哦。|我现在躺着，手机放在耳朵边上，假装是你在旁边。|然后你亲我，从这里，到这里，再到……|唔。我打不了字了。', hold: '不要嘛——|真的不可以吗？一下下也不可以？|……好吧。那我抱着枕头忍。枕头好可怜。',
+          meet: '沈微跑得太急，一只鞋的带子都散了，站在那里扶着膝盖喘气，手机还紧紧攥在手里。看见你，她想说话，喘得说不出来，索性把手机举起来给你看：三个字，抱抱我。', start: '你一抱住她，她整个人就软了，热得像刚从被子里捞出来。“我在消息里可厉害了，”她把脸贴着你的胸口，声音越来越小，“见到你，就一句也不会了。你教我。”', caught: n => '呜哇' + n + '问我在笑什么！！|我说在看小猫。她不信。因为我脸好红。' },
+        gu: {
+          open: '在开会。|无聊透顶的会。说点我感兴趣的。', miss: '收到。|……你知不知道，我刚刚把“同意”念成了你的名字。', tease: '没说完的，都是要加钱的。|不过你可以先付定金。用嘴。',
+          wear: '正装。扣子一颗没少，丝袜，高跟鞋。|你想听的不是这个。|好吧。里面是黑的，你没有见过。', photo: '样品。概不外传。', lower: '超出授权范围，已撤回。|看完整版，请本人到场。|……三秒钟，你应该看清了吧。', hand: '桌子底下，没有人看得见。|我现在一边在听他们报数，一边在想你。|他们刚刚问我有没有意见。我说，继续。',
+          come: z => '会我提前散了。|' + z + '。你有五分钟。|第六分钟，我会开始计息。', talk: '你倒是会使唤人。|听着。我把门锁了，坐在他们刚才坐过的那张桌子上。鞋掉了一只。|另一只，你来脱。|……好了，剩下的，涉及商业机密。', hold: '你在跟我谈条件？|行。我倒要看看，是谁先违约。|……顾言，忍着。（这句是发给我自己的。）',
+          meet: '顾言站得笔直，正装一丝不乱，正低头看表。只有靠近了才看得出来，她的呼吸比平时快，丝袜在膝盖上方，勾破了一道。', start: '“消息里，你的话很多，”她扯开自己的领口，露出那一线你没有见过的黑色，把你按在墙上，“现在，闭嘴。履约。”', caught: n => n + '看了一眼我的屏幕。|我告诉她是季度报表。她说，这报表，曲线不错。' },
+        xu: {
+          open: '你用的哪个号？这条线安全吗？|……算了。说吧，我在。', miss: '删掉。|删掉了吗？|删之前，截图发我一份。', tease: '我没有说完的话，是有原因的。|说完了，你就掌握全部证据了。|你先说，你想我说什么。',
+          wear: '风衣。|就风衣。|你再问，我就要怀疑你是来套话的了。……是。里面什么都没有。', photo: '脸我裁掉了。你认得出来吧。|三十秒后自动失效。', lower: '泄密了，紧急撤稿。|你看到多少？|如实交代。', hand: '在走廊尽头，背靠着墙，能看见两边。|放了。|糟了，有脚步声。……我没有拿开。',
+          come: z => z + '。别走正门。|我先去清场。看到一把倒放的椅子，就是我。', talk: '我说一遍，你听完就忘。|我把录音笔打开了，对着自己。从你的名字开始录。|录了四分钟。中间有一段，没有字，只有声音。|这份独家，不登报。', hold: '你这是在审讯我。|我受过训练，我能忍。|……训练里没有教过这个。', 
+          meet: '一把椅子倒放在那里。许诺从阴影里走出来，风衣的腰带系得很紧，两只手插在口袋里。她先看你身后，再看你，最后伸手，把你的手机关了机。', start: '“刚才的聊天记录，我已经全部销毁了，”她拉着你的手，放到风衣的腰带上，眼睛亮得吓人，“但是当事人，还有话要说。你自己来核实。”', caught: n => n + '刚才在我身后站了多久？|我把屏幕按灭了。她什么都没有说。这才可怕。' },
+        jiang: {
+          open: '刚刚写了四个小节，你的消息就来了。|现在变成五个了。', miss: '嗯。|我把这两个字，念了好几遍，每一遍，音高都不一样。|最好听的那一遍，是闭着眼睛念的。', tease: '那一句呀，本来就没有词。|是你手停下来的时候，我喉咙里剩下的那个音。|它到现在，还没有落下来。',
+          wear: '一条很薄的裙子。背后是系带的。|我自己够不着，就没有系。|风一吹，就像你在后面。', photo: '光线不太好。|可是这样，像不像一首很慢的歌？', lower: '呀，弹错了。|这个音，不该现在出来的。|……你听见了，对不对？', hand: '放上去了。|原来想着你的时候，指尖碰到的地方，是会响的。|我咬着袖子呢，不敢让它太响。',
+          come: z => '我在' + z + '等你。|不用快，慢慢走过来。|让我听着你的脚步声，一点一点变大。', talk: '那你把耳朵贴近一点。|先是很轻的，在左边。然后，右边。然后越来越快，快得我找不到拍子了。|……|最后那个长音，我是叫着你的名字唱完的。', hold: '要停在这里吗？|停在最不该停的地方。|好坏的作曲家。可是，我听你的。',
+          meet: '江晚背对着你站着，裙子背后的带子果然散着，垂在腰间，随着她的呼吸轻轻地晃。她没有回头：“七步，”她轻声说，“你走了七步。第七步，最重。”', start: '你替她把带子系上，又解开。她往后靠进你怀里，喉咙里那个没有落下来的音，终于颤着落了下来：“……就是这里，”她抓住你的手，“从这里，接着弹。”', caught: n => n + '问我在哼什么。|我说，是一首新曲子。她说，听着脸红。' },
+        su: {
+          open: '哟，稀客啊！|老娘刚倒了杯酒，正缺个下酒的。你来得正好。', miss: '少来这套。|……再说一遍。|截图了啊！以后吵架，我就拿出来念！', tease: '我哪有没说完的话？老娘从来不憋着！|哦——那句啊。|我是想说，你裤子穿反了。哈哈哈哈哈哈哈', 
+          wear: '围裙。|你继续往下问呀。|没了！哈哈哈哈就围裙！后背凉飕飕的，等着你来捂呢。', photo: '角度是差了点，将就看！|真人比这个好看一百倍，这可不是吹。', lower: '哎哟喂，发早了！|这张得收费！|……你怎么不说话了？喘气呢？', hand: '你说放就放，我多没面子。|……放了。|别说，还挺像那么回事。就是没你会使劲儿。', 
+          come: z => z + '！麻溜的！|酒我带了，人我也带了。你带张嘴来就行。', talk: '成，老娘给你说段书。|话说那日月黑风高，你一脚踹开酒窖的门，二话不说，就把掌柜的摁在了酒坛子上……|哎，不行了，我自己把自己说热了。|后面的，欲知后事如何，你、你自己想。', hold: '啥？忍着？！|你当我是腌咸菜呢，还得闷着？|行！等我开坛那天，有你好受的！',
+          meet: '苏棠歪在那儿，一手拎着酒，一手冲你勾手指头，外衣披得歪歪扭扭，底下真的就只有一条围裙。“看什么看，”她仰着下巴，耳朵却红透了，“说话算话，懂不懂！”', start: '她转过身去给你倒酒，这一转身，你就什么酒都不想喝了。她还没有得意够，就被你从后面抱住，手里的酒洒了一半：“哎哎——”她笑着往后靠，“刚才字儿打得那么慢，这会儿，手倒快。”', caught: n => n + '凑过来问我，跟谁聊得这么浪。|我说，跟你管得着吗。她脸比我还红，哈哈哈哈！' },
+        wen: {
+          open: '在看书。|准确地说，在看手机，书在腿上。你打断得正是时候。', miss: '我读到了。|按照惯例，我应该问你，这种感觉是从什么时候开始的。|可是我现在只想说，我也是。', tease: '你记得我没有说完，这件事本身，就已经让我心跳变快了。|那句话是：请不要停下来分析我。',
+          wear: '你可以先猜。|高领的，白色。头发刚刚放下来，还是湿的，领子已经透了一点。|你猜的，和这个，差多少？', photo: '我不太会拍这种照片。|不过我想，只有你，看得懂我没有拍进去的部分。', lower: '撤回了。这是一个很典型的，趋避冲突。|想给你看的那个我，赢了一秒钟。|再聊下去，她可能会一直赢。', hand: '好。我照做了。|作为观察者，我应该描述一下感受。|……观察者，已经离席了。',
+          come: z => '我想当面谈。|' + z + '，我会把灯调暗。|不用准备什么。你来，就是答案。', talk: '那么，我来做一次自由联想。|水。你的手。书签。门没有锁。你的声音。再近一点。再近一点。|……|对不起，后面的，不成句了。', hold: '延迟满足，是吗。|我教过很多人这个练习，从来没有一次，像现在这样，希望自己不及格。|我会忍的。你也不许偷跑。',
+          meet: '灯调得很暗。温以宁坐在那里，长发还没有干，把白色的领口洇出一片半透明的水痕。书摊在她膝上，你看了一眼，还是你们开始聊天时的那一页。', start: '“我们现在，可以省掉问候，寒暄，和铺垫，”她合上书，把它放得远远的，然后牵着你的手，放在那片湿润的衣领上，“这些，刚才都已经聊完了。”', caught: n => n + '问我是不是不舒服，呼吸有点急。|我说，是书写得太好了。她看了一眼，书是合着的。' },
+        lu: {
+          open: '在岗。请讲。|（现在没有人。可以多讲一点。）', miss: '收到。|正在处理这条信息。|处理失败。请求重发。', tease: '那句话属于机密。|密级是：只能对你说。|内容是：别走。',
+          wear: '制服。全套。|手套摘了。枪套也摘了。|再摘，就违反规定了。……你可以下命令。', photo: '侦察照片，一张。|请确认目标。', lower: '误发。请立即销毁。|你没有销毁，是不是。|……允许保留。', hand: '执行中。|报告：目标位置，体温偏高。|报告：执行人员，手不稳。|请求支援。',
+          come: z => '坐标：' + z + '。|周边已清空。我等你，最多十分钟。|不，多久都等。', talk: '是。口述报告。|零时，你推开值房的门。我没有拔刀。|零时零二分，制服，全部，在地上。|零时零三分起，记录中断。原因：执笔人员，失去战斗力。', hold: '是。|原地待命。|……补充一句，这是我接过的，最难的命令。',
+          meet: '陆昭站在暗处，军姿标准，手机握在背后。你走近了，才发现她的制服扣子错了一颗，从上到下，全都错开了一位。她显然是刚刚，才匆匆忙忙扣上的。', start: '你伸手去解那排扣错的扣子。她一动不动，喉头滚了一下，直到你解到最后一颗，才忽然抓住你的手腕，把你整个人带进了怀里：“支援到位，”她的声音哑得不成样子，“……现在，开始行动。”', caught: n => n + '经过我的岗位，问我为什么对着墙站。|我说，在检查墙。' }
+      };
+      const CHAT_PICK = {
+        1: [['miss', '在想你。', '+信任'], ['tease', '在想你上次没说完的那句话。', '+依赖']],
+        2: [['photo', '给我看一眼。', ''], ['wear', '你现在穿着什么？', '+依赖']],
+        3: [['hand', '把手放在我碰过的地方。', '+依赖'], ['lower', '再低一点。', '+依赖 · 她会慌']],
+        4: [['come', '我现在就过去。', '约她见面'], ['talk', '别过来，就这样说给我听。', '+依赖'], ['hold', '忍着，今晚不许。', '明天她会来找你']]
+      };
+      function chatReady(c) { return c.trust >= 55 && c.alert < 65 && !c.restrained && c.zone !== state.player.zone && c.chatKey !== phaseIndex() && !openDebts(c.id).length && !busy() && !liveInvite(); }
+      function liveChat() { const h = state.chat, c = h && getChar(h.id); return c && h.key === phaseIndex() && !c.restrained && c.zone !== state.player.zone ? h : null; }
+      // 她身边最近的人，可能看见她的屏幕
+      function chatPeeker(c) { const w = state.characters.find(o => o.id !== c.id && o.zone === c.zone); return w ? { w, risk: Math.min(60, Math.round(18 + w.alert * 0.4)) } : null; }
+      function sayMine(id, text) { const th = state.dmThreads[id]; th.msgs.push({ from: 'me', time: formatClock(state.minutes), text }); if (th.msgs.length > 80) th.msgs.splice(0, th.msgs.length - 80); th.unread = 0; }
+      function sayLater(id, replies) {
+        const th = state.dmThreads[id];
+        (th.pending ||= []).push(...replies.map(x => Object.assign({ from: 'them', time: formatClock(state.minutes) }, typeof x === 'string' ? { text: x } : x)));
+        const next = () => setTimeout(() => {
+          if (state.dmThreads[id] !== th || !th.pending || !th.pending.length) return;
+          deliverReply(state, id, th.pending.shift());
+          playTone('ok'); saveState(); renderUI();
+          if (th.pending.length) next();
+        }, 800);
+        saveState(); renderUI(); next();
+      }
+      function startChat(id) {
+        const c = getChar(id);
+        if (!c || !chatReady(c) || !advanceMinutes(5)) return;
+        c.chatKey = phaseIndex(); state.chat = { id, key: c.chatKey, step: 1 };
+        sayMine(id, '在做什么？'); addLog('【私聊】你给' + c.name + '发了一条消息。', 'info');
+        sayLater(id, CHAT[id].open.split('|'));
+      }
+      function chatSay(k) {
+        const h = liveChat(); if (!h) return;
+        const c = getChar(h.id), L = CHAT[h.id], th = state.dmThreads[h.id];
+        if (th.pending && th.pending.length) return;
+        if (k === 'bye') { sayMine(c.id, '先聊到这里。早点歇着。'); state.chat = null; gainTrust(c, 2); saveState(); renderUI(); return; }
+        const line = Object.values(CHAT_PICK).flat().find(x => x[0] === k); if (!line) return;
+        if (k === 'come' && !advanceMinutes(5)) return;
+        sayMine(c.id, line[1]);
+        if (k === 'miss') gainTrust(c, 4); else if (k !== 'come' && k !== 'hold') gainDep(c, k === 'talk' ? 10 : 5);
+        let out;
+        if (k === 'photo') {
+          h.photo = true; out = [{ text: '照片', pic: c.id }, ...L.photo.split('|')];
+          const s = chatPeeker(c);
+          if (s && Math.random() * 100 < s.risk) {
+            gainAlert(s.w, 8); c.alert = clamp100(c.alert + 5); bumpRumor(4, s.w.name + '看见了她的屏幕');
+            addLog('【私聊】' + s.w.name + '看见了' + c.name + '的屏幕。', 'warn'); out.push(...L.caught(s.w.name).split('|'));
+          }
+        } else if (k === 'lower') out = [{ text: '对方撤回了一张照片', gone: true }, ...L.lower.split('|')];
+        else if (k === 'come') {
+          const zones = INVITE_ZONES[c.id].filter(z => ROOMS[z] && z !== state.player.zone), z = zones[state.night % zones.length];
+          state.characters.filter(o => o.id !== c.id && o.zone === z && !o.restrained && !o.following).forEach(o => { o.zone = z === 'living' ? 'garden' : 'living'; });
+          c.zone = z; c.tipZone = null; c.following = false;
+          state.lastInvite = c.id; state.invite = { id: c.id, zone: z, knock: false, done: false, chat: true };
+          addLog('【私聊】' + c.name + '去' + ROOMS[z].name + '等你了。', 'info'); out = L.come(inviteZoneName(z)).split('|');
+        } else { out = L[k].split('|'); if (k === 'hold') state.denied = c.id; }
+        if (h.step === 4) { state.chat = null; if (k === 'talk') addMemory(c.id, '她隔着屏幕，把想你的样子说给你听。'); } else h.step += 1;
+        checkEvolution(c); if (h.step > 1) vibrate([15, 40, 15]);
+        sayLater(c.id, out);
+      }
+      function chatOptions(h) {
+        const c = getChar(h.id), s = chatPeeker(c), photo = CHAT_PICK[2][0], seen = s ? s.w.name + '在旁边 · ' + s.risk + '% 被看见' : '+依赖';
+        let list = CHAT_PICK[h.step].slice();
+        if (h.step === 3 && !h.photo) list[1] = photo;
+        if (h.step === 4 && (state.phase !== 'night' || state.denied)) list = list.slice(0, 2);
+        return [...list.map(x => x[0] === 'photo' ? [x[0], x[1], seen] : x), ['bye', '先聊到这里', '']];
+      }
+      // 照片只露出一角：灯影里的下颌、颈与肩
+      function artSnap(id) {
+        return '<svg viewBox="0 0 200 220" role="img" aria-label="一张只露出一角的剪影"><defs><radialGradient id="sn_' + id + '" cx=".72" cy=".3"><stop offset="0" stop-color="#e8c48c"/><stop offset=".5" stop-color="#8d6340"/><stop offset="1" stop-color="#1f1612"/></radialGradient></defs><rect width="200" height="220" fill="url(#sn_' + id + ')"/>' +
+          '<g fill="#0c0a09" transform="translate(84 30) rotate(-9) scale(1.5)"><path d="' + PROFILE + '"/>' + HAIR[id] + '</g></svg>';
+      }
+
       function summonViaDm() {
         const char = getChar(state.activeDmId);
         const th = state.dmThreads[state.activeDmId];
@@ -6005,14 +6121,18 @@
         });
 
         const cur = getChar(state.activeDmId);
+        bar.classList.toggle('hidden', !!liveChat() && state.chat.id === cur.id);
         document.getElementById('dmHeaderLoc').textContent = cur.name + '在' + ROOMS[cur.zone].name + (cur.restrained ? '，行动受限' : '');
 
         displayedThread = state.dmThreads[cur.id];
-        const messages = displayedThread.msgs.map(m => {
+        const messages = displayedThread.msgs.map((m, k, all) => {
+          const nx = all[k + 1], stamp = !nx || nx.from !== m.from || nx.time !== m.time || nx.gone;
           const row = document.createElement('div');
           row.className = m.from === 'me' ? 'msg me' : 'msg';
+          if (m.gone) { row.className = 'msg gone'; row.textContent = m.text; return row; }
+          if (m.pic && ASSETS.chars[m.pic]) { const fig = row.appendChild(document.createElement('div')); fig.className = 'snap'; fig.innerHTML = artSnap(m.pic); if (stamp) row.appendChild(document.createElement('small')).textContent = m.time; return row; }
           const say = row.appendChild(document.createElement('p')); say.style.whiteSpace = 'pre-line'; say.textContent = m.text;
-          row.appendChild(document.createElement('small')).textContent = m.time;
+          if (stamp) row.appendChild(document.createElement('small')).textContent = m.time;
           return row;
         });
         if (displayedThread.pending?.length) {
@@ -6037,6 +6157,13 @@
           });
           return;
         }
+        const line = liveChat(), typingNow = displayedThread.pending && displayedThread.pending.length;
+        const option = (label, s, fn) => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'choice'; b.innerHTML = '<span>' + label + '</span><small>' + s + '</small>'; b.addEventListener('click', fn); replyBox.appendChild(b);
+        };
+        if (typingNow && (line && line.id === cur.id || cur.chatKey === phaseIndex())) return;
+        if (line && line.id === cur.id) { chatOptions(line).forEach(([k, label, s]) => option(k === 'bye' ? label : '“' + label + '”', s, () => chatSay(k))); return; }
         if (liveInvite() && state.invite.id === cur.id) {
           [['go', state.invite.knock ? '回主卧等她' : '现在过去', '5 分钟'], ['no', '这次不行，改天', '她会明白']].forEach(([k, label, s]) => {
             const b = document.createElement('button');
@@ -6062,6 +6189,7 @@
           replyBox.appendChild(cancel);
           return;
         }
+        if (chatReady(cur)) option('和她私聊', '5 分钟 · 只有你们两个', () => startChat(cur.id));
         [...(cur.craving ? [['decline', '婉拒：今天不方便', '-依赖 -信任']] : []), ['reassure', '安抚她', '+信任 -警觉'], ['divert', '把她支去别的房间', '选房间 · 每时段一次'], ['probe', '点破她来这里的目的', '+依赖 +警觉']].filter(x => !(state.dmThreads[cur.id].sent || []).includes(phaseIndex() + x[0])).forEach(([k, t, s]) => {
           const b = document.createElement('button');
           b.type = 'button'; b.className = 'choice';
