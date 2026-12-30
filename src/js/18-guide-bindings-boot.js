@@ -86,6 +86,7 @@
         $('hudModifierBadge').textContent = getMod().label;
         $('viewModeLabel').textContent = state.viewMode === 'cinematic' ? '实景' : '平面图';
         $('toneLabel').textContent = state.intenseTone ? '浓郁' : '克制';
+        $('explicitLabel').textContent = state.explicit ? '开' : '关';
         $('menuSummary').textContent = dayLabel() + ' · 风声 ' + (state.rumor || 0) + ' · 证物 ' + state.discoveredClues.length + '/' + Object.keys(ROOM_CLUES).length + ' · 委托 ' + (state.questsDone || 0);
         $('calmLabel').textContent = state.calmMode ? '关' : '开';
         $('momentsLabel').textContent = state.momentsOff ? '关' : '开';
@@ -388,6 +389,7 @@
       document.getElementById('btnMomentClose').addEventListener('click', () => document.getElementById('moment').classList.add('hidden'));
       document.getElementById('btnToggleCalm').addEventListener('click', () => { state.calmMode = !state.calmMode; saveState(); renderUI(); });
       document.getElementById('inviteBar').addEventListener('click', () => { const v = liveInvite(); if (v) { if (state.player.zone === v.zone) meetInvite(); else movePlayerTo(v.zone); return; } const e = liveEnvy(); if (!e) return; const z = getChar(e.id).zone; if (state.player.zone !== z) movePlayerTo(z); if (state.player.zone === z) meetEnvy(); });
+      document.getElementById('btnToggleExplicit').addEventListener('click', () => { state.explicit = !state.explicit; showToast(state.explicit ? '已打开露骨文字：只在双方情愿时出现' : '已关闭露骨文字', 'info'); saveState(); renderUI(); });
       document.getElementById('btnToggleMoments').addEventListener('click', () => { state.momentsOff = !state.momentsOff; saveState(); renderUI(); });
       document.getElementById('btnReportBack').addEventListener('click', () => { pendingNextPhase = null; closeSheet('nightReportModal'); });
       document.getElementById('btnBackToScene').addEventListener('click', () => { state.viewMode = 'cinematic'; saveState(); renderUI(); });

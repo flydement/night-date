@@ -339,6 +339,7 @@
         p.questsDone = Number(p.questsDone) || 0;
         p.levFilter = p.levFilter === 'mine' ? 'mine' : 'all';
         p.intenseTone = !!p.intenseTone;
+        p.explicit = !!p.explicit;
         p.discoveredClues = Array.isArray(p.discoveredClues) ? p.discoveredClues : [];
         p.records = Array.isArray(p.records) ? p.records : [];
         p.logs = Array.isArray(p.logs) ? p.logs : [];

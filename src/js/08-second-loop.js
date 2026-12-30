@@ -100,7 +100,7 @@
       }
       function startLoop() {
         if (!state.dawnEnded) return;
-        const loop = nextLoop(), touch = state.touchKnown, order = state.orderKnown, keepOn = { soundEnabled: state.soundEnabled, viewMode: state.viewMode, momentsOff: state.momentsOff, calmMode: state.calmMode, intenseTone: state.intenseTone };
+        const loop = nextLoop(), touch = state.touchKnown, order = state.orderKnown, keepOn = { soundEnabled: state.soundEnabled, viewMode: state.viewMode, momentsOff: state.momentsOff, calmMode: state.calmMode, intenseTone: state.intenseTone, explicit: state.explicit };
         keepBackup();
         state = Object.assign(createInitialState(), keepOn, { loop, touchKnown: Object.assign({}, touch), orderKnown: Object.assign({}, order) });
         state.characters.forEach(wakeUp);

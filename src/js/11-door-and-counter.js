@@ -375,10 +375,11 @@
             const again = recalls(char.id) && !bondOf(char.id).n && !!n.act && n.actMood !== 'cool';
             if (again) char.echoDm = true;
             const peak = roomMoodLine() + '\n' + (n.envy ? '憋了很久的那口气，全化在你怀里了。\n' : '') + (again ? ECHO[char.id].after + '\n' : '') + (extra ? extra + '\n' : '') + (n.sceneMood !== 'cool' && SCENE_AFTER[n.scene] ? SCENE_AFTER[n.scene] + '\n' : '') + (n.actMood === 'cool' || n.sceneMood === 'cool' ? '她到了，却像隔着一层没有化开的雨。\n' : '') + (n.found ? '你又回到她的' + findNamed(TOUCH, TOUCH_SECRET[char.id]).label + '。她早就在等。\n' : '') + ((n.sceneDone || []).length > 1 ? (n.scene === 'sm' ? '那个约好的词，她一直没有用上。' : n.sceneDone.includes('free') ? '她手腕上那圈浅红，成了今夜唯一的首饰。' : '带子还系着。她说，先别解。') + '\n' : '') + heatOf(char.id).peak;
+            const shown = explicitLine(n, char.id) + peak;
             n.dialogue = (warm ? '她伏在你肩上，比刚才更近。\n' : '她伏在你肩上，很久没有说话，心跳还没有慢下来。\n') + pack.text;
             if (n.act && n.actMood !== 'cool') keepsake(char.id, keepOf(char.id).first && bondTier(char.id) >= 3 ? 'deep' : 'first', ['lamp'], dayText(peak));
-            if (state.momentsOff) n.dialogue = peak + '\n' + pack.text;
-            else showMoment(artLampOut(char.id), '灯灭了', dayText(peak));
+            if (state.momentsOff) n.dialogue = dayText(shown) + '\n' + pack.text;
+            else showMoment(artLampOut(char.id), '灯灭了', dayText(shown));
           } else if (n.step === 3 && willing(n) && n.act && n.actMood === 'cool') {
             n.dialogue = '她整理衣袖，语气淡了些。“下次，先问我想要哪一种。”\n' + pack.text;
           }

@@ -414,6 +414,7 @@
       <div class="top"><div><h2>菜单</h2><p id="menuSummary" class="note" style="margin-top:2px"></p></div><button data-close-sheet="sheetSave" type="button">关闭</button></div>
       <button id="btnToggleViewMode" type="button" class="opt"><span>画面</span><em id="viewModeLabel"></em></button>
       <button id="btnToggleTone" type="button" class="opt"><span>氛围强度<small>浓郁模式增强心跳节奏与心理张力反馈</small></span><em id="toneLabel"></em></button>
+      <button id="btnToggleExplicit" type="button" class="opt"><span>露骨文字<small>亲近到最后时直接写出过程；只在她情愿时出现，默认关闭</small></span><em id="explicitLabel"></em></button>
       <button id="btnToggleSound" type="button" class="opt"><span>雨声与音效</span><em id="soundLabel"></em></button>
       <button id="btnToggleMoments" type="button" class="opt"><span>过场画面</span><em id="momentsLabel"></em></button>
       <button id="btnToggleCalm" type="button" class="opt"><span>限时抉择</span><em id="calmLabel"></em></button>
@@ -470,7 +471,7 @@
     <img id="ageGateImg" alt="" />
     <div>
       <h1>夜约<small>伦理边界</small></h1>
-      <p>一座老宅，一场雨，陆续到来的八位宾客。<br />含成人主题与心理压迫情节，仅限年满 18 岁者。</p>
+      <p>一座老宅，一场雨，陆续到来的八位宾客。<br />含成人主题、心理压迫情节与可选的露骨性描写，仅限年满 18 岁者。</p>
       <button id="btnConfirmAge" type="button" class="btn">我已年满 18 岁，进入</button>
     </div>
   </div>
@@ -1060,6 +1061,7 @@
         p.questsDone = Number(p.questsDone) || 0;
         p.levFilter = p.levFilter === 'mine' ? 'mine' : 'all';
         p.intenseTone = !!p.intenseTone;
+        p.explicit = !!p.explicit;
         p.discoveredClues = Array.isArray(p.discoveredClues) ? p.discoveredClues : [];
         p.records = Array.isArray(p.records) ? p.records : [];
         p.logs = Array.isArray(p.logs) ? p.logs : [];
@@ -3079,6 +3081,69 @@
       }
 
       // 互动中被撞见：记录目击，并核对保密类条件
+      // ===== 露骨文字：菜单里单独打开，默认关闭 =====
+      // 只在她情愿、合意（like / ok）时接在高潮前；被迫、受限、越界、勉强时都不出现。
+      // 她明确拒绝的动作没有这里的文字。
+      const EXPLICIT = {
+        lin: {
+          mouth: '她跪坐下来，先用唇丈量，再用舌尖描线，一寸一寸，比画图纸还仔细。你按住她的后颈，她便含得更深，喉咙里压着很低的声音，像在应一句只有你听得见的暗号。',
+          hand:  '她拉着你的手探进毛衣下摆，贴着小腹往下，按在早已湿透的地方。“这里，”她喘着说，“你自己量。”你的手指陷进去，她夹紧腿，又松开，一下一下迎着你的节奏抬腰。',
+          foot:  '她赤着的脚沿你小腿往上走，脚趾蜷着，找准了位置才慢慢踩实，又松开。她看着你的反应，咬着唇笑，像在确认一条线终于画对了。',
+          sex:   '她仰躺在摊开的图纸上，膝盖被你分开。进去的时候她倒吸一口气，指甲扣进你肩膀，过了好一会儿才敢动。纸在她背下沙沙作响，被汗洇出一块一块的印子。'
+        },
+        shen: {
+          hand:  '她攥着你的手腕，自己往裙下带，到了地方又慌得想缩回去。你没有动，等她。过了很久她才小声说“……再里面一点”，然后整个人软在你怀里，腿抖得合不拢。',
+          mouth: '她第一次这样做，动作笨拙，牙齿磕到你，脸红得要滴血。你说慢慢来，她就真的很慢，舌尖一圈一圈试，听见你喘了，才敢含得深一点。',
+          foot:  '她坐在床沿，被你握住脚踝。你从脚背一路吻上小腿内侧，她起初绷着，后来脚趾一根根松开，抵着你的胸口，轻轻地蹬。'
+        },
+        gu: {
+          sex:   '她跨坐上来，自己扶着，一点点沉下去，眉头皱着，眼睛却不肯闭。完全吞进去以后她停了停，像在核对数字，然后开始动，起落又稳又深，每一下都算得清清楚楚，直到最后算乱。',
+          hand:  '她靠在桌边，解开衬衫最下面两颗扣子，引着你的手滑进去。“左边一点……慢……对。”她指挥得很精确，声音却越来越碎，最后整个人按在你手上，腰一阵阵发颤。',
+          mouth: '她把眼镜搁在一边，俯下身。吞吐的节奏不快不慢，舌头压着最敏感的那一线来回，偶尔抬眼看你，像在问这笔账你认不认。',
+          anal:  '她先递来润滑，又亲自涂了一遍，才背过身伏在桌上。“慢，”她说，“我说停就停。”你进去得极慢，她深呼吸，一点点放松，到后来自己往后抵，声音全闷在手臂里。'
+        },
+        xu: {
+          hand:  '她裹着风衣，只在里面解开了扣子，让你的手从下摆伸进去。没有别的声音，只有布料摩擦和她越来越急的鼻息。到最后她咬住风衣领子，整个人在你掌心里颤了很久。',
+          foot:  '她坐在桌上，脚尖勾着你，隔着裤子慢慢地碾，力道一下轻一下重，眼睛一直盯着你的脸，像在记录每一个反应，记到她自己也忍不住，把脚收回去，换成你的手。',
+          mouth: '她跪在门后，先确认锁已经扣上，才拉开你的腰带。她含得很安静，几乎没有声音，只有喉咙偶尔吞咽，手指紧紧攥着你的衣角。',
+          sex:   '她背靠着门，一条腿被你抬起挂在臂弯。进去的时候她捂住自己的嘴，眼泪都逼了出来。门板随着你们的节奏轻轻地响，她死死盯着锁，却把你抱得更紧。'
+        },
+        jiang: {
+          hand:  '她坐在琴凳上，裙摆堆在腰间，你的手指在她身体里像按着一排看不见的键。她跟着你的节奏喘，一个音比一个音高，最后整个人伏在琴盖上，压出一串乱了的和弦。',
+          mouth: '她用唇和舌头演奏你，起音轻，渐强，停顿，再起，故意把最想要的那一下留到最后。你抓住她的头发，她才肯落下那个重音。',
+          foot:  '她把脚搁在你腿上，脚掌贴着，像踩延音踏板那样一下一下踩实又松开。踩到后来她自己也乱了拍子，红着脸把脚抽回去。',
+          sex:   '你把她抱到琴凳上，她分开腿缠住你的腰。进去的时候她攥着你的衬衫，“慢一点……”过了一会儿又改口，“……别停。”琴凳吱呀作响，像一段不肯收尾的终曲。'
+        },
+        su: {
+          sex:   '她把你推倒在酒箱上，裙子一撩就坐了下来，一点不犹豫地整根吞进去，仰起头笑出声。她骑得又快又野，汗顺着锁骨往下淌，最后狠狠地绞紧，咬着你的肩把叫声咽回去一半。',
+          mouth: '她含了一口冰凉的酒，俯下身含住你。酒和舌头一起裹上来，凉的、热的，你忍不住挺腰，她就按住你的胯，偏要按自己的节奏，一滴也不洒。',
+          hand:  '她握着你的手往自己腿间按，湿得一塌糊涂，还嫌你太斯文。“再用力一点。”她抓着你的手腕带着你动，喘得像刚喝完一整瓶。',
+          foot:  '她赤脚踩在你身上，脚趾灵活得过分，一边踩一边举杯喝酒，看你忍得发抖，笑得前仰后合。',
+          anal:  '她自己趴在吧台上，回头冲你挑眉：“东西在第二格抽屉，别省。”你慢慢进去，她吸了口气，骂了句脏话，又笑，然后往后迎上来，越来越快。'
+        },
+        wen: {
+          mouth: '她跪下来，没有一句分析，只是专注地含住你，舌尖缓慢地描，像终于在读一段不需要注解的文字。你喘息时，她抬眼看你，眼神是湿的。',
+          sex:   '她把你拉到身上，自己分开腿，引着你进去。她一直睁着眼看你，直到被顶得说不出话，才把脸埋进你颈窝，指甲在你背上划出一道一道。',
+          hand:  '她握着你的手，按在自己腿根，又一点点往里送。“这里……”她声音很低，“这里我从没对谁说过。”你的手指一动，她就弓起腰，再也说不出完整的句子。',
+          anal:  '她先和你说清楚：慢，多用润滑，她要掌握节奏。你照做。她伏在枕上，深呼吸，一点点接纳你，过了很久才轻声说可以了，然后自己开始往后推。'
+        },
+        lu: {
+          foot:  '她坐在椅子上，靴子已经脱了，赤脚踩着你，力道稳、准，不急不缓，像在用脚掌定下这一局的规则。你喘得越乱，她嘴角的笑越深。',
+          anal:  '她跪在床上，回头盯着你，自己递来润滑。“我允许的，”她说，“所以你要慢。”你进去时她咬紧牙，背肌绷出漂亮的线条，然后一点点松开，沉腰，迎着你往后撞。',
+          hand:  '她扣着你的手腕，压在自己腿间，节奏由她定。你手指进出，她就微微晃腰，眼睛一直不放过你，直到最后一下，她终于仰起头，喉咙里滚出一声压不住的低吟。',
+          sex:   '她把你按在床上，跨上来，扶着你慢慢坐下去，眉头一紧又松开。她掌控着深浅与快慢，一下比一下重，直到你翻身把她压下，她才咬着你的耳朵说：“……这一回，算你赢。”'
+        }
+      };
+      const EXPLICIT_PACE = {
+        slow: '你们一直很慢，慢到她先受不住，自己往前送。',
+        fast: '节奏越来越急，她咬住你的肩，才没让声音冲出门去。'
+      };
+      function explicitLine(n, charId) {
+        if (!state.explicit || !n.act || n.actMood === 'cool') return '';
+        const line = (EXPLICIT[charId] || {})[n.act];
+        if (!line) return '';
+        return line + (EXPLICIT_PACE[n.pace] ? '\n' + EXPLICIT_PACE[n.pace] : '') + '\n';
+      }
       // ===== 升温：只在她愿意、且你没有强迫或越界时出现 =====
       const HEAT = {
         lin: { close: '你们缩进图纸上没有标注的那道夹缝。她的心跳沿着墙传过来，像有人在敲一扇暗门。',
@@ -3562,7 +3627,7 @@
       }
       function startLoop() {
         if (!state.dawnEnded) return;
-        const loop = nextLoop(), touch = state.touchKnown, order = state.orderKnown, keepOn = { soundEnabled: state.soundEnabled, viewMode: state.viewMode, momentsOff: state.momentsOff, calmMode: state.calmMode, intenseTone: state.intenseTone };
+        const loop = nextLoop(), touch = state.touchKnown, order = state.orderKnown, keepOn = { soundEnabled: state.soundEnabled, viewMode: state.viewMode, momentsOff: state.momentsOff, calmMode: state.calmMode, intenseTone: state.intenseTone, explicit: state.explicit };
         keepBackup();
         state = Object.assign(createInitialState(), keepOn, { loop, touchKnown: Object.assign({}, touch), orderKnown: Object.assign({}, order) });
         state.characters.forEach(wakeUp);
@@ -4869,10 +4934,11 @@
             const again = recalls(char.id) && !bondOf(char.id).n && !!n.act && n.actMood !== 'cool';
             if (again) char.echoDm = true;
             const peak = roomMoodLine() + '\n' + (n.envy ? '憋了很久的那口气，全化在你怀里了。\n' : '') + (again ? ECHO[char.id].after + '\n' : '') + (extra ? extra + '\n' : '') + (n.sceneMood !== 'cool' && SCENE_AFTER[n.scene] ? SCENE_AFTER[n.scene] + '\n' : '') + (n.actMood === 'cool' || n.sceneMood === 'cool' ? '她到了，却像隔着一层没有化开的雨。\n' : '') + (n.found ? '你又回到她的' + findNamed(TOUCH, TOUCH_SECRET[char.id]).label + '。她早就在等。\n' : '') + ((n.sceneDone || []).length > 1 ? (n.scene === 'sm' ? '那个约好的词，她一直没有用上。' : n.sceneDone.includes('free') ? '她手腕上那圈浅红，成了今夜唯一的首饰。' : '带子还系着。她说，先别解。') + '\n' : '') + heatOf(char.id).peak;
+            const shown = explicitLine(n, char.id) + peak;
             n.dialogue = (warm ? '她伏在你肩上，比刚才更近。\n' : '她伏在你肩上，很久没有说话，心跳还没有慢下来。\n') + pack.text;
             if (n.act && n.actMood !== 'cool') keepsake(char.id, keepOf(char.id).first && bondTier(char.id) >= 3 ? 'deep' : 'first', ['lamp'], dayText(peak));
-            if (state.momentsOff) n.dialogue = peak + '\n' + pack.text;
-            else showMoment(artLampOut(char.id), '灯灭了', dayText(peak));
+            if (state.momentsOff) n.dialogue = dayText(shown) + '\n' + pack.text;
+            else showMoment(artLampOut(char.id), '灯灭了', dayText(shown));
           } else if (n.step === 3 && willing(n) && n.act && n.actMood === 'cool') {
             n.dialogue = '她整理衣袖，语气淡了些。“下次，先问我想要哪一种。”\n' + pack.text;
           }
@@ -6785,6 +6851,7 @@
         $('hudModifierBadge').textContent = getMod().label;
         $('viewModeLabel').textContent = state.viewMode === 'cinematic' ? '实景' : '平面图';
         $('toneLabel').textContent = state.intenseTone ? '浓郁' : '克制';
+        $('explicitLabel').textContent = state.explicit ? '开' : '关';
         $('menuSummary').textContent = dayLabel() + ' · 风声 ' + (state.rumor || 0) + ' · 证物 ' + state.discoveredClues.length + '/' + Object.keys(ROOM_CLUES).length + ' · 委托 ' + (state.questsDone || 0);
         $('calmLabel').textContent = state.calmMode ? '关' : '开';
         $('momentsLabel').textContent = state.momentsOff ? '关' : '开';
@@ -7087,6 +7154,7 @@
       document.getElementById('btnMomentClose').addEventListener('click', () => document.getElementById('moment').classList.add('hidden'));
       document.getElementById('btnToggleCalm').addEventListener('click', () => { state.calmMode = !state.calmMode; saveState(); renderUI(); });
       document.getElementById('inviteBar').addEventListener('click', () => { const v = liveInvite(); if (v) { if (state.player.zone === v.zone) meetInvite(); else movePlayerTo(v.zone); return; } const e = liveEnvy(); if (!e) return; const z = getChar(e.id).zone; if (state.player.zone !== z) movePlayerTo(z); if (state.player.zone === z) meetEnvy(); });
+      document.getElementById('btnToggleExplicit').addEventListener('click', () => { state.explicit = !state.explicit; showToast(state.explicit ? '已打开露骨文字：只在双方情愿时出现' : '已关闭露骨文字', 'info'); saveState(); renderUI(); });
       document.getElementById('btnToggleMoments').addEventListener('click', () => { state.momentsOff = !state.momentsOff; saveState(); renderUI(); });
       document.getElementById('btnReportBack').addEventListener('click', () => { pendingNextPhase = null; closeSheet('nightReportModal'); });
       document.getElementById('btnBackToScene').addEventListener('click', () => { state.viewMode = 'cinematic'; saveState(); renderUI(); });
