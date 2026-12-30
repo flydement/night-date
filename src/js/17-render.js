@@ -365,7 +365,7 @@
             const scenes = SCENES.filter(sceneAvailable);
             const groups = [
               { key: 'act', name: '动作', rows: [['动作，先问她', ACTS, 5], ['更多，先问她', MORE_ACTS, 4]] },
-              { key: 'pace', name: '节奏', rows: [['节奏，先问她', PACES, 3]] },
+              { key: 'pace', name: '节奏', rows: [['节奏，先问她', PACES, 5]] },
               { key: 'toy', name: '道具', rows: [['道具，先问她', TOYS, 4]] },
               ...(scenes.length ? [{ key: 'scene', name: '场面', rows: [['场面，先问她', scenes, scenes.length >= 4 ? 4 : scenes.length]] }] : [])
             ];

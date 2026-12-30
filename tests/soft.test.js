@@ -1,0 +1,138 @@
+'use strict';
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { launch, newPage, skipOpening, cleanup } = require('./helpers');
+
+let browser;
+before(async () => { browser = await launch(); });
+after(async () => { if (browser) await browser.close(); cleanup(); });
+
+async function freshPage() {
+  const ctx = await newPage(browser);
+  await skipOpening(ctx.page);
+  return ctx;
+}
+
+const NEW = { act: ['hands', 'brush', 'lean', 'dance'], pace: ['pause', 'follow'], toy: ['blanket', 'candle', 'music'] };
+
+test('新增 4 个动作、2 种节奏、3 种道具，八人都有明确态度和四种反应', async () => {
+  const { context, page, errors } = await freshPage();
+  const r = await page.evaluate((NEW) => {
+    const t = window.__test, bad = [];
+    const ids = ['lin', 'shen', 'gu', 'xu', 'jiang', 'su', 'wen', 'lu'];
+    const lists = { act: t.MORE_ACTS, pace: t.PACES, toy: t.TOYS }, tables = { act: t.MORE_PREF, pace: t.PACE_PREF, toy: t.TOY_PREF };
+    for (const kind of Object.keys(NEW)) for (const id of NEW[kind]) {
+      if (!lists[kind].some(x => x.id === id)) bad.push(kind + ':' + id + ':missing');
+      for (const c of ids) {
+        const hit = ['like', 'ok', 'cool', 'no'].filter(k => tables[kind][c][k].includes(id));
+        if (hit.length !== 1) bad.push(c + ':' + id + ':' + hit.join('/'));
+      }
+      for (const k of ['like', 'ok', 'cool', 'no']) if (typeof t.SOFT_REACT[id][k] !== 'function' || !t.SOFT_REACT[id][k]('甲')) bad.push(id + ':react ' + k);
+    }
+    return { bad, acts: t.MORE_ACTS.length, paces: t.PACES.length, toys: t.TOYS.length };
+  }, NEW);
+  assert.deepEqual(r.bad, []);
+  assert.deepEqual([r.acts, r.paces, r.toys], [8, 5, 7]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('每个新选项都有人喜欢，也有人不合，不会全员一样', async () => {
+  const { context, page, errors } = await freshPage();
+  const r = await page.evaluate((NEW) => {
+    const t = window.__test, out = {}, ids = ['lin', 'shen', 'gu', 'xu', 'jiang', 'su', 'wen', 'lu'];
+    const tables = { act: t.MORE_PREF, pace: t.PACE_PREF, toy: t.TOY_PREF };
+    for (const kind of Object.keys(NEW)) for (const id of NEW[kind]) {
+      const kinds = new Set(ids.map(c => t.prefKind(tables[kind], c, id)));
+      out[id] = [...kinds].sort().join(',');
+    }
+    return out;
+  }, NEW);
+  for (const [id, kinds] of Object.entries(r)) {
+    assert.ok(kinds.includes('like'), id + ' 没有人喜欢：' + kinds);
+    assert.ok(kinds.split(',').length >= 3, id + ' 反应太单一：' + kinds);
+  }
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('「梳发」被拒绝时给出拒绝文字并可换一种；牵手合意时信任上升', async () => {
+  const { context, page, errors } = await freshPage();
+  const r = await page.evaluate(() => {
+    const t = window.__test, s = t.st(), out = {};
+    const lin = s.characters.find(c => c.id === 'lin'), xu = s.characters.find(c => c.id === 'xu');
+    const mk = (c, patch) => Object.assign(c, { zone: 'living', trust: 50, dependency: 20, alert: 30, gainKey: -1, gained: { trust: 0, dep: 0 }, talks: 0 }, patch || {});
+    const nego = c => ({ targetId: c.id, step: 2, compliance: 80, tension: 40, noise: 10, forced: false, terms: [], actTried: [] });
+    s.player.zone = 'living';
+    mk(xu); const n1 = nego(xu); s.negotiation = n1;
+    t.resolveAsk(n1, xu, 'brush', 'no', 'actTried', 'act', 'actMood');
+    out.refuse = { act: n1.act || null, tried: n1.actTried, text: n1.dialogue };
+    mk(lin); const n2 = nego(lin); s.negotiation = n2;
+    const before = lin.trust;
+    t.resolveAsk(n2, lin, 'hands', t.prefKind(t.MORE_PREF, 'lin', 'hands'), 'actTried', 'act', 'actMood');
+    out.hands = { act: n2.act, mood: n2.actMood, trust: lin.trust - before, text: n2.dialogue };
+    s.negotiation = null;
+    return out;
+  });
+  assert.equal(r.refuse.act, null);
+  assert.deepEqual(r.refuse.tried, ['brush']);
+  assert.match(r.refuse.text, /别碰我的头发/);
+  assert.equal(r.hands.act, 'hands');
+  assert.equal(r.hands.mood, 'like');
+  assert.ok(r.hands.trust > 0);
+  assert.match(r.hands.text, /指缝/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('「停一停」被接受时张力下降、信任上升；被拒绝时不生效', async () => {
+  const { context, page, errors } = await freshPage();
+  const r = await page.evaluate(() => {
+    const t = window.__test, s = t.st(), out = {};
+    const lin = s.characters.find(c => c.id === 'lin');
+    Object.assign(lin, { zone: 'living', trust: 50, dependency: 20, alert: 30, gainKey: -1, gained: { trust: 0, dep: 0 }, talks: 0 });
+    s.player.zone = 'living';
+    const nego = () => ({ targetId: 'lin', step: 2, compliance: 80, tension: 50, noise: 10, forced: false, terms: [], paceTried: [] });
+    let n = nego(); s.negotiation = n; const t0 = lin.trust;
+    t.resolveAsk(n, lin, 'pause', 'like', 'paceTried', 'pace', 'paceMood');
+    out.like = { tension: n.tension, trust: lin.trust - t0, pace: n.pace };
+    n = nego(); s.negotiation = n;
+    t.resolveAsk(n, lin, 'pause', 'no', 'paceTried', 'pace', 'paceMood');
+    out.no = { tension: n.tension, pace: n.pace || null };
+    s.negotiation = null;
+    return out;
+  });
+  assert.ok(r.like.tension < 50, '张力应下降：' + r.like.tension);
+  assert.ok(r.like.trust > 0);
+  assert.equal(r.like.pace, 'pause');
+  assert.equal(r.no.tension, 50);
+  assert.equal(r.no.pace, null);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('谈话界面里新选项可见，且每类按钮数量正确', async () => {
+  const { context, page, errors } = await freshPage();
+  const r = await page.evaluate(() => {
+    const t = window.__test, s = t.st();
+    s.characters.forEach(c => { c.zone = 'garden'; c.restrained = false; });
+    const lin = s.characters.find(c => c.id === 'lin');
+    Object.assign(lin, { zone: 'living', trust: 80, dependency: 50, alert: 10 });
+    s.player.zone = 'living';
+    s.minutes = 0; t.startNegotiation('lin', [], false, false);
+    Object.assign(s.negotiation, { step: 2, compliance: 90, tension: 40, askTab: 'act' });
+    t.renderUI();
+    const count = tab => { s.negotiation.askTab = tab; t.renderUI(); return [...document.querySelectorAll('#negChoicesStack .act-row button')].map(b => b.textContent); };
+    const act = count('act'), pace = count('pace'), toy = count('toy');
+    s.negotiation = null; t.renderUI();
+    return { act, pace, toy };
+  });
+  assert.equal(r.act.length, 13);
+  assert.ok(['牵手', '梳发', '依偎', '慢舞'].every(x => r.act.some(b => b.startsWith(x))));
+  assert.equal(r.pace.length, 5);
+  assert.ok(r.pace.some(b => b.startsWith('停一停')));
+  assert.equal(r.toy.length, 7);
+  assert.ok(['毯子', '烛光', '音乐盒'].every(x => r.toy.some(b => b.startsWith(x))));
+  assert.deepEqual(errors, []);
+  await context.close();
+});

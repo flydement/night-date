@@ -293,6 +293,8 @@
           char.trust = clamp100(char.trust - 2); char.alert = clamp100(char.alert + 5); n.tension = Math.min(100, n.tension + 3);
           n.expr = '勉强应下，肩线却没有松开';
         }
+        // 「停一停」：先说话。被接受时，张力明显放缓，她更信你
+        if (actId === 'pause' && (kind === 'like' || kind === 'ok')) { gainTrust(char, kind === 'like' ? 4 : 2); n.tension = Math.max(0, n.tension - 14); n.expr = '呼吸慢下来，愿意先说话'; }
         n.dialogue = (roomMoodLine() ? roomMoodLine() + '\n' : '') + (line || (kind === 'like' ? '她迎上来，像终于等到你问对了这一句。' : kind === 'ok' ? '她点了点头，允许你继续。' : '她没有拒绝，只是没有真正热起来。'));
         addLog('你向' + char.name + '提出「' + actLabel(actId) + '」，她' + (kind === 'like' ? '明显更愿意。' : kind === 'ok' ? '接受了。' : '只是勉强应下。'), kind === 'cool' ? 'warn' : 'info');
         playTone(kind === 'cool' ? 'warn' : 'ok');
