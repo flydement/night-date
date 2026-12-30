@@ -1020,7 +1020,7 @@
           opening: 0, night: 1, phase: 'night', minutes: 0, viewMode: 'cinematic', modifierId: 'normal',
           patrolPaused: false, soundEnabled: true, activeTab: 'scene', activeDmId: 'gu', logFilter: 'all',
           discoveredClues: [],
-          items: { wine: 0, coffee: 0, flower: 0, noisebox: 0, sheetmusic: 0 },
+          items: { wine: 0, coffee: 0, flower: 0, noisebox: 0, sheetmusic: 0, book: 0, tea: 0, scarf: 0, shell: 0 },
           perks: { studyDimmed: false, poolDimmed: false, curtainDrawn: false, basementSoundproof: false, rooftopScouted: false, hiddenDoorUnlocked: false, hiddenDoorReady: false },
           chains: {},
           pairShift: {},
@@ -1065,7 +1065,8 @@
       let levHandoverId = null;
 
       function normalizeState(p) {
-        p.items = Object.assign({ wine: 0, coffee: 0, flower: 0, noisebox: 0, sheetmusic: 0 }, p.items || {});
+        p.items = Object.assign({ wine: 0, coffee: 0, flower: 0, noisebox: 0, sheetmusic: 0, book: 0, tea: 0, scarf: 0, shell: 0 }, p.items || {});
+        p.giftKnown = p.giftKnown && typeof p.giftKnown === 'object' && !Array.isArray(p.giftKnown) ? p.giftKnown : {};
         p.perks = Object.assign({ studyDimmed: false, poolDimmed: false, curtainDrawn: false, basementSoundproof: false, rooftopScouted: false, hiddenDoorUnlocked: false, hiddenDoorReady: false }, p.perks || {});
         p.lockedRooms = Object.assign({ study: false, basement: false, balcony: false }, p.lockedRooms || {});
         p.chains = p.chains || {};
@@ -2330,7 +2331,7 @@
             honest: n => '“我不太会等人，所以直接来了。”你说。' + n + '愣了愣：“……这样也好。”' },
           solo: { title: '茶几上留着半杯茶', text: '露台茶几上有半杯早凉了的茶，杯沿印着一道很浅的唇印。',
             a: ['把杯子洗净放回去', '风声 -3', { rumor: -3 }, '你擦掉了不该留下的痕迹，茶几又恢复了整洁。'],
-            b: ['闻一闻，记下茶的味道', '获得咖啡一杯', { item: 'coffee' }, '茶里有一点苦橙皮的味道。你顺手带走了厨房里配好的一杯咖啡。'] } },
+            b: ['闻一闻，带走一杯热茶', '获得热茶一杯', { item: 'tea' }, '茶里有一点苦橙皮的味道。你顺手把它续上热水，带在身边。'] } },
         living: {
           pair: { title: '壁炉快灭了', text: n => '客厅的壁炉只剩一点余烬，' + n + '蹲在炉边，用拨火棍一下一下挑着灰。',
             gentle: n => '你蹲到她旁边，把最后一根柴递过去。' + n + '接过，火苗重新亮起，映在她眼底。',
@@ -2370,7 +2371,7 @@
             honest: n => '“我想知道你在想什么。”你说。' + n + '合上书：“那我告诉你一件小事。”' },
           solo: { title: '抽屉没有关严', text: '书桌最下面一层抽屉露着一道缝，里面有纸张的边角。',
             a: ['轻轻关上', '风声 -3', { rumor: -3 }, '你把抽屉推回去，像什么都没看见。'],
-            b: ['调暗灯，坐一会儿', '全员警觉 -2', { all: { a: -2 } }, '台灯调到最暗，你在黑影里静静坐了一会儿。'] } },
+            b: ['抽出一本旧书带走', '获得旧书一本', { item: 'book' }, '你抽出一本书脊磨白的旧书，翻开的那页夹着一枚压平的花瓣。'] } },
         gaming: {
           pair: { title: '最后一局', text: n => '电竞房的屏幕亮着，' + n + '握着手柄，说：“再来一局，输的人听赢的人一件事。”',
             gentle: n => '你让了她两分，她察觉了，却没有拆穿。' + n + '最后赢得很安静：“我想让你多陪我一会儿。”',
@@ -2394,7 +2395,7 @@
             honest: n => '“我想靠近你，但不想吓到你。”你说。' + n + '低头笑：“那就慢一点。”' },
           solo: { title: '池灯在闪', text: '池灯闪了两下，水面的光一阵碎一阵合，像有谁刚离开。',
             a: ['把灯调暗', '全员警觉 -2', { all: { a: -2 } }, '灯光沉下去，水声变得很轻。'],
-            b: ['站着看一会儿', '风声 -3', { rumor: -3 }, '你看着水面的光，一点一点把杂念理顺。'] } },
+            b: ['捡起池边的一枚贝壳', '获得贝壳一枚', { item: 'shell' }, '池边的瓷砖缝里卡着一枚小贝壳，被水磨得很光滑。你擦干，放进口袋。'] } },
         gym: {
           pair: { title: '镜子里的两个人', text: n => '健身房的镜墙前，' + n + '正在拉伸，从镜子里看见了你。',
             gentle: n => '你替她扶住横杆，什么也没说。' + n + '呼出一口气，轻轻说：“这样刚好。”',
@@ -2402,7 +2403,7 @@
             honest: n => '“我想陪你练，不是来比的。”你说。' + n + '笑了：“那你得跟上我的节奏。”' },
           solo: { title: '储物柜的锁没扣', text: '储物柜的锁没扣，露出一角叠得整整齐齐的毛巾。',
             a: ['递一条毛巾给最近的人', '全员警觉 -2', { all: { a: -2 } }, '一条毛巾，几句没有目的的闲话，气氛缓了下来。'],
-            b: ['把柜门锁好', '风声 -3', { rumor: -3 }, '你把柜门扣好，咔哒一声很轻。'] } },
+            b: ['拿走柜里被遗忘的围巾', '获得围巾一条', { item: 'scarf' }, '柜子最里面压着一条叠好的灰色围巾，上面还有一点洗衣皂的味道。'] } },
         basement: {
           pair: { title: '一盏没有灯罩的灯', text: n => '地下室的灯没有灯罩，光很硬。' + n + '站在门边，双手抱着手臂，像在判断自己是不是该留下。',
             gentle: n => '你先把灯调暗，又把门开了一半。' + n + '松了一口气：“谢谢你给我留了出口。”',
@@ -3632,6 +3633,60 @@
       }
 
       // 互动中被撞见：记录目击，并核对保密类条件
+      // ===== 礼物：把随身的东西亲手送给她 =====
+      // 每个人有喜欢和不太喜欢的东西，要试过才知道。每人每个时段只收一件，花 5 分钟。
+      const GIFT_ITEMS = {
+        wine: '红酒', coffee: '热咖啡', flower: '绣球花束', sheetmusic: '旧唱片',
+        book: '旧书', tea: '热茶', scarf: '围巾', shell: '贝壳'
+      };
+      const GIFT_PREF = {
+        lin:   { like: ['book', 'tea'], dislike: ['wine'] },
+        shen:  { like: ['flower', 'shell'], dislike: ['wine'] },
+        gu:    { like: ['wine', 'book'], dislike: ['scarf'] },
+        xu:    { like: ['coffee', 'scarf'], dislike: ['flower'] },
+        jiang: { like: ['sheetmusic', 'flower'], dislike: ['coffee'] },
+        su:    { like: ['wine', 'shell'], dislike: ['tea'] },
+        wen:   { like: ['tea', 'book'], dislike: ['wine'] },
+        lu:    { like: ['coffee', 'scarf'], dislike: ['flower'] }
+      };
+      const GIFT_LINE = {
+        lin:   { like: n => n + '捧着它，像捧着一张终于画完的图。“我会好好放着。”', dislike: n => n + '把它轻轻放到一边，笑得很勉强。“谢谢，我不太习惯。”' },
+        shen:  { like: n => n + '低头看了很久，把它抱在胸前。“……是给我的吗？”', dislike: n => n + '小声说谢谢，却把它放到离自己最远的地方。' },
+        gu:    { like: n => n + '推了推眼镜，嘴角动了一下。“你挑得很准，这笔人情我记下了。”', dislike: n => n + '看了一眼，语气很平：“心意我收到，东西你拿回去吧。”' },
+        xu:    { like: n => n + '没说话，把它收进随身的包里，过了一会儿才说：“……下次我也给你带一个。”', dislike: n => n + '客气地接过，随手放在桌角。“我不太用这个。”' },
+        jiang: { like: n => n + '眼睛一下亮了，指尖轻轻碰了碰它：“我弹给你听，好不好？”', dislike: n => n + '笑着道谢，笑容却有点僵。“我会收好的……真的。”' },
+        su:    { like: n => n + '大笑着收下，直接举起来对着灯看。“你这人，居然懂我。”', dislike: n => n + '挑了挑眉，把它放到一边：“心意领了，下次挑点有意思的。”' },
+        wen:   { like: n => n + '安静地看了你一会儿，把它放进怀里。“你有在观察我。”', dislike: n => n + '轻轻点头：“谢谢。但我想，你送错了人。”' },
+        lu:    { like: n => n + '别过脸，耳尖有点红。“……收下了。别告诉别人。”', dislike: n => n + '接过来，立刻放到离门最近的地方。“我不要这个，谢谢。”' }
+      };
+      function giftKind(charId, item) {
+        const p = GIFT_PREF[charId] || { like: [], dislike: [] };
+        return p.like.includes(item) ? 'like' : p.dislike.includes(item) ? 'dislike' : 'neutral';
+      }
+      function giftHint(charId, item) {
+        const k = state.giftKnown && state.giftKnown[charId] && state.giftKnown[charId][item];
+        return k === 'like' ? '她喜欢' : k === 'dislike' ? '她不太喜欢' : k === 'neutral' ? '她觉得还好' : '送给她';
+      }
+      function canGift(c) {
+        return !!c && !c.restrained && c.zone === state.player.zone && c.giftKey !== phaseIndex() && !busy();
+      }
+      function giveGift(charId, item) {
+        const c = getChar(charId);
+        if (!canGift(c) || !GIFT_ITEMS[item] || !(state.items[item] > 0) || !advanceMinutes(5)) return;
+        state.items[item] -= 1;
+        c.giftKey = phaseIndex();
+        const kind = giftKind(charId, item);
+        if (kind === 'like') { gainTrust(c, 8); gainDep(c, 4); c.alert = clamp100(c.alert - 5); addMemory(c.id, '你送过她' + GIFT_ITEMS[item] + '，正合她的心意'); }
+        else if (kind === 'neutral') { gainTrust(c, 3); gainDep(c, 1); }
+        else { c.trust = clamp100(c.trust - 2); c.alert = clamp100(c.alert + 4); }
+        checkEvolution(c);
+        state.giftKnown = Object.assign({}, state.giftKnown);
+        state.giftKnown[charId] = Object.assign({}, state.giftKnown[charId], { [item]: kind });
+        const line = kind === 'neutral' ? c.name + '收下了' + GIFT_ITEMS[item] + '，笑着说谢谢。' : GIFT_LINE[charId][kind](c.name);
+        addLog('【礼物】你送了' + c.name + GIFT_ITEMS[item] + '：' + (kind === 'like' ? '她很喜欢。' : kind === 'dislike' ? '她不太自在。' : '她收下了。'), kind === 'dislike' ? 'warn' : 'info');
+        playTone(kind === 'dislike' ? 'warn' : 'ok'); showToast(line, kind === 'dislike' ? 'warn' : 'info');
+        closeSheet('sheetAction'); saveState(); renderUI();
+      }
       // ===== 升温：只在她愿意、且你没有强迫或越界时出现 =====
       const HEAT = {
         lin: { close: '你们缩进图纸上没有标注的那道夹缝。她的心跳沿着墙传过来，像有人在敲一扇暗门。',
@@ -7057,6 +7112,10 @@
               const L = PRIVATE_TALKS[char.id][pt.stage];
               item('私密话题 · ' + L.title, pt.ok ? '有些话只在这个时候说' : '要等只剩你们两个', pt.ok ? '15 分钟' : '还有别人', pt.ok ? () => openPrivateTalk(char.id) : null);
             }
+            Object.keys(GIFT_ITEMS).filter(k => (state.items[k] || 0) > 0).forEach(k => {
+              const ok = canGift(char);
+              item('送礼 · ' + GIFT_ITEMS[k] + ' ×' + state.items[k], giftHint(char.id, k), ok ? '5 分钟' : char.giftKey === phaseIndex() ? '本时段已收过' : '不能送', ok ? () => giveGift(char.id, k) : null);
+            });
             const acts = document.createElement('div');
             acts.className = 'acts';
             if (canWarm(char)) item('陪她待一会儿', '不谈，也不问，只是靠近一点', '20 分钟', () => warmUp(char.id));
@@ -7808,6 +7867,7 @@
         if (state.items && state.items.flower > 0) held.push('花束 ' + state.items.flower);
         if (state.items && state.items.noisebox > 0) held.push('白噪音器 ' + state.items.noisebox);
         if (state.items && state.items.sheetmusic > 0) held.push('旧唱片 ' + state.items.sheetmusic);
+        [['book', '旧书'], ['tea', '热茶'], ['scarf', '围巾'], ['shell', '贝壳']].forEach(([k, name]) => { if (state.items && state.items[k] > 0) held.push(name + ' ' + state.items[k]); });
         const totalHid = state.records.filter(x => x.type === 'leverage' && !x.resolved && x.hiddenIn).length;
         if (totalHid > 0) held.push('已藏隐私 ' + totalHid);
         if (state.perks && state.perks.studyDimmed) held.push('书房已调暗');

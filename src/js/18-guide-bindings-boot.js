@@ -205,6 +205,7 @@
         if (state.items && state.items.flower > 0) held.push('花束 ' + state.items.flower);
         if (state.items && state.items.noisebox > 0) held.push('白噪音器 ' + state.items.noisebox);
         if (state.items && state.items.sheetmusic > 0) held.push('旧唱片 ' + state.items.sheetmusic);
+        [['book', '旧书'], ['tea', '热茶'], ['scarf', '围巾'], ['shell', '贝壳']].forEach(([k, name]) => { if (state.items && state.items[k] > 0) held.push(name + ' ' + state.items[k]); });
         const totalHid = state.records.filter(x => x.type === 'leverage' && !x.resolved && x.hiddenIn).length;
         if (totalHid > 0) held.push('已藏隐私 ' + totalHid);
         if (state.perks && state.perks.studyDimmed) held.push('书房已调暗');

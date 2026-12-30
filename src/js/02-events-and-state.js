@@ -258,7 +258,7 @@
           opening: 0, night: 1, phase: 'night', minutes: 0, viewMode: 'cinematic', modifierId: 'normal',
           patrolPaused: false, soundEnabled: true, activeTab: 'scene', activeDmId: 'gu', logFilter: 'all',
           discoveredClues: [],
-          items: { wine: 0, coffee: 0, flower: 0, noisebox: 0, sheetmusic: 0 },
+          items: { wine: 0, coffee: 0, flower: 0, noisebox: 0, sheetmusic: 0, book: 0, tea: 0, scarf: 0, shell: 0 },
           perks: { studyDimmed: false, poolDimmed: false, curtainDrawn: false, basementSoundproof: false, rooftopScouted: false, hiddenDoorUnlocked: false, hiddenDoorReady: false },
           chains: {},
           pairShift: {},
@@ -303,7 +303,8 @@
       let levHandoverId = null;
 
       function normalizeState(p) {
-        p.items = Object.assign({ wine: 0, coffee: 0, flower: 0, noisebox: 0, sheetmusic: 0 }, p.items || {});
+        p.items = Object.assign({ wine: 0, coffee: 0, flower: 0, noisebox: 0, sheetmusic: 0, book: 0, tea: 0, scarf: 0, shell: 0 }, p.items || {});
+        p.giftKnown = p.giftKnown && typeof p.giftKnown === 'object' && !Array.isArray(p.giftKnown) ? p.giftKnown : {};
         p.perks = Object.assign({ studyDimmed: false, poolDimmed: false, curtainDrawn: false, basementSoundproof: false, rooftopScouted: false, hiddenDoorUnlocked: false, hiddenDoorReady: false }, p.perks || {});
         p.lockedRooms = Object.assign({ study: false, basement: false, balcony: false }, p.lockedRooms || {});
         p.chains = p.chains || {};
