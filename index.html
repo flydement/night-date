@@ -415,6 +415,7 @@
       <div class="top"><div><h2>菜单</h2><p id="menuSummary" class="note" style="margin-top:2px"></p></div><button data-close-sheet="sheetSave" type="button">关闭</button></div>
       <button id="btnToggleViewMode" type="button" class="opt"><span>画面</span><em id="viewModeLabel"></em></button>
       <button id="btnToggleTone" type="button" class="opt"><span>氛围强度<small>浓郁模式增强心跳节奏与心理张力反馈</small></span><em id="toneLabel"></em></button>
+      <button id="btnToggleImmersive" type="button" class="opt"><span>数值提示<small>关掉后，换时段抉择只显示影响方向，不显示具体数字</small></span><em id="immersiveLabel"></em></button>
       <button id="btnToggleSound" type="button" class="opt"><span>雨声与音效</span><em id="soundLabel"></em></button>
       <button id="btnToggleMoments" type="button" class="opt"><span>过场画面</span><em id="momentsLabel"></em></button>
       <button id="btnToggleCalm" type="button" class="opt"><span>限时抉择</span><em id="calmLabel"></em></button>
@@ -1061,6 +1062,7 @@
         p.questsDone = Number(p.questsDone) || 0;
         p.levFilter = p.levFilter === 'mine' ? 'mine' : 'all';
         p.intenseTone = !!p.intenseTone;
+        p.immersive = !!p.immersive;
         p.privateTalks = p.privateTalks && typeof p.privateTalks === 'object' && !Array.isArray(p.privateTalks) ? p.privateTalks : {};
         // 新宾客刚到时记下相识的时段，用于前两段的相识加成；旧存档按登场夜晚推算
         p.characters.forEach(c => { if (Number.isFinite(c.metAt)) return; const g = GUESTS.find(x => x.id === c.id); c.metAt = g ? g.night * 2 + 1 : 0; });
@@ -1106,7 +1108,7 @@
           }
         } catch (e) {}
         if (raw) { try { localStorage.setItem(STORAGE_KEY + '_bad', raw); } catch (e) {} }
-        return createInitialState();
+        return normalizeState(createInitialState());
       }
 
       function saveState() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {} }
@@ -1274,12 +1276,16 @@
         lu: '每晚巡完最后一扇门，我都在门外站一会儿。只有那几分钟不用替谁守着什么。'
       };
 
+      function questNeed(c) {
+        return (100 - c.trust) * 0.5 + c.alert * 0.4 + (c.craving ? 30 : 0) + openDebts(c.id).length * 15 + (c.neglect || 0) * 10;
+      }
       function questOptions() {
         const pool = state.characters.filter(c => !c.restrained);
         if (!pool.length) return [];
+        const ranked = pool.slice().sort((a, b) => questNeed(b) - questNeed(a) || a.id.localeCompare(b.id));
         const offers = [];
         function offer(kind, label, zone) {
-          const c = pool[(phaseIndex() + offers.length) % pool.length];
+          const c = ranked[offers.length % ranked.length];
           offers.push({ kind, label, zone, charId: c.id, done: false });
         }
         const zone = Object.keys(ROOM_CLUES).find(z => !hasClue(z));
@@ -1366,14 +1372,20 @@
         q.done = true;
         state.questsDone = (state.questsDone || 0) + 1;
         const c = getChar(q.charId);
+        const reward = {
+          clue: { trust: 6, dep: 0, alert: -6, rumor: -12, text: '线索对上了，风声也低了些' },
+          coffee: { trust: 10, dep: 4, alert: -8, rumor: -6, text: '她喝到了还热着的咖啡' },
+          visit: { trust: 12, dep: 2, alert: -10, rumor: -6, text: '她把话说完，松了一口气' },
+          lock: { trust: 8, dep: 6, alert: -8, rumor: -6, text: '门锁上以后，她安心了些' }
+        }[q.kind];
         if (c) {
-          gainTrust(c, 10); c.alert = Math.max(0, c.alert - 10);
+          gainTrust(c, reward.trust); gainDep(c, reward.dep); c.alert = Math.max(0, c.alert + reward.alert);
           addMemory(c.id, '替她完成了「' + q.label + '」');
           pushIncomingDm(c.id, '谢谢你记得这件事。今晚有你在，我安心多了。');
         }
-        bumpRumor(-8);
-        addLog('【委托完成】完成了「' + q.label + '」，风声回落，关系更近一步。', 'info');
-        showToast('委托完成！风声 -8', 'info');
+        bumpRumor(reward.rumor);
+        addLog('【委托完成】完成了「' + q.label + '」：' + reward.text + '。', 'info');
+        showToast('委托完成！风声 ' + reward.rumor, 'info');
         evaluateBadges();
       }
       function pairKey(a, b) { return [a, b].sort().join('+'); }
@@ -1611,11 +1623,26 @@
         if (!advanceMinutes(d.cost)) return;
         state.togetherKey[action] = phaseIndex();
         const here = state.characters.filter(c => c.zone === state.player.zone && !c.restrained);
-        here.forEach(c => { gainTrust(c, d.trust); gainDep(c, d.dep); c.alert = clamp100(c.alert + d.alert); checkEvolution(c); });
+        const lines = [];
+        let anyDislike = false;
+        here.forEach(c => {
+          const liked = (d.likes || []).includes(c.id), disliked = (d.dislikes || []).includes(c.id);
+          if (liked) {
+            gainTrust(c, d.trust + 2); gainDep(c, d.dep + 1); c.alert = clamp100(c.alert + d.alert - 2);
+            addMemory(c.id, '和你一起做过「' + findActivityLabel(action) + '」');
+          } else if (disliked) {
+            anyDislike = true;
+            c.trust = clamp100(c.trust - 2); c.alert = clamp100(c.alert + 4);
+          } else {
+            gainTrust(c, d.trust); gainDep(c, d.dep); c.alert = clamp100(c.alert + d.alert);
+          }
+          checkEvolution(c);
+          lines.push(liked ? d.liked(c.name) : disliked ? d.disliked(c.name) : d.with(c.name));
+        });
         if (!here.length) bumpRumor(-3);
-        const line = here.length ? d.with(here.map(c => c.name).join('和')) : d.alone;
-        addLog('【' + ROOMS[state.player.zone].name + '】' + line, 'info');
-        playTone('ok'); showToast(line, 'info'); saveState(); renderUI();
+        const line = here.length ? lines.join(' ') : d.alone;
+        addLog('【' + ROOMS[state.player.zone].name + '】' + line, anyDislike ? 'warn' : 'info');
+        playTone(anyDislike ? 'warn' : 'ok'); showToast(line, anyDislike ? 'warn' : 'info'); saveState(); renderUI();
       }
       function handleHotspotSpecial(action) {
         if (action === 'pour_wine') {
@@ -2102,6 +2129,124 @@
           getPlayerLeverages(char.id).length > 0;
       }
 
+      // ===== 十二间房的共同消遣：有人喜欢，有人不自在 =====
+      // likes / dislikes 对应人物。合她心意时额外加信任与依赖；不合时她会礼貌退出。
+      Object.assign(TOGETHER, {
+        play_piano: {
+          cost: 15, trust: 4, dep: 2, alert: -6, likes: ['jiang', 'shen'], dislikes: ['gu'],
+          alone: '你独自弹完一支慢曲，楼里的闲话也跟着低了下去。',
+          with: n => '你弹了一支慢曲。' + n + '靠着琴，等最后一个音落尽才抬头。',
+          liked: n => n + '没有只听，她轻轻哼起了下一小节，等你跟上。',
+          disliked: n => n + '把账本合上，礼貌地听完，说自己更习惯安静。'
+        },
+        play_duel: {
+          cost: 20, trust: 5, dep: 2, alert: -4, likes: ['shen', 'lu'], dislikes: ['wen'],
+          alone: '你一个人打完了那局没人收场的比赛。',
+          with: n => '你和' + n + '挤在同一块屏幕前。输的那一刻，她先笑了。',
+          liked: n => n + '赢了也不肯起身，拉着重赛，说三局才算完。',
+          disliked: n => n + '看了两局就起身，说自己不太会从输赢里找乐趣。'
+        },
+        work_out: {
+          cost: 20, trust: 4, dep: 3, alert: -5, likes: ['lu', 'xu'], dislikes: ['jiang'],
+          alone: '你独自练完一组，镜子里只剩起伏的呼吸。',
+          with: n => '你替' + n + '扶住最后一下。她松开手，呼吸还没平，先看了你一眼。',
+          liked: n => n + '把节奏压得很稳，最后一下交给你，像一次很短的托付。',
+          disliked: n => n + '练到一半便停了，笑着说手指还想留给别的事。'
+        },
+        sit_fire: {
+          cost: 15, trust: 4, dep: 3, alert: -5, likes: ['lin', 'wen'], dislikes: ['su'],
+          alone: '你把壁炉拨旺了一点，火光里没有人催你说话。',
+          with: n => '你和' + n + '坐在炉边。她把靠垫让给你一半，谁也没有急着开口。',
+          liked: n => n + '把椅子往你这边挪了挪，说火光照着人，比较容易说真话。',
+          disliked: n => n + '坐了没多久便去开酒，说火太暖，人会犯困。'
+        },
+        read_together: {
+          cost: 15, trust: 5, dep: 2, alert: -4, likes: ['lin', 'wen'], dislikes: ['su', 'lu'],
+          alone: '你翻完半本旧书，雨把每一页都衬得很安静。',
+          with: n => '你和' + n + '并排翻同一本书。她看完了，会替你按住页角。',
+          liked: n => n + '把你停下的那一页读出声，读到一半，忽然不读了。',
+          disliked: n => n + '翻了几页便合上书，说字太密，不如出去走走。'
+        },
+        sort_boxes: {
+          cost: 20, trust: 4, dep: 2, alert: -3, likes: ['lin', 'lu'], dislikes: ['shen'],
+          alone: '你把散落的旧物一件件归位，地下室终于有了一条能走的路。',
+          with: n => '你和' + n + '蹲在箱子两侧，把每一件旧物递到对方手里。',
+          liked: n => n + '记得每只箱子的位置，最后把最轻的那只留给你。',
+          disliked: n => n + '在门口站了一会儿，说这里的空气让她想上去透口气。'
+        },
+        count_lights: {
+          cost: 15, trust: 4, dep: 2, alert: -4, likes: ['xu', 'lu'], dislikes: ['shen'],
+          alone: '你数了一遍对楼的灯，又数了一遍，有几扇窗一直没有亮。',
+          with: n => '你和' + n + '靠在栏杆内侧，一盏一盏数对楼的灯。',
+          liked: n => n + '忽然按住你的手，让你别出声，等一扇窗里的影子走远。',
+          disliked: n => n + '看了两眼便退到门边，说风大，眼睛被吹得发酸。'
+        },
+        walk_rain: {
+          cost: 15, trust: 4, dep: 3, alert: -5, likes: ['shen', 'jiang'], dislikes: ['gu'],
+          alone: '你在廊下走了一圈，雨点落在肩上，像有人很轻地拍了拍你。',
+          with: n => '你和' + n + '共撑一把伞，走到花园尽头，又慢慢走回来。',
+          liked: n => n + '把伞往你这边偏了偏，自己半边肩膀湿了也没有说。',
+          disliked: n => n + '站在廊下等你，说鞋是新的，雨也是真的。'
+        },
+        pool_feet: {
+          cost: 15, trust: 3, dep: 3, alert: -4, likes: ['su', 'shen'], dislikes: ['lu'],
+          alone: '你把脚浸进温水里，池面的光晃了很久。',
+          with: n => '你和' + n + '并排坐在池边，脚在水下碰了一下，谁也没有先移开。',
+          liked: n => n + '用脚背碰了碰你的小腿，笑得差点把手里那杯东西洒了。',
+          disliked: n => n + '只坐了一会儿，说水声太满，听不清门外的动静。'
+        },
+        cook_snack: {
+          cost: 20, trust: 5, dep: 3, alert: -4, likes: ['su', 'wen'], dislikes: ['xu'],
+          alone: '你给自己做了一份很简单的宵夜，锅里还有一点余温。',
+          with: n => '你和' + n + '在灶台边分工，切菜、试味、洗碗，谁也没闲着。',
+          liked: n => n + '把最后一口喂到你嘴边，自己只留了一点汤。',
+          disliked: n => n + '尝了一口便去看手机，说自己最近总忘记吃饭。'
+        },
+        share_music: {
+          cost: 15, trust: 4, dep: 3, alert: -5, likes: ['jiang', 'wen'], dislikes: ['xu'],
+          alone: '你一个人听完半张唱片，另一只耳机一直空着。',
+          with: n => '你和' + n + '分一副耳机。线太短，你们只好坐得很近。',
+          liked: n => n + '把下一首让给你选，自己闭上眼，听你为什么选它。',
+          disliked: n => n + '听了一会儿便摘下耳机，说她习惯同时留意门外。'
+        },
+        taste_wine: {
+          cost: 15, trust: 4, dep: 2, alert: -3, likes: ['gu', 'su'], dislikes: ['shen'],
+          alone: '你倒了很小的一口，闻了很久，最后还是没有全喝。',
+          with: n => '你和' + n + '各倒了一口，先闻，再尝，谁也不许报年份。',
+          liked: n => n + '只闻了一下便说中了产地，却把自己那杯推给你。',
+          disliked: n => n + '沾了一点便放下，说自己喝这个容易把话说多。'
+        }
+      });
+
+      ROOM_HOTSPOTS.living.push({ x: '60%', y: '74%', label: '炉边长椅', action: 'sit_fire' });
+      ROOM_HOTSPOTS.study.push({ x: '52%', y: '24%', label: '并排读书', action: 'read_together' });
+      ROOM_HOTSPOTS.basement.push({ x: '50%', y: '24%', label: '整理旧箱', action: 'sort_boxes' });
+      ROOM_HOTSPOTS.rooftop.push({ x: '52%', y: '76%', label: '数对楼的灯', action: 'count_lights' });
+      ROOM_HOTSPOTS.garden.push({ x: '70%', y: '76%', label: '雨中散步', action: 'walk_rain' });
+      ROOM_HOTSPOTS.pool.push({ x: '50%', y: '76%', label: '池边泡脚', action: 'pool_feet' });
+      ROOM_HOTSPOTS.kitchen.push({ x: '55%', y: '74%', label: '做份宵夜', action: 'cook_snack' });
+      ROOM_HOTSPOTS.balcony.push({ x: '60%', y: '76%', label: '分一副耳机', action: 'share_music' });
+      ROOM_HOTSPOTS.bar.push({ x: '24%', y: '72%', label: '盲品一杯', action: 'taste_wine' });
+
+      function findActivityLabel(action) {
+        for (const spots of Object.values(ROOM_HOTSPOTS)) {
+          const hs = spots.find(h => h.action === action);
+          if (hs) return hs.label;
+        }
+        return '一起消遣';
+      }
+
+      // 事件选项的数值提示：沉浸模式下只说方向，不改实际效果
+      function eventChoiceText(label) {
+        if (!state.immersive) return label;
+        const m = label.match(/^(.*?)（(.*)）$/);
+        if (!m) return label;
+        const hint = m[2].replace(/[^，、；]+/g, part => {
+          const n = part.match(/^(.*?)([+-])(\d+)(.*)$/);
+          return n ? n[1] + (n[2] === '+' ? '上升' : '下降') + n[4] : part;
+        });
+        return m[1] + '（' + hint + '）';
+      }
       // ===== 随行：路上只有你们两个。转角 → 别人的门口 → 她提议改去别处 =====
       const WALK = {
         lin: {
@@ -3590,7 +3735,7 @@
       };
 
       function privateTalkStage(c) {
-        const d = state.privateTalks[c.id] || {};
+        const d = (state.privateTalks || {})[c.id] || {};
         if (!d.want && c.trust >= 50) return 'want';
         if (d.want && !d.after && bondTier(c.id) >= 1 && c.trust >= 55) return 'after';
         return null;
@@ -3607,6 +3752,7 @@
         closeSheet('sheetAction');
         showMoment(artPair(charId, stage === 'after' ? 3 : 2), c.name + ' · ' + L.title, L.text, null, true);
         momentOptions(L.opts.map(([label, note, reply, effect]) => [label, note, () => {
+          state.privateTalks = state.privateTalks || {};
           state.privateTalks[charId] = Object.assign({}, state.privateTalks[charId], { [stage]: true });
           gainTrust(c, effect.t || 0); gainDep(c, effect.d || 0); c.alert = clamp100(c.alert + (effect.a || 0));
           if ((effect.t || 0) > 0) addMemory(charId, '和你在独处时谈过「' + L.title + '」');
@@ -3718,7 +3864,7 @@
       }
       function startLoop() {
         if (!state.dawnEnded) return;
-        const loop = nextLoop(), touch = state.touchKnown, order = state.orderKnown, keepOn = { soundEnabled: state.soundEnabled, viewMode: state.viewMode, momentsOff: state.momentsOff, calmMode: state.calmMode, intenseTone: state.intenseTone };
+        const loop = nextLoop(), touch = state.touchKnown, order = state.orderKnown, keepOn = { soundEnabled: state.soundEnabled, viewMode: state.viewMode, momentsOff: state.momentsOff, calmMode: state.calmMode, intenseTone: state.intenseTone, immersive: state.immersive };
         keepBackup();
         state = Object.assign(createInitialState(), keepOn, { loop, touchKnown: Object.assign({}, touch), orderKnown: Object.assign({}, order) });
         state.characters.forEach(wakeUp);
@@ -6155,9 +6301,10 @@
         choiceBox.innerHTML = '';
         evt.choices.forEach(ch => {
           const b = document.createElement('button');
-          const m = ch.label.match(/^(.*?)（(.*)）$/);
+          const label = eventChoiceText(ch.label);
+          const m = label.match(/^(.*?)（(.*)）$/);
           b.type = 'button'; b.className = 'opt';
-          b.innerHTML = '<span>' + (m ? m[1] + '<small>' + m[2] + '</small>' : ch.label) + '</span>';
+          b.innerHTML = '<span>' + (m ? m[1] + '<small>' + m[2] + '</small>' : label) + '</span>';
           b.addEventListener('click', () => { ch.apply(); markAlbum('events', evt.id); if (!state.seenEvents) state.seenEvents = []; state.seenEvents.push(evt.id); state.pendingEvent = null; state.pendingMod = null; confirmNightNext(); });
           choiceBox.appendChild(b);
         });
@@ -6969,6 +7116,7 @@
         $('hudModifierBadge').textContent = getMod().label;
         $('viewModeLabel').textContent = state.viewMode === 'cinematic' ? '实景' : '平面图';
         $('toneLabel').textContent = state.intenseTone ? '浓郁' : '克制';
+        $('immersiveLabel').textContent = state.immersive ? '关' : '开';
         $('menuSummary').textContent = dayLabel() + ' · 风声 ' + (state.rumor || 0) + ' · 证物 ' + state.discoveredClues.length + '/' + Object.keys(ROOM_CLUES).length + ' · 委托 ' + (state.questsDone || 0);
         $('calmLabel').textContent = state.calmMode ? '关' : '开';
         $('momentsLabel').textContent = state.momentsOff ? '关' : '开';
@@ -7244,6 +7392,7 @@
       });
       document.getElementById('btnToggleViewMode').addEventListener('click', () => { state.viewMode = state.viewMode === 'cinematic' ? 'map' : 'cinematic'; saveState(); renderUI(); });
       document.getElementById('btnToggleTone').addEventListener('click', () => { state.intenseTone = !state.intenseTone; showToast(state.intenseTone ? '已切换为「浓郁」氛围模式' : '已切换为「克制」氛围模式', 'info'); saveState(); renderUI(); });
+      document.getElementById('btnToggleImmersive').addEventListener('click', () => { state.immersive = !state.immersive; showToast(state.immersive ? '已隐藏事件选项的具体数值' : '已显示事件选项的具体数值', 'info'); saveState(); renderUI(); });
       document.getElementById('btnQuestCheck').onclick = () => {
         const q = state.quest;
         if (!q || q.done || busy()) return;
