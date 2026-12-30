@@ -220,7 +220,10 @@
         state.dmThreads[g.id] = { unread: 0, msgs: [], replied: false };
         pushIncomingDm(g.id, g.dm);
         wakeUp(getChar(g.id));
-        state.arrival = g.id;
+        state.arrivalQueue = state.arrivalQueue || [];
+        if (!state.arrivalQueue.includes(g.id)) state.arrivalQueue.push(g.id);
+        if (!state.arrival && state.arrivalDeferred) { state.arrival = state.arrivalDeferred; state.arrivalDeferred = null; }
+        if (!state.arrival) state.arrival = state.arrivalQueue.shift() || null;
         addLog('【新宾客】' + g.arrive, 'info');
       }
 

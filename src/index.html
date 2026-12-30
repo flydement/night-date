@@ -2,7 +2,8 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#12110f" />
   <title>《夜约：伦理边界》v1.0 · 雨夜老宅沉浸版</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2312110f'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%23cda873' stroke-width='2'/%3E%3Ccircle cx='19' cy='13' r='4' fill='%2312110f'/%3E%3C/svg%3E" />
   <style>
@@ -13,7 +14,7 @@
 <noscript><p style="padding:24px;color:#e7dfcf;font:16px/1.6 sans-serif">这个游戏需要 JavaScript。请在手机浏览器的设置里开启后重新打开，不要用禁用脚本的网页查看器。</p></noscript>
   <div id="appShell">
     <header class="hud">
-      <div><span id="hudClockBadge"></span><span id="hudModifierBadge" class="soft"></span></div>
+      <div><button id="hudClockBadge" class="hud-badge" type="button" aria-label="查看剩余行动时间"></button><button id="hudModifierBadge" class="hud-badge soft" type="button" aria-label="查看今夜天气"></button></div>
       <div>
         <button id="btnDisguise" type="button">伪装</button>
         <button id="btnOpenSave" type="button" aria-label="菜单"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.3" viewBox="0 0 20 20"><path d="M3 7h14M3 13h14"/></svg></button>

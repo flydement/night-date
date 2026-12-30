@@ -318,6 +318,9 @@
         if (trans >= 3) return { title: '失控走钢丝', desc: '你留下了过多越界与违约债务，宅内警觉正在逼近临界点，黎明前随时可能反噬。' };
         if (avgTrust >= 55 && trans === 0) return { title: '克制守界人', desc: '你始终在伦理边界内稳步建立信任与依赖，没有留下任何可供反制的污点。' };
         if (levs >= 3 && state.discoveredClues.length >= 2) return { title: '暗影控局者', desc: '你掌握了别墅多件核心证物与隐秘把柄，几乎能左右所有人的表态与退路。' };
+        const caseCount = CASES.filter(x => state.caseResults && state.caseResults[x.id]).length;
+        if (caseCount >= CASES.length && trans === 0) return { title: '雨夜拼图', desc: '十二件证物被一一核对，六条支线都有了去处。你没有靠把柄收场，而是把每一段真相交还给了该知道的人。' };
+        if ((state.questsDone || 0) >= 8 && avgTrust >= 50 && trans === 0) return { title: '长夜守灯人', desc: '你记得每一次托付，也回应过每一个等在门口的人。天亮时，老宅里留下的是一盏盏没有被辜负的灯。' };
         return { title: '潜行观察者', desc: '局势仍在发酵。搜查房间证物、善用加密私信与环境机关，将决定黎明的终局。' };
       }
 

@@ -25,7 +25,19 @@
         return normalizeState(createInitialState());
       }
 
-      function saveState() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {} }
+      let saveFailed = false, lastSaveWarn = 0;
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          saveFailed = false;
+          return true;
+        } catch (e) {
+          saveFailed = true;
+          const now = Date.now();
+          if (now - lastSaveWarn > 30000) { lastSaveWarn = now; showToast('进度无法写入浏览器存储。请打开菜单，用「导出存档」留一份存档码。', 'danger'); }
+          return false;
+        }
+      }
       function loadAlbum() {
         try {
           const raw = localStorage.getItem(ALBUM_KEY);

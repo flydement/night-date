@@ -66,7 +66,8 @@
         if (c.trust < 15 || debts >= 2 || (crossed && c.trust < 50) || crossed >= 3) return 'hurt';
         if (c.trust >= 72 && c.dependency >= 55 && c.intimacyCount > 0 && !debts && !crossed) return 'love';
         if (c.dependency >= 60 && c.dependency > c.trust) return 'cling';
-        if (c.trust >= 62 && !debts) return 'trust';
+        const privateCase = Object.entries(state.caseResults || {}).some(([id, result]) => result === 'private' && CASES.find(x => x.id === id)?.contact === c.id);
+        if (c.trust >= (privateCase ? 55 : 62) && !debts) return 'trust';
         return c.dependency >= 60 ? 'cling' : 'far';
       }
 
@@ -170,8 +171,7 @@
       function storyOf(c) { return (state.stories && state.stories[c.id]) || { step: 0, picks: [], at: -1 }; }
       function storyReady(c) {
         const s = storyOf(c);
-        const fresh = freshBoost(c) > 1;
-        return s.step < 3 && (fresh || s.at !== phaseIndex()) && c.trust >= STORY_NEED[s.step] && c.alert < 60 && !c.restrained && !openDebts(c.id).length;
+        return s.step < 3 && s.at !== phaseIndex() && c.trust >= STORY_NEED[s.step] && c.alert < 60 && !c.restrained && !openDebts(c.id).length;
       }
       function storyHint(c) {
         const s = storyOf(c);
@@ -235,7 +235,10 @@
       function showFate(index) {
         const c = state.characters[index], kind = fateOf(c), [title, text] = ENDINGS[c.id][kind], next = state.characters[index + 1];
         markFate(c.id + ':' + kind);
-        showMoment(kind === 'held' ? artChair(true) : artDawn(kind, c.id), c.name + ' · ' + title, text + ((kind === 'love' || kind === 'trust') && storyOf(c).step === 3 ? '\n' + STORIES[c.id][2].choices[storyOf(c).picks[2]][2] : ''),
+        const caseEntry = CASES.find(x => x.contact === c.id), caseResult = caseEntry && state.caseResults ? state.caseResults[caseEntry.id] : null;
+        const caseText = kind === 'hurt' || kind === 'held' ? '' : caseResult === 'private' ? caseEntry.reply : caseResult === 'public' ? caseEntry.ending : '';
+        const storyText = (kind === 'love' || kind === 'trust') && storyOf(c).step === 3 ? STORIES[c.id][2].choices[storyOf(c).picks[2]][2] : '';
+        showMoment(kind === 'held' ? artChair(true) : artDawn(kind, c.id), c.name + ' · ' + title, text + (storyText ? '\n' + storyText : '') + (caseText ? '\n' + caseText : ''),
           next ? { label: '下一位：' + next.name, run: () => showFate(index + 1) } : null, true);
         renderFateList();
       }
@@ -366,7 +369,7 @@
         document.getElementById('nightReportModal').classList.add('hidden');
         updateRainAcoustics(); playTone('ok'); saveState(); renderUI();
         startArrival();
-        if (nextPhase === 'day' && nextNight >= 6 && !state.dawnEnded) {
+        if (nextPhase === 'day' && nextNight >= 7 && !state.dawnEnded) {
           state.dawnEnded = true;
           evaluateBadges();
           saveState();
@@ -378,15 +381,22 @@
         let timer = null, progress = 0;
         const fill = btn.querySelector('.hold-fill');
         function clearHold() { if (timer) { clearInterval(timer); timer = null; } progress = 0; if (fill) fill.style.width = '0%'; }
-        btn.addEventListener('pointerdown', e => {
-          e.preventDefault(); clearHold();
+        function startHold(e) {
+          if (e) e.preventDefault();
+          clearHold();
           timer = setInterval(() => {
             progress += 9;
             if (fill) fill.style.width = Math.min(100, progress) + '%';
             if (progress >= 100) { clearHold(); onComplete(); }
           }, 36);
-        });
+        }
+        btn.addEventListener('pointerdown', startHold);
         ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, clearHold));
+        btn.addEventListener('keydown', e => {
+          if ((e.key === 'Enter' || e.key === ' ') && !e.repeat && !timer) startHold(e);
+        });
+        btn.addEventListener('keyup', e => { if (e.key === 'Enter' || e.key === ' ') clearHold(); });
+        btn.addEventListener('blur', clearHold);
       }
 
       function openSheet(id) { document.getElementById(id).classList.remove('hidden'); }

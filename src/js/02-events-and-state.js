@@ -324,6 +324,8 @@
         p.orderKnown = p.orderKnown && typeof p.orderKnown === 'object' ? p.orderKnown : {};
         p.opening = p.opening === 0 ? 0 : 1;
         p.arrival = p.phase === 'night' && ASSETS.chars[p.arrival] && has(p.arrival) ? p.arrival : null;
+        p.arrivalQueue = Array.isArray(p.arrivalQueue) ? p.arrivalQueue.filter(id => ASSETS.chars[id] && has(id)) : [];
+        p.arrivalDeferred = ASSETS.chars[p.arrivalDeferred] && has(p.arrivalDeferred) ? p.arrivalDeferred : null;
         const iv = p.invite;
         p.invite = iv && ASSETS.chars[iv.id] && (p.characters || []).some(c => c.id === iv.id) && ROOMS[iv.zone] ? { id: iv.id, zone: iv.zone, knock: !!iv.knock, done: !!iv.done, first: !!iv.first, kept: !!iv.kept } : null;
         p.shirt = ASSETS.chars[p.shirt] ? p.shirt : null;

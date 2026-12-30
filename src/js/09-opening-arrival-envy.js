@@ -48,6 +48,18 @@
           [...Object.keys(OPENING).map(id => [OPENING[id].scent, recalls(id) ? '你认得这个味道' : '', () => openingNear(id)]), ['跳过开场', '', skipOpening]]);
       }
       function skipOpening() { stopFuse(); openingOn = false; state.opening = 1; state.arrival = null; closeSheet('moment'); saveState(); renderUI(); }
+      function deferArrival() {
+        const id = state.arrival;
+        stopFuse(); openingOn = false; state.opening = 1;
+        if (id) state.arrivalDeferred = id;
+        state.arrival = null;
+        closeSheet('moment'); saveState(); renderUI();
+        showToast('已记下。下一晚，她还会来找你。', 'info');
+      }
+      function skipArrival() {
+        stopFuse(); openingOn = false; state.opening = 1; state.arrival = null; state.arrivalDeferred = null;
+        closeSheet('moment'); saveState(); renderUI();
+      }
       function openingNear(id) {
         openingStep(artPair(id, 1), getChar(id).name, recalls(id) ? ECHO[id].dark : OPENING[id].near, [...(recalls(id) ? [['先叫出她的名字', '她等这一声很久了', () => openingClose(id, 'name')]] : []), ['把她揽近一点', '她等着你', () => openingClose(id, 'pull')], ['低头问她：“可以吗？”', '由她决定', () => openingClose(id, 'ask')]]);
       }
@@ -158,10 +170,13 @@
       };
       function firstMeet(id) { return OPENING[id] || ARRIVAL[id]; }
       function startArrival() {
+        if (state.phase !== 'night' || busy()) return;
+        if (!state.arrival && state.arrivalDeferred) { state.arrival = state.arrivalDeferred; state.arrivalDeferred = null; }
+        if (!state.arrival && (state.arrivalQueue || []).length) state.arrival = state.arrivalQueue.shift();
         const id = state.arrival, L = ARRIVAL[id];
-        if (!L || !getChar(id) || state.phase !== 'night' || busy()) return;
+        if (!L || !getChar(id)) return;
         openingOn = true;
-        openingStep(artPair(id, 1), L.title, L.open + (recalls(id) ? '\n\n' + ECHO[id].dark : ''), [...(recalls(id) ? [['先叫出她的名字', '她等这一声很久了', () => arrivalPick(id, 'first', -1)]] : []), ...L.first.map((x, k) => [x[0], x[1], () => arrivalPick(id, 'first', k)]), ['改天再认识她', '', skipOpening]]);
+        openingStep(artPair(id, 1), L.title, L.open + (recalls(id) ? '\n\n' + ECHO[id].dark : ''), [...(recalls(id) ? [['先叫出她的名字', '她等这一声很久了', () => arrivalPick(id, 'first', -1)]] : []), ...L.first.map((x, k) => [x[0], x[1], () => arrivalPick(id, 'first', k)]), ['改天再认识她', '下一晚还会来找你', deferArrival], ['跳过她的登场', '本局不再重现', skipArrival]]);
       }
       function arrivalPick(id, part, k) {
         const c = getChar(id), L = ARRIVAL[id], x = k < 0 ? ['', '', ECHO[id].name, 8, 8] : L[part][k];
@@ -247,7 +262,7 @@
         if (liveEnvy()) return;
         const a = getChar(aboutId), v = liveInvite(), now = phaseIndex();
         const pool = state.characters.filter(c => c.id !== aboutId && !c.restrained && !c.following && !c.craving && !(v && v.id === c.id) && (bondTier(c.id) >= 1 || c.dependency >= 50) && now - (c.envyKey ?? -9) >= 2);
-        if (!pool.length || Math.random() > 0.75) return;
+        if (!pool.length || Math.random() > 0.4) return;
         const b = pool[Math.floor(Math.random() * pool.length) % pool.length], kinds = [ENVY[b.id].native, 'sulk'];
         if (envyCanGo(b) && !a.restrained) { kinds.push('tease'); if (bondTier(b.id) >= 2 && Math.min(shareWill(a, b, 'share'), shareWill(b, a, 'share')) >= 50) kinds.push('share', 'share'); }
         let kind = kinds[Math.floor(Math.random() * kinds.length) % kinds.length];
@@ -319,7 +334,7 @@
       function envyCoax() {
         const e = endEnvy(20); if (!e) return;
         const c = getChar(e.id);
-        gainTrust(c, 8); gainDep(c, 4); c.alert = clamp100(c.alert - 8); checkEvolution(c);
+        gainTrust(c, 3); c.alert = clamp100(c.alert - 5); checkEvolution(c);
         addLog('【醋意】你哄好了' + c.name + '。', 'info'); saveState(); renderUI();
         keepsake(c.id, 'envy', ['pair', 2], ENVY[c.id].sulk(getChar(e.about).name) + '\n\n' + ENVY[c.id].coax);
         showMoment(artPair(c.id, 2), c.name, ENVY[c.id].coax, null, true);
