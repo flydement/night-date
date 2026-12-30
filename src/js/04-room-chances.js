@@ -116,6 +116,12 @@
         if (state.chanceRolls.n >= 2 || state.chanceRolls.zones.includes(zone)) return;
         if (!force && Math.random() > 0.5) return;
         state.chanceRolls.n++; state.chanceRolls.zones.push(zone);
+        const personal = pickPersonal(zone, cand.present);
+        if (personal && (force || Math.random() < 0.8)) {
+          state.chance = { zone, charId: personal.id, personal: true, key };
+          addLog('【房间机会】' + personal.name + '在' + ROOMS[zone].name + '里，好像有话想说。', 'info');
+          return;
+        }
         const duo = cand.present.length >= 2 && Math.random() < 0.6 ? pickDuo(cand.present) : null;
         const c = !duo && cand.present.length ? cand.present[Math.floor(Math.random() * cand.present.length)] : null;
         state.chance = duo ? { zone, duo, charId: null, key } : { zone, charId: c ? c.id : null, key };
@@ -131,6 +137,7 @@
       }
       function chanceTitle(ch) {
         if (ch.duo) return duoScene(ch.duo[0], ch.duo[1]).title;
+        if (ch.personal) return PERSONAL_SCENES[ch.charId].title;
         const spec = ROOM_CHANCES[ch.zone];
         return ch.charId ? spec.pair.title : spec.solo.title;
       }
@@ -147,7 +154,7 @@
       }
       function chooseChance(tone) {
         const ch = liveChance();
-        if (!ch || !ch.charId || busy() || !advanceMinutes(10)) return;
+        if (!ch || !ch.charId || ch.personal || busy() || !advanceMinutes(10)) return;
         const c = getChar(ch.charId), spec = ROOM_CHANCES[ch.zone].pair;
         const match = CHAR_STYLE[c.id] === tone;
         const bristle = tone === 'bold' && !match && c.alert >= 50;
@@ -181,6 +188,12 @@
         const ch = liveChance();
         if (!ch || busy() || outOfTime()) return;
         const spec = ROOM_CHANCES[ch.zone];
+        if (ch.personal) {
+          const c = getChar(ch.charId), sc = PERSONAL_SCENES[c.id];
+          showMoment(artPair(c.id, 1), sc.title, sc.text(c.name), null, true);
+          momentOptions([['轻声问她', '靠近她的心事', () => choosePersonal('ask')], ['不问，给她空间', '她按自己的节奏', () => choosePersonal('wait')]]);
+          return;
+        }
         if (ch.duo) {
           const [ia, ib] = ch.duo, scene = duoScene(ia, ib), a = getChar(ia), b = getChar(ib);
           showMoment(artPair(ia, 1), scene.title, scene.text(a.name, b.name), null, true);
@@ -267,5 +280,54 @@
         state.chance = null;
         playTone('ok'); saveState(); renderUI();
         showMoment(artPair(ia, 2), a.name + ' · ' + b.name, text, null, true);
+        momentOptions([['收下这一刻', '', () => closeSheet('moment')]]);
+      }
+
+      // ===== 她的小线：她常去的那间房，信任够了才会发生，每人一次 =====
+      // 两种做法：问她（靠近她的心事）或给她空间（让她按自己的节奏）。结果不同，也都留在她的记忆里。
+      const PERSONAL_SCENES = {
+        lin: { zone: 'study', title: '图纸角落的小字', text: n => n + '把图纸翻过来，角落里有一行她用铅笔写的小字，被橡皮擦过几次，还是看得出来：“门朝哪边开，我想了很久。”',
+          ask: '你轻声问那扇门朝哪边。她愣了一下，指着图纸上空白的一侧：“朝有人的那边。我以前总画朝外，没想过里面也可以有人。”',
+          wait: '你什么也没问，只是把灯拧亮了一点。她盯着那行小字看了很久，最后把橡皮放下：“……不擦了。”' },
+        shen: { zone: 'gaming', title: '连麦的网名', text: n => n + '握着手柄，屏幕右上角跳出一个熟悉的网名。她手指一抖，把音量按到了最低。',
+          ask: '你问她那个人是谁。她小声说：“是我自己。只是在这里，我比较敢说话。”她抬头看你，眼睛很亮。',
+          wait: '你假装没看见，只递给她一杯水。她握着杯子，过了很久才说：“……谢谢你没问。下次，我自己告诉你。”' },
+        gu: { zone: 'bar', title: '那张签单', text: n => n + '把一张折过的签单压在杯垫下，指尖在上面敲了两下：“有一笔账，我一直没有结。”',
+          ask: '你直接问是哪一笔。她沉默了几秒，推了推眼镜：“替别人垫的。我以为他们会还，其实我只是想被人需要。”',
+          wait: '你把酒推到她手边，什么也没说。她握着杯子，把签单撕成两半：“这一笔，今晚不算了。”' },
+        xu: { zone: 'gym', title: '相机里的照片', text: n => n + '靠在镜墙边翻相机，屏幕上是一张被删到一半的照片：一间亮着灯的窗，窗里有人影。',
+          ask: '你问她为什么没删完。她抿了抿唇：“那是我第一次拍到我不想写的人。”她把相机屏幕按灭，“……但我也舍不得删。”',
+          wait: '你站在她身后，看她一张一张地翻。翻到最后，她把相机放进包里：“有些东西，我想先留着，不发表。”' },
+        jiang: { zone: 'music', title: '周四的点播', text: n => n + '手指悬在琴键上方，琴谱架上放着一张写着周四的纸条，纸条的边角被摸得发软。',
+          ask: '你问她周四是什么日子。她低声说：“有个人每周四都听我弹同一首。我不知道他是谁，但我怕有一天他不来了。”',
+          wait: '你在她身边坐下，等她自己开口。她弹了那首曲子，弹完说：“……其实我很想有人知道，我是为谁弹的。”' },
+        su: { zone: 'bar', title: '被改过的酒标', text: n => n + '把一瓶酒放在吧台上，酒标的年份被改过，墨迹比其他地方新。她笑了笑：“要不要猜猜是哪一年？”',
+          ask: '你直接说出了那个年份。她怔了一下，笑出声：“你真敢。……对，是我改的，不是为了卖，是想让它早一点变成好日子。”',
+          wait: '你举杯，没有拆穿。她看了你一会儿，把酒标撕下来：“你这人，比酒还难懂。以后，我给你看真的。”' },
+        wen: { zone: 'garden', title: '被雨打湿的笔记', text: n => n + '蹲在绣球旁，手里的笔记本被雨水洇开了一页。她没有擦，只是安静地看着字迹化开。',
+          ask: '你问她写的是什么。她合上本子：“是一个人的名字。我一直想写下来，又怕写下来她就变成病例。”她抬眼，“你不是病例。”',
+          wait: '你替她撑开伞，一句话也没说。她过了好一会儿，才轻轻说：“今晚的这一页，我不想写。”' },
+        lu: { zone: 'gym', title: '旧伤', text: n => n + '拉伸时肩膀僵了一下，立刻若无其事地放下手臂。你注意到她的衣领下，有一道很长的旧疤。',
+          ask: '你问她疼不疼。她沉默片刻，嘴角动了一下：“不疼了。只是下雨的时候，会想起那一天。”她抬头看你，“你问了，我不讨厌。”',
+          wait: '你把毛巾递给她，没有看那道疤。她接过毛巾，轻轻吐出一口气：“……谢谢。大多数人只会盯着看。”' }
+      };
+      function personalSeen(id) { return !!(state.personalSeen && state.personalSeen[id]); }
+      function pickPersonal(zone, present) {
+        const c = present.find(x => PERSONAL_SCENES[x.id] && PERSONAL_SCENES[x.id].zone === zone && !personalSeen(x.id) && x.trust >= 45 && x.alert < 65);
+        return c || null;
+      }
+      function choosePersonal(kind) {
+        const ch = liveChance();
+        if (!ch || !ch.personal || !ch.charId || busy() || !advanceMinutes(10)) return;
+        const c = getChar(ch.charId), sc = PERSONAL_SCENES[c.id];
+        if (kind === 'ask') { gainTrust(c, 5); gainDep(c, 5); c.alert = clamp100(c.alert + 2); }
+        else { gainTrust(c, 8); gainDep(c, 1); c.alert = clamp100(c.alert - 6); }
+        checkEvolution(c);
+        state.personalSeen = Object.assign({}, state.personalSeen, { [c.id]: kind });
+        addMemory(c.id, '在' + ROOMS[ch.zone].name + '，你见过她的「' + sc.title + '」');
+        addLog('【她的小线 · ' + c.name + '】' + sc.title + '：' + (kind === 'ask' ? '你问了她。' : '你给了她空间。'), 'info');
+        state.chance = null;
+        playTone('ok'); saveState(); renderUI();
+        showMoment(artPair(c.id, 2), c.name + ' · ' + sc.title, sc[kind], null, true);
         momentOptions([['收下这一刻', '', () => closeSheet('moment')]]);
       }

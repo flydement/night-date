@@ -21,7 +21,8 @@ fs.writeFileSync(testFile, source.replace(marker, `      window.__test = {
         doTogether, questOptions, questNeed, checkQuest, eventChoiceText,
         bindHoldButton, advanceMinutes,
         ROOM_CHANCES, CHAR_STYLE, ROOM_FX, CHAPTERS, rollRoomChance, liveChance, openChance, chooseChance, chooseChanceSolo, startChapter, plotEpilogue, movePlayerTo, ROOMS,
-        DUO_SCENES, chooseDuo, pickDuo, duoScene, pairScore, pairKey
+        DUO_SCENES, chooseDuo, pickDuo, duoScene, pairScore, pairKey,
+        PERSONAL_SCENES, pickPersonal, choosePersonal, CHAPTER_RECALL, HAUNTS
       };
 ${marker}`));
 
