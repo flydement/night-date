@@ -13,8 +13,9 @@
       function drawCanvas(ts) {
         if (state.viewMode !== 'map') ripples.length = 0;
         if (!ctx || !canvas) return;
-        const dt = Math.min(0.1, (ts - lastTs) / 1000 || 0.016);
+        const dt = Math.min(0.5, (ts - lastTs) / 1000 || 0.016);
         lastTs = ts;
+        if (document.hidden) { animId = setTimeout(() => { animId = requestAnimationFrame(drawCanvas); }, 500); return; }
         stepNpcPatrol(dt);
 
         const lerp = 1 - Math.exp(-7 * dt);
@@ -73,7 +74,8 @@
           ctx.fillStyle = '#090b11'; ctx.font = '700 10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillText('你', px, py + 0.5); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
         }
-        animId = requestAnimationFrame(drawCanvas);
+        const mapVisible = state.viewMode === 'map' && canvas.clientWidth > 0 && !anyLayer();
+        animId = mapVisible ? requestAnimationFrame(drawCanvas) : setTimeout(() => { animId = requestAnimationFrame(drawCanvas); }, 250);
       }
 
       function renderNetworkSvg() {
@@ -97,7 +99,7 @@
           const from = pos[r.holderId] || pos.player, to = pos[r.targetId];
           if (to && from !== to) edges += line([from[0], from[1] + 5], [to[0], to[1] + 5], 'stroke="var(--brass)" stroke-dasharray="3 5"');
         });
-        const node = (p, label, img, id) => '<g' + (id ? ' data-dm-jump="' + id + '" style="cursor:pointer"' : '') + '><circle cx="' + p[0] + '" cy="' + p[1] + '" r="30" fill="var(--bg)"/>' +
+        const node = (p, label, img, id) => '<g' + (id ? ' data-dm-jump="' + id + '" role="button" tabindex="0" aria-label="私信' + label + '" style="cursor:pointer"' : '') + '><circle cx="' + p[0] + '" cy="' + p[1] + '" r="30" fill="var(--bg)"/>' +
           (img ? '<clipPath id="clip_' + id + '"><circle cx="' + p[0] + '" cy="' + p[1] + '" r="26"/></clipPath><image href="' + img + '" x="' + (p[0] - 26) + '" y="' + (p[1] - 26) + '" width="52" height="52" clip-path="url(#clip_' + id + ')"/>' +
             '<text x="' + p[0] + '" y="' + (p[1] + 45) + '" text-anchor="middle" fill="var(--soft)" font-size="13">' + label + '</text>'
             : '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="22" fill="none" stroke="var(--ink)" stroke-opacity=".4"/><text x="' + p[0] + '" y="' + (p[1] + 5) + '" text-anchor="middle" fill="var(--ink)" font-size="14">你</text>') + '</g>';

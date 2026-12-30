@@ -359,18 +359,20 @@
         const rec = state.records.find(r => r.id === recId);
         if (!rec || rec.resolved) return;
         const target = getChar(rec.targetId);
+        if (!target || target.zone !== state.player.zone) { showToast('要当面归还，先去她在的地方', 'warn'); return; }
+        if (busy() || !advanceMinutes(10)) return;
         rec.resolved = true;
         if (target) {
-          target.trust = Math.min(100, target.trust + 24);
-          target.alert = Math.max(0, target.alert - 22);
-          gainDep(target, 12);
+          gainTrust(target, 12);
+          target.alert = Math.max(0, target.alert - 12);
+          gainDep(target, 6);
           const debt = state.records.find(r => r.type === 'debt' && r.holderId === target.id && !r.resolved);
           if (debt) debt.resolved = true;
-          bumpRumor(-8);
+          bumpRumor(-4);
           checkEvolution(target);
           pushIncomingDm(target.id, '你真的愿意把这件事压下去？……好，算我欠你一个人情。');
-          addLog('【私下交易】你向' + target.name + '归还了把柄筹码，换取了大幅信任与人情。', 'info');
-          showToast('已与' + target.name + '完成把柄交易（信任+24 警觉-22）', 'info');
+          addLog('【私下交易】你向' + target.name + '归还了把柄筹码，换取了信任与人情。', 'info');
+          showToast('已与' + target.name + '归还把柄（10 分钟，信任与依赖上升，警觉下降）', 'info');
         }
         playTone('ok'); saveState(); renderUI();
       }
@@ -380,9 +382,11 @@
         if (!rec || rec.resolved) return;
         const target = getChar(rec.targetId), to = getChar(toId);
         if (!to || to.id === rec.targetId) return;
+        if (to.zone !== state.player.zone) { showToast('要当面转交，先去她在的地方', 'warn'); return; }
+        if (busy() || !advanceMinutes(10)) return;
         rec.holderId = to.id;
         rec.summary = to.name + '从你手里接过了' + (target ? target.name : '目标') + '的把柄。';
-        bump(to.id, { trust: 14, alert: -8 });
+        gainTrust(to, 10); to.alert = clamp100(to.alert - 4); checkEvolution(to);
         if (target) { shiftPair(target.id, to.id, -14); target.alert = clamp100(target.alert + 8); }
         const hintClue = Object.values(ROOM_CLUES).find(c => !state.discoveredClues.includes(c.id));
         if (hintClue) {
@@ -647,7 +651,7 @@
       function slower(now, n) { return Math.round(n * (now < 60 ? 1 : now < 80 ? 0.5 : 0.2)); }
       // 同一时段反复找同一个人，收获只剩三分之一
       function tired(c) { return c.talkKey === phaseIndex() && c.talks > 1 ? 1 / 3 : 1; }
-      // 一个时段里，关系只能走这么远：超出的部分只算四分之一，免得一晚就到头
+      // 一个时段里，关系只能走这么远：超出上限的常规涨幅不再计入，免得一晚就到头
       const PHASE_GAIN = { trust: 16, dep: 20 };
       // 新登场的宾客前两个时段更容易升温；第 4、5 晚到来的人加成更高，补回相处时间
       function freshBoost(c) {
@@ -661,7 +665,7 @@
         if (c.gainKey !== phaseIndex()) { c.gainKey = phaseIndex(); c.gained = { trust: 0, dep: 0 }; }
         const got = c.gained[k], free = Math.max(0, Math.min(n, PHASE_GAIN[k] * (recalls(c.id) ? 1.5 : 1) * freshBoost(c) - got));
         c.gained[k] = got + n;
-        return free + (n - free) * 0.25;
+        return free;
       }
       function gainTrust(c, n) { c.trust = clamp100(c.trust + slower(c.trust, paced(c, 'trust', n * tired(c)))); }
       function gainAlert(c, n) { c.alert = clamp100(c.alert + slower(c.alert, n)); }

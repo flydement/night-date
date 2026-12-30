@@ -67,6 +67,7 @@
       const tabOffsets = new Map();
       let wasTalking = false;
       function renderUI() {
+        const focusPath = captureFocusPath();
         const r = ROOMS[state.player.zone];
         const n = state.negotiation;
         const $ = id => document.getElementById(id);
@@ -87,7 +88,7 @@
         $('viewModeLabel').textContent = state.viewMode === 'cinematic' ? '实景' : '平面图';
         $('toneLabel').textContent = state.intenseTone ? '浓郁' : '克制';
         $('immersiveLabel').textContent = state.immersive ? '关' : '开';
-        $('menuSummary').textContent = dayLabel() + ' · 风声 ' + (state.rumor || 0) + ' · 证物 ' + state.discoveredClues.length + '/' + Object.keys(ROOM_CLUES).length + ' · 委托 ' + (state.questsDone || 0);
+        $('menuSummary').textContent = (saveFailed ? '未保存 · ' : '') + dayLabel() + ' · 风声 ' + (state.rumor || 0) + ' · 证物 ' + state.discoveredClues.length + '/' + Object.keys(ROOM_CLUES).length + ' · 委托 ' + (state.questsDone || 0);
         $('calmLabel').textContent = state.calmMode ? '关' : '开';
         $('momentsLabel').textContent = state.momentsOff ? '关' : '开';
         $('soundLabel').textContent = state.soundEnabled ? '开' : '关';
@@ -331,6 +332,7 @@
         }
         document.querySelectorAll('.nav-tab-btn').forEach(b => b.classList.toggle('on', b.dataset.tab === state.activeTab));
         document.querySelectorAll('.lev-filter-btn').forEach(b => b.classList.toggle('on', b.dataset.levFilter === (state.levFilter || 'all')));
+        restoreFocusPath(focusPath);
       }
 
       window.addEventListener('load', () => {
@@ -383,8 +385,13 @@
       document.getElementById('networkSvg').addEventListener('click', e => {
         const g = e.target.closest('[data-dm-jump]');
         if (!g) return;
-        const cid = g.dataset.dmJump;
-        openDm(cid);
+        openDm(g.dataset.dmJump);
+      });
+      document.getElementById('networkSvg').addEventListener('keydown', e => {
+        const g = e.target.closest('[data-dm-jump]');
+        if (!g || (e.key !== 'Enter' && e.key !== ' ')) return;
+        e.preventDefault();
+        openDm(g.dataset.dmJump);
       });
       document.querySelectorAll('.lev-filter-btn').forEach(b => b.addEventListener('click', () => { state.levFilter = b.dataset.levFilter; saveState(); renderUI(); }));
       document.getElementById('btnGuideSkip').addEventListener('click', () => { state.guideStep = GUIDE.length; saveState(); renderUI(); });
@@ -405,7 +412,6 @@
         state.lockedRooms[z] = true;
         addLog('【临场反应】你在互动间隙顺手反锁了' + ROOMS[z].name + '房门，阻断了走廊巡逻。', 'info');
         playTone('ok'); showToast('已顺手反锁' + ROOMS[z].name + '房门', 'info');
-        checkQuest('lock');
         saveState(); renderUI();
       });
       document.getElementById('btnToggleDoorLock').addEventListener('click', () => {
@@ -476,7 +482,7 @@
       const BACKUP_KEY = STORAGE_KEY + '_prev';
       function readBackup() { try { return localStorage.getItem(BACKUP_KEY); } catch (e) { return null; } }
       function showBackup() { document.getElementById('btnRestoreSave').classList.toggle('hidden', !readBackup()); }
-      function keepBackup() { try { localStorage.setItem(BACKUP_KEY, JSON.stringify(state)); } catch (e) {} showBackup(); }
+      function keepBackup() { try { localStorage.setItem(BACKUP_KEY, JSON.stringify(state)); showBackup(); return true; } catch (e) { showBackup(); showToast('旧进度留底失败：浏览器存储不可用或已满。', 'warn'); return false; } }
       document.getElementById('btnRestoreSave').addEventListener('click', () => {
         try {
           const old = JSON.parse(readBackup());
@@ -499,6 +505,7 @@
       });
 
 
+      initDialogA11y();
       bindHoldButton(document.getElementById('btnLoopEnd'), startLoop);
       bindHoldButton(document.getElementById('btnLoop'), startLoop);
       bindHoldButton(document.getElementById('btnResetGame'), () => {

@@ -246,6 +246,7 @@
         const rec = state.records.find(r => r.id === recId);
         if (!rec || rec.resolved) return;
         const target = getChar(rec.targetId);
+        if (!advanceMinutes(10)) return;
         rec.resolved = true;
         if (target) { target.trust = Math.max(0, target.trust - 30); target.alert = Math.min(100, target.alert + 30); checkEvolution(target); }
         state.characters.forEach(c => { if (c.id !== rec.targetId) c.alert = Math.min(100, c.alert + 12); });

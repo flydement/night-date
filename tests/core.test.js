@@ -1,0 +1,260 @@
+'use strict';
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { launch, newPage, skipOpening, cleanup, testFile } = require('./helpers');
+
+let browser;
+before(async () => { browser = await launch(); });
+after(async () => { if (browser) await browser.close(); cleanup(); });
+
+async function freshPage(options) {
+  const ctx = await newPage(browser, options);
+  await skipOpening(ctx.page);
+  return ctx;
+}
+
+test('新开局可以进入，人物面板和私密话题不报错', async () => {
+  const { context, page, errors } = await freshPage();
+  const result = await page.evaluate(() => {
+    const t = window.__test, s = t.st();
+    s.characters.forEach(c => { c.zone = 'garden'; c.restrained = false; c.trust = 60; });
+    s.characters[0].zone = 'living'; s.player.zone = 'living';
+    t.openActionSheet(s.characters[0].id);
+    return {
+      privateTalks: !!s.privateTalks,
+      sheetOpen: !document.getElementById('sheetAction').classList.contains('hidden'),
+      privateTalk: [...document.querySelectorAll('#sheetBtnContainer button')].some(b => b.textContent.includes('私密话题'))
+    };
+  });
+  assert.deepEqual(result, { privateTalks: true, sheetOpen: true, privateTalk: true });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('本地坏档会另存并恢复到可玩状态', async () => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.addInitScript(() => {
+    localStorage.setItem('night_date_mvp_age_ok_v1', '1');
+    localStorage.setItem('night_date_v1_0', JSON.stringify({ player: { zone: 'nowhere' }, characters: [{ id: 'zzz' }], dmThreads: {} }));
+  });
+  await page.goto('file://' + testFile);
+  await page.waitForTimeout(600);
+  const title = await page.textContent('h1');
+  const backup = await page.evaluate(() => !!localStorage.getItem('night_date_v1_0_bad'));
+  assert.match(title, /客厅/);
+  assert.equal(backup, true);
+  await context.close();
+  assert.deepEqual(errors, []);
+});
+
+test('弹层有对话框语义、焦点陷阱，Esc 后焦点回到页面', async () => {
+  const { context, page, errors } = await freshPage();
+  await page.click('#btnOpenSave');
+  await page.waitForTimeout(150);
+  const state = await page.evaluate(() => {
+    const panel = document.querySelector('#sheetSave .sheet');
+    return {
+      role: panel.getAttribute('role'),
+      modal: panel.getAttribute('aria-modal'),
+      inert: document.getElementById('appShell').inert,
+      focusInside: panel.contains(document.activeElement)
+    };
+  });
+  assert.deepEqual(state, { role: 'dialog', modal: 'true', inert: true, focusInside: true });
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.querySelector('#sheetSave .sheet').contains(document.activeElement)), true);
+  }
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(150);
+  assert.equal(await page.evaluate(() => document.getElementById('sheetSave').classList.contains('hidden')), true);
+  assert.equal(await page.evaluate(() => document.getElementById('appShell').inert), false);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('renderUI 重建后保留键盘焦点', async () => {
+  const { context, page, errors } = await freshPage();
+  const result = await page.evaluate(() => {
+    const t = window.__test, s = t.st();
+    s.activeTab = 'network';
+    t.renderUI();
+    const btn = document.querySelector('[data-portrait]');
+    btn.focus();
+    t.renderUI();
+    return { id: document.activeElement.dataset.portrait, tag: document.activeElement.tagName };
+  });
+  assert.deepEqual(result, { id: 'lin', tag: 'BUTTON' });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('关系图可用键盘打开私信', async () => {
+  const { context, page, errors } = await freshPage();
+  const result = await page.evaluate(() => {
+    const t = window.__test, s = t.st();
+    s.activeTab = 'network';
+    t.renderUI();
+    const g = document.querySelector('#networkSvg [data-dm-jump]');
+    const attrs = { role: g.getAttribute('role'), tabindex: g.getAttribute('tabindex'), label: g.getAttribute('aria-label') };
+    g.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    return { ...attrs, tab: s.activeTab, dm: s.activeDmId };
+  });
+  assert.equal(result.role, 'button');
+  assert.equal(result.tabindex, '0');
+  assert.equal(result.label, '私信林澈');
+  assert.equal(result.tab, 'messages');
+  assert.equal(result.dm, 'lin');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('长按按钮支持键盘', async () => {
+  const { context, page, errors } = await freshPage();
+  const done = await page.evaluate(async () => {
+    const btn = document.createElement('button');
+    btn.innerHTML = '<div class="hold-fill"></div>';
+    document.body.appendChild(btn);
+    let count = 0;
+    window.__test.bindHoldButton(btn, () => count++);
+    btn.focus();
+    btn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    await new Promise(r => setTimeout(r, 550));
+    btn.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true, cancelable: true }));
+    btn.remove();
+    return count;
+  });
+  assert.equal(done, 1);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('改天再认识会保留到下一晚，跳过则不再出现', async () => {
+  const { context, page, errors } = await freshPage();
+  const result = await page.evaluate(() => {
+    const t = window.__test, s = t.st();
+    s.opening = 1; s.night = 2; s.phase = 'night';
+    s.arrival = null; s.arrivalQueue = []; s.arrivalDeferred = null;
+    t.arriveGuests();
+    t.startArrival();
+    const options = [...document.getElementById('momentChoices').children].map(b => b.textContent);
+    t.deferArrival();
+    const deferred = { arrival: s.arrival, deferred: s.arrivalDeferred };
+    s.night = 3;
+    t.arriveGuests();
+    const next = { arrival: s.arrival, queue: [...s.arrivalQueue] };
+    t.startArrival();
+    const title = document.getElementById('momentTitle').textContent;
+    t.skipArrival();
+    s.night = 4;
+    t.arriveGuests();
+    return { options, deferred, next, title, afterSkip: { arrival: s.arrival, queue: [...s.arrivalQueue] } };
+  });
+  assert.ok(result.options.some(x => x.includes('改天再认识她')));
+  assert.ok(result.options.some(x => x.includes('跳过她的登场')));
+  assert.deepEqual(result.deferred, { arrival: null, deferred: 'jiang' });
+  assert.deepEqual(result.next, { arrival: 'jiang', queue: ['su'] });
+  assert.equal(result.title, '雨里来的琴师');
+  assert.deepEqual(result.afterSkip, { arrival: 'su', queue: ['wen'] });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('存储被禁时给出可见警告，不假装保存成功', async () => {
+  const { context, page, errors } = await freshPage();
+  const result = await page.evaluate(() => {
+    const t = window.__test;
+    const real = window.localStorage;
+    Object.defineProperty(window, 'localStorage', { configurable: true, value: { getItem: () => null, setItem: () => { throw new DOMException('full', 'QuotaExceededError'); }, removeItem: () => {} } });
+    const ok = t.saveState();
+    t.renderUI();
+    const menu = document.getElementById('menuSummary').textContent;
+    const warned = [...document.querySelectorAll('.toast')].some(x => x.textContent.includes('无法写入'));
+    Object.defineProperty(window, 'localStorage', { configurable: true, value: real });
+    return { ok, menu, warned };
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.menu, /^未保存 · /);
+  assert.equal(result.warned, true);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('十二房消遣都有完整内容与热点，人物喜好生效', async () => {
+  const { context, page, errors } = await freshPage();
+  const result = await page.evaluate(() => {
+    const t = window.__test, s = t.st(), missing = [];
+    for (const [id, d] of Object.entries(t.TOGETHER)) {
+      for (const k of ['cost', 'trust', 'dep', 'alert', 'alone', 'with', 'liked', 'disliked', 'likes', 'dislikes']) if (!(k in d)) missing.push(id + ':' + k);
+      if (!Object.values(t.ROOM_HOTSPOTS).some(list => list.some(h => h.action === id))) missing.push(id + ':no hotspot');
+    }
+    s.night = 3; s.phase = 'night'; s.minutes = 0; s.player.zone = 'music'; s.togetherKey = {}; s.logs = [];
+    const jiang = Object.assign({}, s.characters[0], { id: 'jiang', name: '江晚', zone: 'music', trust: 50, dependency: 20, alert: 30, traitKey: 'devoted' });
+    const gu = Object.assign({}, s.characters[1], { id: 'gu', name: '顾言', zone: 'music', trust: 50, dependency: 20, alert: 30, traitKey: 'leveraged' });
+    s.characters = [jiang, gu, ...s.characters.slice(2)];
+    s.characters.forEach(c => { if (c !== jiang && c !== gu) c.zone = 'garden'; });
+    t.doTogether('play_piano');
+    return { count: Object.keys(t.TOGETHER).length, missing, jiang: [jiang.trust, jiang.dependency, jiang.alert], gu: [gu.trust, gu.dependency, gu.alert] };
+  });
+  assert.equal(result.count, 12);
+  assert.deepEqual(result.missing, []);
+  assert.ok(result.jiang[0] > 50 && result.jiang[1] > 20);
+  assert.ok(result.gu[0] < 50 && result.gu[2] > 30);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('委托优先给最需要的人，四项尽量不重复，收益不同', async () => {
+  const { context, page, errors } = await freshPage();
+  const result = await page.evaluate(() => {
+    const t = window.__test, s = t.st();
+    s.night = 3; s.phase = 'night'; s.records = [];
+    s.characters.forEach((c, i) => { c.trust = 80 - i * 5; c.alert = 10 + i * 5; c.craving = false; c.neglect = 0; });
+    const first = s.characters[0];
+    first.trust = 20; first.alert = 70; first.craving = true;
+    const qs = t.questOptions();
+    const shen = s.characters.find(c => c.id === 'shen');
+    Object.assign(shen, { trust: 30, dependency: 10, alert: 50 });
+    s.quest = { kind: 'coffee', charId: 'shen', label: '送一杯现磨咖啡', done: false };
+    s.rumor = 50; s.questsDone = 0;
+    s.dmThreads.shen = s.dmThreads.shen || { unread: 0, msgs: [], replied: false };
+    t.checkQuest('coffee', 'shen');
+    return {
+      givers: qs.map(q => q.charId), firstIsNeedy: qs[0].charId === first.id, distinct: new Set(qs.map(q => q.charId)).size === qs.length,
+      reward: { done: s.quest.done, rumor: s.rumor, trust: shen.trust, dep: shen.dependency, alert: shen.alert }
+    };
+  });
+  assert.equal(result.firstIsNeedy, true);
+  assert.equal(result.distinct, true);
+  assert.equal(result.reward.done, true);
+  assert.equal(result.reward.rumor, 44);
+  assert.ok(result.reward.trust > 30 && result.reward.dep > 10 && result.reward.alert < 50);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('数值提示关闭后，事件选项只保留方向，实际文字不变', async () => {
+  const { context, page, errors } = await freshPage();
+  const result = await page.evaluate(() => {
+    const t = window.__test, s = t.st();
+    s.immersive = false;
+    const normal = t.eventChoiceText('私下交给林澈换取信任（林澈信任+14，全员警觉+5）');
+    s.immersive = true;
+    const immersive = t.eventChoiceText('私下交给林澈换取信任（林澈信任+14，全员警觉+5）');
+    const mixed = t.eventChoiceText('留作备份（获顾言旧把柄，沈微信任-6、警觉+6）');
+    s.night = 1; s.phase = 'night'; s.seenEvents = []; s.pendingEvent = null; s.pendingMod = null;
+    t.openNightReport();
+    const text = document.getElementById('reportEventChoices').textContent;
+    return { normal, immersive, mixed, noNumbers: !/[+-]\d/.test(text), hasDirection: /上升|下降/.test(text) };
+  });
+  assert.equal(result.normal, '私下交给林澈换取信任（林澈信任+14，全员警觉+5）');
+  assert.equal(result.immersive, '私下交给林澈换取信任（林澈信任上升，全员警觉上升）');
+  assert.equal(result.mixed, '留作备份（获顾言旧把柄，沈微信任下降、警觉上升）');
+  assert.equal(result.noNumbers, true);
+  assert.equal(result.hasDirection, true);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

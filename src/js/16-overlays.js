@@ -8,7 +8,10 @@
         const pic = document.getElementById('portrait');
         if (pic.open) { pic.close(); return true; }
         const top = LAYERS.find(isOpen);
-        if (openingOn && top === 'moment') { skipOpening(); return true; }
+        if (openingOn && top === 'moment') {
+          if (state.arrival && GUESTS.some(g => g.id === state.arrival)) deferArrival(); else skipOpening();
+          return true;
+        }
         if (top) { document.getElementById(top).classList.add('hidden'); return true; }
         if (state.activeTab !== 'scene') { state.activeTab = 'scene'; saveState(); renderUI(); return true; }
         return false;

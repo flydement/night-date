@@ -2,7 +2,8 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#12110f" />
   <title>《夜约：伦理边界》v1.0 · 雨夜老宅沉浸版</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2312110f'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%23cda873' stroke-width='2'/%3E%3Ccircle cx='19' cy='13' r='4' fill='%2312110f'/%3E%3C/svg%3E" />
   <style>
@@ -30,7 +31,7 @@
     #appShell { position: relative; max-width: 448px; min-height: 100vh; margin: 0 auto; background: var(--bg); color: var(--ink); padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
     #appShell.ready { transition: background .35s ease, color .35s ease; }
     body.is-day { background: #e8e0d3; color-scheme: light; }
-    body.is-day, #appShell.is-day { --bg: #f6f2eb; --raise: #ebe4d8; --line: rgba(45, 38, 28, .12); --ink: #241f19; --soft: #5c5346; --faint: #847969; --brass: #9e6f31; --rose: #b85349; color: var(--ink); }
+    body.is-day, #appShell.is-day { --bg: #f6f2eb; --raise: #ebe4d8; --line: rgba(45, 38, 28, .12); --ink: #241f19; --soft: #5c5346; --faint: #6f6455; --brass: #7d531d; --rose: #b85349; color: var(--ink); }
     body.is-day .hud, #appShell.is-day .hud { background: linear-gradient(180deg, rgba(246,242,235,.94), rgba(246,242,235,.72) 64%, rgba(246,242,235,0)); text-shadow: 0 1px 4px rgba(255,255,255,.8); color: #241f19; }
     #appShell.is-day .hero::after { background: linear-gradient(180deg, rgba(246,242,235,.52) 0, rgba(246,242,235,0) 28%, rgba(246,242,235,0) 56%, rgba(246,242,235,.86) 84%, var(--bg) 100%); }
     #appShell.is-day .hero > img { filter: brightness(1.06) saturate(1.08); }
@@ -51,11 +52,13 @@
     .pad { padding: 0 20px; }
 
     /* 顶栏：浮在画面上，不占版面 */
-    .hud { position: fixed; top: 0; left: 50%; width: 100%; max-width: 448px; transform: translateX(-50%); z-index: 20; background: linear-gradient(180deg, rgba(18,17,15,.84), rgba(18,17,15,.48) 60%, rgba(18,17,15,0)); display: flex; align-items: center; justify-content: space-between; padding: 6px 20px; font-size: 13px; text-shadow: 0 1px 6px #000; }
+    .hud { position: fixed; top: 0; left: 50%; width: 100%; max-width: 448px; transform: translateX(-50%); z-index: 20; background: linear-gradient(180deg, rgba(18,17,15,.84), rgba(18,17,15,.48) 60%, rgba(18,17,15,0)); display: flex; align-items: center; justify-content: space-between; padding: calc(6px + env(safe-area-inset-top, 0px)) 20px; font-size: 13px; text-shadow: 0 1px 6px #000; }
     .hud div { display: flex; align-items: center; gap: 4px; }
     .hud button { min-width: 44px; min-height: 44px; display: grid; place-items: center; }
+    .hud .hud-badge { padding: 0 5px; font-size: 14px; line-height: 1.2; }
+    .hud .hud-badge.soft::before { content: "·"; margin: 0 4px; }
     .hud button:last-child { margin-right: -12px; }
-    .hud .soft::before { content: "·"; margin: 0 4px; }
+
 
     .hero { position: relative; height: min(300px, 76vw); overflow: hidden; background: #141210; }
     .hero > img { width: 100%; height: 100%; transition: filter .35s ease; }
@@ -112,7 +115,7 @@
     .album-card span { display: block; margin-top: 4px; font-size: 11px; color: var(--soft); line-height: 1.5; }
 
     .guide { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 20px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--brass); }
-    .guide button { flex: none; min-height: 44px; font-size: 12px; color: var(--faint); }
+    .guide button { flex: none; min-width: 44px; min-height: 44px; padding: 0 6px; font-size: 12px; color: var(--faint); }
     #talkTip { margin: 14px 0 0; }
     .how p { padding: 7px 0; font-size: 13px; color: var(--soft); } .how b { font-weight: 400; color: var(--ink); }
 
@@ -203,7 +206,7 @@
     .veil { position: fixed; inset: 0; z-index: 40; display: flex; align-items: flex-end; justify-content: center; background: rgba(8, 7, 6, .74); }
     .sheet { width: 100%; max-width: 448px; max-height: 88vh; overflow-y: auto; padding: 22px 20px calc(18px + env(safe-area-inset-bottom, 0px)); background: var(--raise); border-radius: 14px 14px 0 0; scrollbar-width: none; }
     .sheet h2 { font: 400 22px/1.4 var(--serif); }
-    .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; } .top > div { flex: 1; } .top > button { min-height: 32px; font-size: 13px; color: var(--soft); }
+    .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; } .top > div { flex: 1; } .top > button { min-width: 44px; min-height: 44px; padding: 0 6px; font-size: 13px; color: var(--soft); }
     .veil.center { align-items: center; padding: 20px; z-index: 50; } .veil.center .sheet { border-radius: 6px; padding: 24px 22px; }
     .conds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0 6px; } .conds button { min-height: 42px; border: 1px solid var(--line); border-radius: 3px; text-align: center; font-size: 13px; color: var(--soft); } .conds .on { border-color: var(--brass); color: var(--brass) !important; }
     .opt { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 54px; padding: 9px 0; border-bottom: 1px solid var(--line); line-height: 1.45; } .opt small { display: block; font-size: 12px; color: var(--faint); } .opt em { flex: none; font-style: normal; font-size: 13px; color: var(--brass); }
@@ -240,7 +243,7 @@
     .lamp { animation: glow 4s ease-in-out infinite; } @keyframes appear { from { opacity: 0; } }
     .face.held { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px #b9605a, 0 0 0 5px var(--bg), 0 0 0 6px #b9605a; }
 
-    #toastContainer { position: fixed; z-index: 60; top: 54px; left: 50%; width: calc(100% - 40px); max-width: 400px; transform: translateX(-50%); display: grid; gap: 6px; pointer-events: none; }
+    #toastContainer { position: fixed; z-index: 60; top: calc(54px + env(safe-area-inset-top, 0px)); left: 50%; width: calc(100% - 40px); max-width: 400px; transform: translateX(-50%); display: grid; gap: 6px; pointer-events: none; }
     .toast { justify-self: center; padding: 8px 16px; font-size: 13px; border-radius: 3px; background: rgba(27, 25, 23, .95); transition: opacity .3s; } .toast.warn { color: var(--brass); } .toast.danger { color: var(--rose); }
     @keyframes subtleShake { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } } .shake { animation: subtleShake .22s ease-in-out 2; }
 
@@ -248,7 +251,7 @@
     #ageGateModal > div { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; padding: 28px max(28px, calc(50vw - 190px)) calc(40px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(180deg, rgba(18,17,15,.1) 20%, rgba(18,17,15,.9) 70%, var(--bg)); }
     #ageGateModal h1 { font: 400 52px/1.2 var(--serif); letter-spacing: .1em; } #ageGateModal h1 small { display: block; margin-top: 4px; font-size: 18px; letter-spacing: .3em; color: var(--soft); } #ageGateModal p { margin: 20px 0 28px; color: #c9c1b3; }
 
-    #disguiseOverlay { position: fixed; inset: 0; z-index: 80; color-scheme: light; background: #f8fafc; color: #334155; padding: 18px 20px; } #disguiseOverlay .top { align-items: center; padding-bottom: 14px; border-bottom: 1px solid #e2e8f0; font-size: 17px; } #disguiseOverlay .top button { color: #64748b; min-height: 44px; }
+    #disguiseOverlay { position: fixed; inset: 0; z-index: 80; color-scheme: light; background: #f8fafc; color: #334155; padding: calc(18px + env(safe-area-inset-top, 0px)) 20px calc(18px + env(safe-area-inset-bottom, 0px)); } #disguiseOverlay .top { align-items: center; padding-bottom: 14px; border-bottom: 1px solid #e2e8f0; font-size: 17px; } #disguiseOverlay .top button { color: #64748b; min-height: 44px; }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
     #portrait { width: min(92vw, 410px); max-height: 94dvh; padding: 0; border: 1px solid var(--line); border-radius: 16px; color: var(--ink); background: var(--raise); overscroll-behavior: contain; }
     #portrait::backdrop { background: rgba(7,6,5,.8); }
@@ -278,7 +281,7 @@
 <noscript><p style="padding:24px;color:#e7dfcf;font:16px/1.6 sans-serif">这个游戏需要 JavaScript。请在手机浏览器的设置里开启后重新打开，不要用禁用脚本的网页查看器。</p></noscript>
   <div id="appShell">
     <header class="hud">
-      <div><span id="hudClockBadge"></span><span id="hudModifierBadge" class="soft"></span></div>
+      <div><button id="hudClockBadge" class="hud-badge" type="button" aria-label="查看剩余行动时间"></button><button id="hudModifierBadge" class="hud-badge soft" type="button" aria-label="查看今夜天气"></button></div>
       <div>
         <button id="btnDisguise" type="button">伪装</button>
         <button id="btnOpenSave" type="button" aria-label="菜单"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.3" viewBox="0 0 20 20"><path d="M3 7h14M3 13h14"/></svg></button>
@@ -707,7 +710,10 @@
         state.dmThreads[g.id] = { unread: 0, msgs: [], replied: false };
         pushIncomingDm(g.id, g.dm);
         wakeUp(getChar(g.id));
-        state.arrival = g.id;
+        state.arrivalQueue = state.arrivalQueue || [];
+        if (!state.arrivalQueue.includes(g.id)) state.arrivalQueue.push(g.id);
+        if (!state.arrival && state.arrivalDeferred) { state.arrival = state.arrivalDeferred; state.arrivalDeferred = null; }
+        if (!state.arrival) state.arrival = state.arrivalQueue.shift() || null;
         addLog('【新宾客】' + g.arrive, 'info');
       }
 
@@ -1047,6 +1053,8 @@
         p.orderKnown = p.orderKnown && typeof p.orderKnown === 'object' ? p.orderKnown : {};
         p.opening = p.opening === 0 ? 0 : 1;
         p.arrival = p.phase === 'night' && ASSETS.chars[p.arrival] && has(p.arrival) ? p.arrival : null;
+        p.arrivalQueue = Array.isArray(p.arrivalQueue) ? p.arrivalQueue.filter(id => ASSETS.chars[id] && has(id)) : [];
+        p.arrivalDeferred = ASSETS.chars[p.arrivalDeferred] && has(p.arrivalDeferred) ? p.arrivalDeferred : null;
         const iv = p.invite;
         p.invite = iv && ASSETS.chars[iv.id] && (p.characters || []).some(c => c.id === iv.id) && ROOMS[iv.zone] ? { id: iv.id, zone: iv.zone, knock: !!iv.knock, done: !!iv.done, first: !!iv.first, kept: !!iv.kept } : null;
         p.shirt = ASSETS.chars[p.shirt] ? p.shirt : null;
@@ -1111,7 +1119,19 @@
         return normalizeState(createInitialState());
       }
 
-      function saveState() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {} }
+      let saveFailed = false, lastSaveWarn = 0;
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          saveFailed = false;
+          return true;
+        } catch (e) {
+          saveFailed = true;
+          const now = Date.now();
+          if (now - lastSaveWarn > 30000) { lastSaveWarn = now; showToast('进度无法写入浏览器存储。请打开菜单，用「导出存档」留一份存档码。', 'danger'); }
+          return false;
+        }
+      }
       function loadAlbum() {
         try {
           const raw = localStorage.getItem(ALBUM_KEY);
@@ -1801,18 +1821,20 @@
         const rec = state.records.find(r => r.id === recId);
         if (!rec || rec.resolved) return;
         const target = getChar(rec.targetId);
+        if (!target || target.zone !== state.player.zone) { showToast('要当面归还，先去她在的地方', 'warn'); return; }
+        if (busy() || !advanceMinutes(10)) return;
         rec.resolved = true;
         if (target) {
-          target.trust = Math.min(100, target.trust + 24);
-          target.alert = Math.max(0, target.alert - 22);
-          gainDep(target, 12);
+          gainTrust(target, 12);
+          target.alert = Math.max(0, target.alert - 12);
+          gainDep(target, 6);
           const debt = state.records.find(r => r.type === 'debt' && r.holderId === target.id && !r.resolved);
           if (debt) debt.resolved = true;
-          bumpRumor(-8);
+          bumpRumor(-4);
           checkEvolution(target);
           pushIncomingDm(target.id, '你真的愿意把这件事压下去？……好，算我欠你一个人情。');
-          addLog('【私下交易】你向' + target.name + '归还了把柄筹码，换取了大幅信任与人情。', 'info');
-          showToast('已与' + target.name + '完成把柄交易（信任+24 警觉-22）', 'info');
+          addLog('【私下交易】你向' + target.name + '归还了把柄筹码，换取了信任与人情。', 'info');
+          showToast('已与' + target.name + '归还把柄（10 分钟，信任与依赖上升，警觉下降）', 'info');
         }
         playTone('ok'); saveState(); renderUI();
       }
@@ -1822,9 +1844,11 @@
         if (!rec || rec.resolved) return;
         const target = getChar(rec.targetId), to = getChar(toId);
         if (!to || to.id === rec.targetId) return;
+        if (to.zone !== state.player.zone) { showToast('要当面转交，先去她在的地方', 'warn'); return; }
+        if (busy() || !advanceMinutes(10)) return;
         rec.holderId = to.id;
         rec.summary = to.name + '从你手里接过了' + (target ? target.name : '目标') + '的把柄。';
-        bump(to.id, { trust: 14, alert: -8 });
+        gainTrust(to, 10); to.alert = clamp100(to.alert - 4); checkEvolution(to);
         if (target) { shiftPair(target.id, to.id, -14); target.alert = clamp100(target.alert + 8); }
         const hintClue = Object.values(ROOM_CLUES).find(c => !state.discoveredClues.includes(c.id));
         if (hintClue) {
@@ -2089,7 +2113,7 @@
       function slower(now, n) { return Math.round(n * (now < 60 ? 1 : now < 80 ? 0.5 : 0.2)); }
       // 同一时段反复找同一个人，收获只剩三分之一
       function tired(c) { return c.talkKey === phaseIndex() && c.talks > 1 ? 1 / 3 : 1; }
-      // 一个时段里，关系只能走这么远：超出的部分只算四分之一，免得一晚就到头
+      // 一个时段里，关系只能走这么远：超出上限的常规涨幅不再计入，免得一晚就到头
       const PHASE_GAIN = { trust: 16, dep: 20 };
       // 新登场的宾客前两个时段更容易升温；第 4、5 晚到来的人加成更高，补回相处时间
       function freshBoost(c) {
@@ -2103,7 +2127,7 @@
         if (c.gainKey !== phaseIndex()) { c.gainKey = phaseIndex(); c.gained = { trust: 0, dep: 0 }; }
         const got = c.gained[k], free = Math.max(0, Math.min(n, PHASE_GAIN[k] * (recalls(c.id) ? 1.5 : 1) * freshBoost(c) - got));
         c.gained[k] = got + n;
-        return free + (n - free) * 0.25;
+        return free;
       }
       function gainTrust(c, n) { c.trust = clamp100(c.trust + slower(c.trust, paced(c, 'trust', n * tired(c)))); }
       function gainAlert(c, n) { c.alert = clamp100(c.alert + slower(c.alert, n)); }
@@ -3953,6 +3977,18 @@
           [...Object.keys(OPENING).map(id => [OPENING[id].scent, recalls(id) ? '你认得这个味道' : '', () => openingNear(id)]), ['跳过开场', '', skipOpening]]);
       }
       function skipOpening() { stopFuse(); openingOn = false; state.opening = 1; state.arrival = null; closeSheet('moment'); saveState(); renderUI(); }
+      function deferArrival() {
+        const id = state.arrival;
+        stopFuse(); openingOn = false; state.opening = 1;
+        if (id) state.arrivalDeferred = id;
+        state.arrival = null;
+        closeSheet('moment'); saveState(); renderUI();
+        showToast('已记下。下一晚，她还会来找你。', 'info');
+      }
+      function skipArrival() {
+        stopFuse(); openingOn = false; state.opening = 1; state.arrival = null; state.arrivalDeferred = null;
+        closeSheet('moment'); saveState(); renderUI();
+      }
       function openingNear(id) {
         openingStep(artPair(id, 1), getChar(id).name, recalls(id) ? ECHO[id].dark : OPENING[id].near, [...(recalls(id) ? [['先叫出她的名字', '她等这一声很久了', () => openingClose(id, 'name')]] : []), ['把她揽近一点', '她等着你', () => openingClose(id, 'pull')], ['低头问她：“可以吗？”', '由她决定', () => openingClose(id, 'ask')]]);
       }
@@ -4063,10 +4099,13 @@
       };
       function firstMeet(id) { return OPENING[id] || ARRIVAL[id]; }
       function startArrival() {
+        if (state.phase !== 'night' || busy()) return;
+        if (!state.arrival && state.arrivalDeferred) { state.arrival = state.arrivalDeferred; state.arrivalDeferred = null; }
+        if (!state.arrival && (state.arrivalQueue || []).length) state.arrival = state.arrivalQueue.shift();
         const id = state.arrival, L = ARRIVAL[id];
-        if (!L || !getChar(id) || state.phase !== 'night' || busy()) return;
+        if (!L || !getChar(id)) return;
         openingOn = true;
-        openingStep(artPair(id, 1), L.title, L.open + (recalls(id) ? '\n\n' + ECHO[id].dark : ''), [...(recalls(id) ? [['先叫出她的名字', '她等这一声很久了', () => arrivalPick(id, 'first', -1)]] : []), ...L.first.map((x, k) => [x[0], x[1], () => arrivalPick(id, 'first', k)]), ['改天再认识她', '', skipOpening]]);
+        openingStep(artPair(id, 1), L.title, L.open + (recalls(id) ? '\n\n' + ECHO[id].dark : ''), [...(recalls(id) ? [['先叫出她的名字', '她等这一声很久了', () => arrivalPick(id, 'first', -1)]] : []), ...L.first.map((x, k) => [x[0], x[1], () => arrivalPick(id, 'first', k)]), ['改天再认识她', '下一晚还会来找你', deferArrival], ['跳过她的登场', '本局不再重现', skipArrival]]);
       }
       function arrivalPick(id, part, k) {
         const c = getChar(id), L = ARRIVAL[id], x = k < 0 ? ['', '', ECHO[id].name, 8, 8] : L[part][k];
@@ -4152,7 +4191,7 @@
         if (liveEnvy()) return;
         const a = getChar(aboutId), v = liveInvite(), now = phaseIndex();
         const pool = state.characters.filter(c => c.id !== aboutId && !c.restrained && !c.following && !c.craving && !(v && v.id === c.id) && (bondTier(c.id) >= 1 || c.dependency >= 50) && now - (c.envyKey ?? -9) >= 2);
-        if (!pool.length || Math.random() > 0.75) return;
+        if (!pool.length || Math.random() > 0.4) return;
         const b = pool[Math.floor(Math.random() * pool.length) % pool.length], kinds = [ENVY[b.id].native, 'sulk'];
         if (envyCanGo(b) && !a.restrained) { kinds.push('tease'); if (bondTier(b.id) >= 2 && Math.min(shareWill(a, b, 'share'), shareWill(b, a, 'share')) >= 50) kinds.push('share', 'share'); }
         let kind = kinds[Math.floor(Math.random() * kinds.length) % kinds.length];
@@ -4224,7 +4263,7 @@
       function envyCoax() {
         const e = endEnvy(20); if (!e) return;
         const c = getChar(e.id);
-        gainTrust(c, 8); gainDep(c, 4); c.alert = clamp100(c.alert - 8); checkEvolution(c);
+        gainTrust(c, 3); c.alert = clamp100(c.alert - 5); checkEvolution(c);
         addLog('【醋意】你哄好了' + c.name + '。', 'info'); saveState(); renderUI();
         keepsake(c.id, 'envy', ['pair', 2], ENVY[c.id].sulk(getChar(e.about).name) + '\n\n' + ENVY[c.id].coax);
         showMoment(artPair(c.id, 2), c.name, ENVY[c.id].coax, null, true);
@@ -5666,6 +5705,7 @@
         const rec = state.records.find(r => r.id === recId);
         if (!rec || rec.resolved) return;
         const target = getChar(rec.targetId);
+        if (!advanceMinutes(10)) return;
         rec.resolved = true;
         if (target) { target.trust = Math.max(0, target.trust - 30); target.alert = Math.min(100, target.alert + 30); checkEvolution(target); }
         state.characters.forEach(c => { if (c.id !== rec.targetId) c.alert = Math.min(100, c.alert + 12); });
@@ -5996,6 +6036,9 @@
         if (trans >= 3) return { title: '失控走钢丝', desc: '你留下了过多越界与违约债务，宅内警觉正在逼近临界点，黎明前随时可能反噬。' };
         if (avgTrust >= 55 && trans === 0) return { title: '克制守界人', desc: '你始终在伦理边界内稳步建立信任与依赖，没有留下任何可供反制的污点。' };
         if (levs >= 3 && state.discoveredClues.length >= 2) return { title: '暗影控局者', desc: '你掌握了别墅多件核心证物与隐秘把柄，几乎能左右所有人的表态与退路。' };
+        const caseCount = CASES.filter(x => state.caseResults && state.caseResults[x.id]).length;
+        if (caseCount >= CASES.length && trans === 0) return { title: '雨夜拼图', desc: '十二件证物被一一核对，六条支线都有了去处。你没有靠把柄收场，而是把每一段真相交还给了该知道的人。' };
+        if ((state.questsDone || 0) >= 8 && avgTrust >= 50 && trans === 0) return { title: '长夜守灯人', desc: '你记得每一次托付，也回应过每一个等在门口的人。天亮时，老宅里留下的是一盏盏没有被辜负的灯。' };
         return { title: '潜行观察者', desc: '局势仍在发酵。搜查房间证物、善用加密私信与环境机关，将决定黎明的终局。' };
       }
 
@@ -6067,7 +6110,8 @@
         if (c.trust < 15 || debts >= 2 || (crossed && c.trust < 50) || crossed >= 3) return 'hurt';
         if (c.trust >= 72 && c.dependency >= 55 && c.intimacyCount > 0 && !debts && !crossed) return 'love';
         if (c.dependency >= 60 && c.dependency > c.trust) return 'cling';
-        if (c.trust >= 62 && !debts) return 'trust';
+        const privateCase = Object.entries(state.caseResults || {}).some(([id, result]) => result === 'private' && CASES.find(x => x.id === id)?.contact === c.id);
+        if (c.trust >= (privateCase ? 55 : 62) && !debts) return 'trust';
         return c.dependency >= 60 ? 'cling' : 'far';
       }
 
@@ -6171,8 +6215,7 @@
       function storyOf(c) { return (state.stories && state.stories[c.id]) || { step: 0, picks: [], at: -1 }; }
       function storyReady(c) {
         const s = storyOf(c);
-        const fresh = freshBoost(c) > 1;
-        return s.step < 3 && (fresh || s.at !== phaseIndex()) && c.trust >= STORY_NEED[s.step] && c.alert < 60 && !c.restrained && !openDebts(c.id).length;
+        return s.step < 3 && s.at !== phaseIndex() && c.trust >= STORY_NEED[s.step] && c.alert < 60 && !c.restrained && !openDebts(c.id).length;
       }
       function storyHint(c) {
         const s = storyOf(c);
@@ -6236,7 +6279,10 @@
       function showFate(index) {
         const c = state.characters[index], kind = fateOf(c), [title, text] = ENDINGS[c.id][kind], next = state.characters[index + 1];
         markFate(c.id + ':' + kind);
-        showMoment(kind === 'held' ? artChair(true) : artDawn(kind, c.id), c.name + ' · ' + title, text + ((kind === 'love' || kind === 'trust') && storyOf(c).step === 3 ? '\n' + STORIES[c.id][2].choices[storyOf(c).picks[2]][2] : ''),
+        const caseEntry = CASES.find(x => x.contact === c.id), caseResult = caseEntry && state.caseResults ? state.caseResults[caseEntry.id] : null;
+        const caseText = kind === 'hurt' || kind === 'held' ? '' : caseResult === 'private' ? caseEntry.reply : caseResult === 'public' ? caseEntry.ending : '';
+        const storyText = (kind === 'love' || kind === 'trust') && storyOf(c).step === 3 ? STORIES[c.id][2].choices[storyOf(c).picks[2]][2] : '';
+        showMoment(kind === 'held' ? artChair(true) : artDawn(kind, c.id), c.name + ' · ' + title, text + (storyText ? '\n' + storyText : '') + (caseText ? '\n' + caseText : ''),
           next ? { label: '下一位：' + next.name, run: () => showFate(index + 1) } : null, true);
         renderFateList();
       }
@@ -6367,7 +6413,7 @@
         document.getElementById('nightReportModal').classList.add('hidden');
         updateRainAcoustics(); playTone('ok'); saveState(); renderUI();
         startArrival();
-        if (nextPhase === 'day' && nextNight >= 6 && !state.dawnEnded) {
+        if (nextPhase === 'day' && nextNight >= 7 && !state.dawnEnded) {
           state.dawnEnded = true;
           evaluateBadges();
           saveState();
@@ -6379,15 +6425,22 @@
         let timer = null, progress = 0;
         const fill = btn.querySelector('.hold-fill');
         function clearHold() { if (timer) { clearInterval(timer); timer = null; } progress = 0; if (fill) fill.style.width = '0%'; }
-        btn.addEventListener('pointerdown', e => {
-          e.preventDefault(); clearHold();
+        function startHold(e) {
+          if (e) e.preventDefault();
+          clearHold();
           timer = setInterval(() => {
             progress += 9;
             if (fill) fill.style.width = Math.min(100, progress) + '%';
             if (progress >= 100) { clearHold(); onComplete(); }
           }, 36);
-        });
+        }
+        btn.addEventListener('pointerdown', startHold);
         ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, clearHold));
+        btn.addEventListener('keydown', e => {
+          if ((e.key === 'Enter' || e.key === ' ') && !e.repeat && !timer) startHold(e);
+        });
+        btn.addEventListener('keyup', e => { if (e.key === 'Enter' || e.key === ' ') clearHold(); });
+        btn.addEventListener('blur', clearHold);
       }
 
       function openSheet(id) { document.getElementById(id).classList.remove('hidden'); }
@@ -6413,6 +6466,83 @@
         if (kind === 'cling') return FATE_HINTS.cling;
         return FATE_HINTS[kind];
       }
+      // ===== 自定义弹层的键盘与读屏支持 =====
+      // 页面里很多弹层是直接切换 hidden 类打开的，用 MutationObserver 统一补上焦点管理。
+      const DIALOG_ORDER = ['sheetKeep', 'sheetAction', 'sheetSave', 'nightReportModal', 'endingModal', 'moment', 'ageGateModal', 'disguiseOverlay'];
+      let dialogCurrent = null, dialogReturnFocus = null;
+      function dialogPanel(id) {
+        const el = document.getElementById(id);
+        return el && el.classList.contains('veil') ? el.querySelector('.sheet') || el : el;
+      }
+      function dialogFocusables(panel) {
+        return [...panel.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), textarea:not([disabled]), select:not([disabled]), summary, [tabindex]:not([tabindex="-1"])')]
+          .filter(el => el.getClientRects().length > 0);
+      }
+      function syncDialogs() {
+        const open = DIALOG_ORDER.filter(isOpen);
+        const top = open[open.length - 1] || null;
+        const shell = document.getElementById('appShell');
+        if (shell) shell.inert = open.length > 0;
+        if (top === dialogCurrent) return;
+        if (top) {
+          if (!dialogCurrent) dialogReturnFocus = document.activeElement;
+          dialogCurrent = top;
+          const panel = dialogPanel(top);
+          panel.setAttribute('role', 'dialog');
+          panel.setAttribute('aria-modal', 'true');
+          if (!panel.hasAttribute('tabindex')) panel.tabIndex = -1;
+          const first = dialogFocusables(panel)[0];
+          (first || panel).focus({ preventScroll: true });
+        } else {
+          dialogCurrent = null;
+          const back = dialogReturnFocus;
+          dialogReturnFocus = null;
+          if (back && back.isConnected) back.focus({ preventScroll: true });
+        }
+      }
+      function initDialogA11y() {
+        document.querySelectorAll('.veil, #moment, #ageGateModal, #disguiseOverlay').forEach(el => {
+          new MutationObserver(syncDialogs).observe(el, { attributes: true, attributeFilter: ['class'] });
+        });
+        document.addEventListener('keydown', e => {
+          if (e.key !== 'Tab' || !dialogCurrent) return;
+          const panel = dialogPanel(dialogCurrent);
+          if (!panel) return;
+          const items = dialogFocusables(panel);
+          if (!items.length) { e.preventDefault(); panel.focus({ preventScroll: true }); return; }
+          const first = items[0], last = items[items.length - 1], active = document.activeElement;
+          if (!panel.contains(active)) { e.preventDefault(); first.focus({ preventScroll: true }); }
+          else if (e.shiftKey && active === first) { e.preventDefault(); last.focus({ preventScroll: true }); }
+          else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus({ preventScroll: true }); }
+        });
+        syncDialogs();
+      }
+
+      // renderUI() 会重建一部分按钮。键盘操作后把焦点还给同一位置，避免每次回到 body。
+      function captureFocusPath() {
+        const el = document.activeElement;
+        const shell = document.getElementById('appShell');
+        if (!el || el === document.body || !shell || !shell.contains(el)) return null;
+        const parts = [];
+        let node = el;
+        while (node && node !== document.body) {
+          if (node.id) { parts.unshift('#' + node.id); break; }
+          const parent = node.parentElement;
+          if (!parent) return null;
+          parts.unshift(node.tagName.toLowerCase() + ':nth-child(' + ([...parent.children].indexOf(node) + 1) + ')');
+          node = parent;
+        }
+        return parts.join(' > ');
+      }
+      function restoreFocusPath(path) {
+        if (!path) return;
+        const active = document.activeElement;
+        if (active && active !== document.body && active.isConnected) return;
+        try {
+          const el = document.querySelector(path);
+          if (el && !el.disabled) el.focus({ preventScroll: true });
+        } catch (e) {}
+      }
       // 任何弹层打开时，宅内时间静止；返回键与 Esc 先关最上面一层
       const LAYERS = ['moment', 'sheetKeep', 'sheetAction', 'sheetSave', 'endingModal', 'nightReportModal'];
       function isOpen(id) { return !document.getElementById(id).classList.contains('hidden'); }
@@ -6423,7 +6553,10 @@
         const pic = document.getElementById('portrait');
         if (pic.open) { pic.close(); return true; }
         const top = LAYERS.find(isOpen);
-        if (openingOn && top === 'moment') { skipOpening(); return true; }
+        if (openingOn && top === 'moment') {
+          if (state.arrival && GUESTS.some(g => g.id === state.arrival)) deferArrival(); else skipOpening();
+          return true;
+        }
         if (top) { document.getElementById(top).classList.add('hidden'); return true; }
         if (state.activeTab !== 'scene') { state.activeTab = 'scene'; saveState(); renderUI(); return true; }
         return false;
@@ -6604,8 +6737,9 @@
       function drawCanvas(ts) {
         if (state.viewMode !== 'map') ripples.length = 0;
         if (!ctx || !canvas) return;
-        const dt = Math.min(0.1, (ts - lastTs) / 1000 || 0.016);
+        const dt = Math.min(0.5, (ts - lastTs) / 1000 || 0.016);
         lastTs = ts;
+        if (document.hidden) { animId = setTimeout(() => { animId = requestAnimationFrame(drawCanvas); }, 500); return; }
         stepNpcPatrol(dt);
 
         const lerp = 1 - Math.exp(-7 * dt);
@@ -6664,7 +6798,8 @@
           ctx.fillStyle = '#090b11'; ctx.font = '700 10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillText('你', px, py + 0.5); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
         }
-        animId = requestAnimationFrame(drawCanvas);
+        const mapVisible = state.viewMode === 'map' && canvas.clientWidth > 0 && !anyLayer();
+        animId = mapVisible ? requestAnimationFrame(drawCanvas) : setTimeout(() => { animId = requestAnimationFrame(drawCanvas); }, 250);
       }
 
       function renderNetworkSvg() {
@@ -6688,7 +6823,7 @@
           const from = pos[r.holderId] || pos.player, to = pos[r.targetId];
           if (to && from !== to) edges += line([from[0], from[1] + 5], [to[0], to[1] + 5], 'stroke="var(--brass)" stroke-dasharray="3 5"');
         });
-        const node = (p, label, img, id) => '<g' + (id ? ' data-dm-jump="' + id + '" style="cursor:pointer"' : '') + '><circle cx="' + p[0] + '" cy="' + p[1] + '" r="30" fill="var(--bg)"/>' +
+        const node = (p, label, img, id) => '<g' + (id ? ' data-dm-jump="' + id + '" role="button" tabindex="0" aria-label="私信' + label + '" style="cursor:pointer"' : '') + '><circle cx="' + p[0] + '" cy="' + p[1] + '" r="30" fill="var(--bg)"/>' +
           (img ? '<clipPath id="clip_' + id + '"><circle cx="' + p[0] + '" cy="' + p[1] + '" r="26"/></clipPath><image href="' + img + '" x="' + (p[0] - 26) + '" y="' + (p[1] - 26) + '" width="52" height="52" clip-path="url(#clip_' + id + ')"/>' +
             '<text x="' + p[0] + '" y="' + (p[1] + 45) + '" text-anchor="middle" fill="var(--soft)" font-size="13">' + label + '</text>'
             : '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="22" fill="none" stroke="var(--ink)" stroke-opacity=".4"/><text x="' + p[0] + '" y="' + (p[1] + 5) + '" text-anchor="middle" fill="var(--ink)" font-size="14">你</text>') + '</g>';
@@ -7097,6 +7232,7 @@
       const tabOffsets = new Map();
       let wasTalking = false;
       function renderUI() {
+        const focusPath = captureFocusPath();
         const r = ROOMS[state.player.zone];
         const n = state.negotiation;
         const $ = id => document.getElementById(id);
@@ -7117,7 +7253,7 @@
         $('viewModeLabel').textContent = state.viewMode === 'cinematic' ? '实景' : '平面图';
         $('toneLabel').textContent = state.intenseTone ? '浓郁' : '克制';
         $('immersiveLabel').textContent = state.immersive ? '关' : '开';
-        $('menuSummary').textContent = dayLabel() + ' · 风声 ' + (state.rumor || 0) + ' · 证物 ' + state.discoveredClues.length + '/' + Object.keys(ROOM_CLUES).length + ' · 委托 ' + (state.questsDone || 0);
+        $('menuSummary').textContent = (saveFailed ? '未保存 · ' : '') + dayLabel() + ' · 风声 ' + (state.rumor || 0) + ' · 证物 ' + state.discoveredClues.length + '/' + Object.keys(ROOM_CLUES).length + ' · 委托 ' + (state.questsDone || 0);
         $('calmLabel').textContent = state.calmMode ? '关' : '开';
         $('momentsLabel').textContent = state.momentsOff ? '关' : '开';
         $('soundLabel').textContent = state.soundEnabled ? '开' : '关';
@@ -7361,6 +7497,7 @@
         }
         document.querySelectorAll('.nav-tab-btn').forEach(b => b.classList.toggle('on', b.dataset.tab === state.activeTab));
         document.querySelectorAll('.lev-filter-btn').forEach(b => b.classList.toggle('on', b.dataset.levFilter === (state.levFilter || 'all')));
+        restoreFocusPath(focusPath);
       }
 
       window.addEventListener('load', () => {
@@ -7413,8 +7550,13 @@
       document.getElementById('networkSvg').addEventListener('click', e => {
         const g = e.target.closest('[data-dm-jump]');
         if (!g) return;
-        const cid = g.dataset.dmJump;
-        openDm(cid);
+        openDm(g.dataset.dmJump);
+      });
+      document.getElementById('networkSvg').addEventListener('keydown', e => {
+        const g = e.target.closest('[data-dm-jump]');
+        if (!g || (e.key !== 'Enter' && e.key !== ' ')) return;
+        e.preventDefault();
+        openDm(g.dataset.dmJump);
       });
       document.querySelectorAll('.lev-filter-btn').forEach(b => b.addEventListener('click', () => { state.levFilter = b.dataset.levFilter; saveState(); renderUI(); }));
       document.getElementById('btnGuideSkip').addEventListener('click', () => { state.guideStep = GUIDE.length; saveState(); renderUI(); });
@@ -7435,7 +7577,6 @@
         state.lockedRooms[z] = true;
         addLog('【临场反应】你在互动间隙顺手反锁了' + ROOMS[z].name + '房门，阻断了走廊巡逻。', 'info');
         playTone('ok'); showToast('已顺手反锁' + ROOMS[z].name + '房门', 'info');
-        checkQuest('lock');
         saveState(); renderUI();
       });
       document.getElementById('btnToggleDoorLock').addEventListener('click', () => {
@@ -7506,7 +7647,7 @@
       const BACKUP_KEY = STORAGE_KEY + '_prev';
       function readBackup() { try { return localStorage.getItem(BACKUP_KEY); } catch (e) { return null; } }
       function showBackup() { document.getElementById('btnRestoreSave').classList.toggle('hidden', !readBackup()); }
-      function keepBackup() { try { localStorage.setItem(BACKUP_KEY, JSON.stringify(state)); } catch (e) {} showBackup(); }
+      function keepBackup() { try { localStorage.setItem(BACKUP_KEY, JSON.stringify(state)); showBackup(); return true; } catch (e) { showBackup(); showToast('旧进度留底失败：浏览器存储不可用或已满。', 'warn'); return false; } }
       document.getElementById('btnRestoreSave').addEventListener('click', () => {
         try {
           const old = JSON.parse(readBackup());
@@ -7529,6 +7670,7 @@
       });
 
 
+      initDialogA11y();
       bindHoldButton(document.getElementById('btnLoopEnd'), startLoop);
       bindHoldButton(document.getElementById('btnLoop'), startLoop);
       bindHoldButton(document.getElementById('btnResetGame'), () => {
