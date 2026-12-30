@@ -1078,20 +1078,30 @@
         if (!arr.includes(text)) { arr.unshift(text); if (arr.length > 4) arr.pop(); }
       }
 
-      // 外来的存档码要完整、人物可识别，且不含标签字符
-      function validSave(p) {
+      // 存档要完整、人物和房间可识别
+      function validShape(p) {
         return !!(p && p.player && ROOMS[p.player.zone] && Array.isArray(p.characters) && p.characters.length >= 4 && Array.isArray(p.records) && Array.isArray(p.logs) && p.dmThreads &&
-          p.characters.every(c => ASSETS.chars[c.id] && ROOMS[c.zone] && p.dmThreads[c.id] && Array.isArray(p.dmThreads[c.id].msgs)) && !/[<>]/.test(JSON.stringify(p)));
+          p.characters.every(c => ASSETS.chars[c.id] && ROOMS[c.zone] && p.dmThreads[c.id] && Array.isArray(p.dmThreads[c.id].msgs)));
+      }
+      // 外来的存档码另外不能含标签字符
+      function validSave(p) {
+        return validShape(p) && !/[<>]/.test(JSON.stringify(p));
       }
 
+      // 本地存档损坏时从头开始，原存档另存一份，不直接覆盖
       function loadState() {
+        let raw = null;
         try {
-          const raw = localStorage.getItem(STORAGE_KEY);
+          raw = localStorage.getItem(STORAGE_KEY);
           if (raw) {
             const p = JSON.parse(raw);
-            if (p && p.player && Array.isArray(p.characters) && p.dmThreads) return normalizeState(p);
+            if (p && p.player && Array.isArray(p.characters) && p.dmThreads) {
+              const next = normalizeState(p);
+              if (validShape(next)) return next;
+            }
           }
         } catch (e) {}
+        if (raw) { try { localStorage.setItem(STORAGE_KEY + '_bad', raw); } catch (e) {} }
         return createInitialState();
       }
 
