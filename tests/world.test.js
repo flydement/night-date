@@ -201,3 +201,70 @@ test('左右滑动可切换底部页面，弹层打开时不切换', async () =>
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('八对宾客各有一段「她们之间」，文字完整且顺序固定', async () => {
+  const { context, page, errors } = await freshPage();
+  const r = await page.evaluate(() => {
+    const t = window.__test, bad = [];
+    const ids = Object.keys(t.DUO_SCENES);
+    for (const k of ids) {
+      const sc = t.DUO_SCENES[k], [a, b] = k.split('+');
+      if (t.pairKey(b, a) !== k) bad.push(k + ':key');
+      for (const f of ['title', 'mediate', 'listen', 'leave']) if (!sc[f]) bad.push(k + ':' + f);
+      const txt = sc.text('甲', '乙');
+      if (!txt.includes('甲') || !txt.includes('乙')) bad.push(k + ':names');
+    }
+    return { count: ids.length, bad };
+  });
+  assert.equal(r.count, 8);
+  assert.deepEqual(r.bad, []);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('两人同在时出现双人机会，三种处理改变同盟分，每对只发生一次', async () => {
+  const { context, page, errors } = await freshPage();
+  const r = await page.evaluate(() => {
+    const t = window.__test, s = t.st(), out = {};
+    const setup = () => {
+      s.characters.forEach(c => { c.zone = 'garden'; c.restrained = false; c.following = false; c.alert = 30; c.trust = 40; });
+      ['lin', 'shen'].forEach(id => { s.characters.find(c => c.id === id).zone = 'study'; });
+      s.player.zone = 'study'; s.minutes = 0; s.negotiation = s.share = s.orders = null; s.chanceRolls = null; s.duoSeen = {};
+    };
+    setup();
+    out.picked = t.pickDuo(s.characters.filter(c => c.zone === 'study'));
+    s.chance = { zone: 'study', duo: out.picked, charId: null, key: t.phaseIndex() };
+    t.renderUI();
+    out.bar = document.getElementById('chanceBar').textContent;
+    document.getElementById('chanceBar').click();
+    out.choices = document.getElementById('momentChoices').children.length;
+    const before = t.pairScore('lin', 'shen');
+    document.getElementById('momentChoices').children[0].click();
+    out.mediateDelta = t.pairScore('lin', 'shen') - before;
+    out.seen = !!s.duoSeen['lin+shen'];
+    out.cleared = s.chance === null;
+    out.again = t.pickDuo(s.characters.filter(c => c.zone === 'study'));
+    // listen raises trust, leave on a hostile pair pushes them apart
+    setup(); s.chance = { zone: 'study', duo: ['lin', 'shen'], charId: null, key: t.phaseIndex() };
+    const lin = s.characters.find(c => c.id === 'lin'), shen = s.characters.find(c => c.id === 'shen');
+    const t0 = [lin.trust, shen.trust]; t.chooseDuo('listen'); out.listen = [lin.trust - t0[0] > 0, shen.trust - t0[1] > 0];
+    // hostile pair: gu + shen starts at -30, leaving drifts further apart
+    s.characters.forEach(c => { c.zone = 'garden'; });
+    ['gu', 'shen'].forEach(id => { s.characters.find(c => c.id === id).zone = 'study'; });
+    s.duoSeen = {}; s.chanceRolls = null; s.minutes = 0;
+    s.chance = { zone: 'study', duo: ['gu', 'shen'], charId: null, key: t.phaseIndex() };
+    const b2 = t.pairScore('gu', 'shen'); t.chooseDuo('leave'); out.leaveHostile = t.pairScore('gu', 'shen') - b2;
+    return out;
+  });
+  assert.deepEqual(r.picked, ['lin', 'shen']);
+  assert.match(r.bar, /两个安静的人/);
+  assert.equal(r.choices, 3);
+  assert.equal(r.mediateDelta, 6);
+  assert.equal(r.seen, true);
+  assert.equal(r.cleared, true);
+  assert.equal(r.again, null);
+  assert.deepEqual(r.listen, [true, true]);
+  assert.equal(r.leaveHostile, -2);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

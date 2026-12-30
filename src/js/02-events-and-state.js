@@ -343,7 +343,8 @@
         p.intenseTone = !!p.intenseTone;
         p.immersive = !!p.immersive;
         p.plot = p.plot && typeof p.plot === 'object' && !Array.isArray(p.plot) ? p.plot : {};
-        p.chance = p.chance && ROOM_CHANCES[p.chance.zone] ? p.chance : null;
+        p.duoSeen = p.duoSeen && typeof p.duoSeen === 'object' && !Array.isArray(p.duoSeen) ? p.duoSeen : {};
+        p.chance = p.chance && ROOM_CHANCES[p.chance.zone] && (!p.chance.duo || (Array.isArray(p.chance.duo) && p.chance.duo.length === 2 && DUO_SCENES[pairKey(p.chance.duo[0], p.chance.duo[1])])) ? p.chance : null;
         p.chanceRolls = p.chanceRolls && typeof p.chanceRolls === 'object' && Array.isArray(p.chanceRolls.zones) ? p.chanceRolls : null;
         p.privateTalks = p.privateTalks && typeof p.privateTalks === 'object' && !Array.isArray(p.privateTalks) ? p.privateTalks : {};
         // 新宾客刚到时记下相识的时段，用于前两段的相识加成；旧存档按登场夜晚推算
