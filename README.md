@@ -55,3 +55,25 @@
 
 ## 本地/在线运行
 项目为单文件自包含网页（已内联所有实景、人物资源与样式，无外部依赖，可离线运行），直接打开 `index.html` 或启用 GitHub Pages 即可在手机浏览器中游玩。
+
+## 开发
+
+`index.html` 由 `src/` 生成，请改 `src/` 里的文件，不要直接改 `index.html`。
+
+```
+src/
+  index.html    页面骨架，@@css@@ 与 @@js@@ 处填入样式和脚本
+  style.css     全部样式
+  js/           按文件名顺序拼接，合起来是同一个函数体，共享作用域，单个文件不能独立运行
+  assets/       场景图（scenes/）与立绘（chars/），脚本里写作 "@@asset:scenes/living.jpg@@"
+build.js        拼回单文件
+```
+
+改完运行（只需 Node，无其他依赖）：
+
+```
+node build.js           # 生成 index.html
+node build.js --check   # 检查 index.html 是否与 src/ 一致，CI 也会跑这一步
+```
+
+`index.html` 仍然提交到仓库，GitHub Pages 和直接打开都不受影响。
