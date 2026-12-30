@@ -116,8 +116,9 @@
         if (state.chanceRolls.n >= 2 || state.chanceRolls.zones.includes(zone)) return;
         if (!force && Math.random() > 0.5) return;
         state.chanceRolls.n++; state.chanceRolls.zones.push(zone);
-        const c = cand.present.length ? cand.present[Math.floor(Math.random() * cand.present.length)] : null;
-        state.chance = { zone, charId: c ? c.id : null, key };
+        const duo = cand.present.length >= 2 && Math.random() < 0.6 ? pickDuo(cand.present) : null;
+        const c = !duo && cand.present.length ? cand.present[Math.floor(Math.random() * cand.present.length)] : null;
+        state.chance = duo ? { zone, duo, charId: null, key } : { zone, charId: c ? c.id : null, key };
         addLog('【房间机会】' + ROOMS[zone].name + '里有一件小事等你。', 'info');
       }
       function liveChance() {
@@ -125,9 +126,11 @@
         if (!ch) return null;
         if (ch.key !== phaseIndex() || ch.zone !== state.player.zone) return null;
         if (ch.charId && (!getChar(ch.charId) || getChar(ch.charId).zone !== ch.zone)) return null;
+        if (ch.duo && !ch.duo.every(id => getChar(id) && getChar(id).zone === ch.zone && !getChar(id).restrained)) return null;
         return ch;
       }
       function chanceTitle(ch) {
+        if (ch.duo) return duoScene(ch.duo[0], ch.duo[1]).title;
         const spec = ROOM_CHANCES[ch.zone];
         return ch.charId ? spec.pair.title : spec.solo.title;
       }
@@ -139,7 +142,8 @@
         bar.classList.toggle('hidden', !ch || busy());
         if (!ch) return;
         const c = ch.charId ? getChar(ch.charId) : null;
-        bar.innerHTML = '<span>' + chanceTitle(ch) + '<small>' + (c ? c.name + '在这里' : '只有你一个人') + ' · 10 分钟</small></span><em>去看看</em>';
+        const who = ch.duo ? ch.duo.map(id => getChar(id).name).join('和') + '在这里' : c ? c.name + '在这里' : '只有你一个人';
+        bar.innerHTML = '<span>' + chanceTitle(ch) + '<small>' + who + ' · 10 分钟</small></span><em>去看看</em>';
       }
       function chooseChance(tone) {
         const ch = liveChance();
@@ -162,7 +166,7 @@
       }
       function chooseChanceSolo(index) {
         const ch = liveChance();
-        if (!ch || ch.charId || busy() || !advanceMinutes(10)) return;
+        if (!ch || ch.charId || ch.duo || busy() || !advanceMinutes(10)) return;
         const spec = ROOM_CHANCES[ch.zone].solo, opt = spec[index ? 'b' : 'a'], fx = opt[2];
         if (fx.rumor) bumpRumor(fx.rumor);
         if (fx.all) state.characters.forEach(c => { c.alert = clamp100(c.alert + (fx.all.a || 0)); });
@@ -177,6 +181,12 @@
         const ch = liveChance();
         if (!ch || busy() || outOfTime()) return;
         const spec = ROOM_CHANCES[ch.zone];
+        if (ch.duo) {
+          const [ia, ib] = ch.duo, scene = duoScene(ia, ib), a = getChar(ia), b = getChar(ib);
+          showMoment(artPair(ia, 1), scene.title, scene.text(a.name, b.name), null, true);
+          momentOptions([['岔开话题', '她们会不会领情，要看她们之间', () => chooseDuo('mediate')], ['站在旁边，安静地听', '信任略升', () => chooseDuo('listen')], ['退开，留给她们', '看她们本来就合不合', () => chooseDuo('leave')]]);
+          return;
+        }
         if (ch.charId) {
           const c = getChar(ch.charId);
           showMoment(artPair(c.id, 1), spec.pair.title, spec.pair.text(c.name), null, true);
@@ -190,3 +200,72 @@
 
       // 每个房间的环境光效：只用 transform / opacity 动画，手机上也流畅
       const ROOM_FX = { rooftop: 'rain', balcony: 'rain', garden: 'rain', living: 'ember', study: 'dust', basement: 'dust', pool: 'water', bar: 'neon', gaming: 'neon', music: 'ember', kitchen: 'steam', gym: 'neon' };
+
+      // ===== 她们之间：两个人同在一间房时，偶尔会有一段只属于她们的对话 =====
+      // 你站在旁边。可以岔开话题、安静地听，或退开留给她们；每一对只发生一次，结果会改变两人的同盟分。
+      const DUO_SCENES = {
+        'lin+shen': { title: '两个安静的人', text: (a, b) => a + '在铺开的图纸边画线，' + b + '抱着画册坐在旁边。她们都没有说话，却在同一个节奏里翻页。',
+          mediate: '你随口问起图纸上的一栋房子。两人几乎同时开口，又同时停住，笑了。',
+          listen: '你听见其中一个低声解释一条线，另一个小声问了一个很笨的问题，也被认真回答了。',
+          leave: '你轻轻退到门外。里面的翻页声没有停，像有人在替你守着那扇门。' },
+        'jiang+su': { title: '琴与酒', text: (a, b) => a + '在琴边试一个和弦，' + b + '倚着琴盖，晃着杯子笑：“这一小节，该配一款更烈的酒。”',
+          mediate: '你把话题引到下一首曲子。两人立刻争起来，一个要慢，一个要烈，最后各退一步。',
+          listen: '你听她们为同一个音争了很久。争到最后，一个人哼了出来，另一个跟上了。',
+          leave: '你不打扰她们。很快，琴声里多了一个杯沿轻碰的声音，节奏刚好合上。' },
+        'shen+wen': { title: '观察与被观察', text: (a, b) => a + '把画册抱在胸前，' + b + '安静地看着她，像在读一页没写完的字。',
+          mediate: '你替两人倒了茶。' + '她们同时说了谢谢，气氛一下子软了下来。',
+          listen: '你听见咨询师问了一句很轻的话，助理沉默了很久，才答：“我怕说错。”',
+          leave: '你退开几步。余光里，两个人并排坐着，其中一个终于把画册放下了。' },
+        'gu+wen': { title: '账与笔记', text: (a, b) => a + '合上账本，' + b + '也合上笔记，两个人互相看了很久，谁也没有先开口。',
+          mediate: '你笑着说：“你们两个，是不是在互相审计？”两人同时一怔，有一点想笑，又不愿先笑。',
+          listen: '你听她们客气地交换了两句话，每一句都像在试探对方的底线。',
+          leave: '你离开了。身后传来一声很轻的笔尖敲桌，像谁在重新算一笔账。' },
+        'lu+su': { title: '门与酒窖', text: (a, b) => a + '站在门边检查锁，' + b + '抱着一瓶酒走过来，笑着问：“值夜辛苦，要不要来一口？”',
+          mediate: '你抢先接过酒，说自己要尝。两人对视一眼，终于默契地各自让了一步。',
+          listen: '你听她一个拒绝，一个坚持，来回三次，最后各自带着半口气散开。',
+          leave: '你退开。门边的人没有接酒，但也没有马上走开。' },
+        'lu+xu': { title: '巡逻与记者', text: (a, b) => a + '正在走廊巡视，' + b + '拿着相机，从另一端走过来，两个人在同一扇门前停住。',
+          mediate: '你站到两人中间，说有事要问。两人都沉默了，各自后退半步。',
+          listen: '你听她们客气地对话，每一句都像在互相确认对方有没有说谎。',
+          leave: '你离开了。走廊里，两个脚步声各自走远，谁也没有回头。' },
+        'gu+lu': { title: '两种规矩', text: (a, b) => a + '把文件袋按在桌上，' + b + '站在她面前，一只手压在腰间的对讲机上。屋里的空气像拉紧的线。',
+          mediate: '你笑着说有人找她们。两人都没有马上动，但紧绷的肩膀松了一点。',
+          listen: '你听她们对话，每个字都准确、冷静，也每个字都在划线。',
+          leave: '你退到门外。门缝里，一个人收起文件，另一个人松开了对讲机。' },
+        'gu+shen': { title: '冰面', text: (a, b) => a + '推了推眼镜，' + b + '低着头，手指紧紧攥着画册的边。房间里没有人说话，像一层很薄的冰。',
+          mediate: '你把话题岔到天气上。' + '没有人接，但冰面上，好像裂了一道很小的缝。',
+          listen: '你听顾言平静地说了一句话，沈微的肩膀轻轻颤了一下，什么也没有回。',
+          leave: '你退了出去。你不知道她们后来有没有说话，只听见里面很久没有声音。' }
+      };
+      function duoScene(a, b) { return DUO_SCENES[pairKey(a, b)] || null; }
+      function duoSeen(a, b) { return !!(state.duoSeen && state.duoSeen[pairKey(a, b)]); }
+      function pickDuo(present) {
+        const pairs = [];
+        for (let i = 0; i < present.length; i++) for (let j = i + 1; j < present.length; j++) {
+          if (duoScene(present[i].id, present[j].id) && !duoSeen(present[i].id, present[j].id)) pairs.push(pairKey(present[i].id, present[j].id).split('+'));
+        }
+        return pairs.length ? pairs[Math.floor(Math.random() * pairs.length)] : null;
+      }
+      function chooseDuo(kind) {
+        const ch = liveChance();
+        if (!ch || !ch.duo || busy() || !advanceMinutes(10)) return;
+        const [ia, ib] = ch.duo, a = getChar(ia), b = getChar(ib), scene = duoScene(ia, ib), score = pairScore(ia, ib);
+        let delta = 0, text = scene[kind];
+        if (kind === 'mediate') {
+          delta = score <= -20 ? 3 : 6;
+          [a, b].forEach(c => { c.alert = clamp100(c.alert + (score <= -20 ? 3 : -3)); });
+        } else if (kind === 'listen') {
+          delta = score < 0 ? 1 : 2;
+          gainTrust(a, 2); gainTrust(b, 2);
+          addMemory(a.id, '旁听过她和' + b.name + '的一段对话'); addMemory(b.id, '旁听过她和' + a.name + '的一段对话');
+        } else {
+          delta = score >= 0 ? 2 : -2;
+        }
+        shiftPair(ia, ib, delta);
+        state.duoSeen = Object.assign({}, state.duoSeen, { [pairKey(ia, ib)]: kind });
+        addLog('【她们之间 · ' + a.name + '与' + b.name + '】' + scene.title + '：' + ({ mediate: '你岔开了话题', listen: '你安静地听', leave: '你退开了' })[kind] + '，她们的关系' + (delta > 0 ? '近了一点' : delta < 0 ? '远了一点' : '没有变化') + '。', 'info');
+        state.chance = null;
+        playTone('ok'); saveState(); renderUI();
+        showMoment(artPair(ia, 2), a.name + ' · ' + b.name, text, null, true);
+        momentOptions([['收下这一刻', '', () => closeSheet('moment')]]);
+      }
