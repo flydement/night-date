@@ -256,6 +256,8 @@
         const own = kind === 'like' && SCENE_LIKE[char.id] && SCENE_LIKE[char.id][actId];
         if (own) return own;
         const name = char.name;
+        const soft = SOFT_REACT[actId];
+        if (soft && soft[kind]) return soft[kind](name);
         const pack = {
           counter: { like: '', ok: name + '试了试台面的凉意，扶着你的肩坐了上去。', cool: name + '坐上去了，眼睛却一直数着门外的脚步。', no: '“太显眼了。我不要坐在那儿，换一种，或者停。”' },
           sip: { like: '', ok: name + '接过那口酒，咽得很慢，像在想要不要还给你。', cool: name + '抿了一下就退开：“酒是好酒。”她没有说别的。', no: '“我不喝别人递到嘴边的东西。这个不要。”' },
