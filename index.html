@@ -306,6 +306,8 @@
     #appShell .caseCard button { display: inline-block; width: auto; border: 0; margin: 0; text-align: left; }
     .caseCard button { display: block; width: 100%; color: var(--brass); min-height: 44px; border-top: 1px solid var(--line); margin-top: 6px; font-size: 13px; }
     .caseCard button:disabled { color: var(--faint); cursor: default; }
+    .act-row button[data-fit="up"] { border-color: rgba(205,168,115,.55); } .act-row button[data-fit="up"] small { color: var(--brass); }
+    .act-row button[data-fit="down"] small { color: var(--rose); }
   </style>
 </head>
 <body>
@@ -3921,6 +3923,7 @@
         return day ? '半掩的门把光切成一条。' : '半私密的暗处，适合把声音放低。';
       }
       function applySceneBias(kind, actId) {
+        kind = softShift(kind, softFit(actId));
         const room = ROOMS[state.player.zone], day = state.phase === 'day';
         const intense = ['sex', 'anal', 'grind'].includes(actId);
         if (day && room.privacy === 'public' && intense) {
@@ -4263,6 +4266,31 @@
         candle: { like: n => n + '看着烛火，轻声说：“这样的光，我愿意多待一会儿。”', ok: n => n + '把烛火拨亮一点，影子在墙上晃了晃。', cool: n => n + '看了一眼烛光，下意识往阴影里退了半步。', no: () => '“关掉火。我不喜欢这么亮的地方。”' },
         music: { like: n => n + '听着那几个音，脚尖不自觉地跟着点：“这首我记得。”', ok: n => n + '把音乐盒托在手心，听到最后一个音才抬头。', cool: n => n + '听了一会儿，眉头轻轻皱起来：“有点吵。”', no: () => '“关掉吧。我想听雨声。”' }
       };
+
+      // 房间和昼夜会改变她的感受：合适的地方更合意，不合适的地方更勉强。只调整一档，不会把拒绝变成同意，也不会制造新的拒绝。
+      const SOFT_ROOM = {
+        candle:  { up: { zones: ['living', 'study', 'balcony', 'music', 'bar'], phase: 'night' }, down: { phase: 'day' } },
+        blanket: { up: { zones: ['rooftop', 'garden', 'balcony', 'pool'], phase: 'night' }, down: { zones: ['gym', 'kitchen'] } },
+        dance:   { up: { zones: ['music', 'living'] }, down: { zones: ['gym', 'basement'] } },
+        music:   { up: { zones: ['music', 'study', 'living'] }, down: { zones: ['gaming', 'gym'] } },
+        hands:   { up: { privacy: 'private' }, down: { privacy: 'public', phase: 'day' } },
+        lean:    { up: { privacy: 'private' }, down: { privacy: 'public', phase: 'day' } },
+        brush:   { up: { zones: ['balcony', 'study'] } }
+      };
+      function softFit(actId) {
+        const rule = SOFT_ROOM[actId];
+        if (!rule) return null;
+        const room = ROOMS[state.player.zone], phase = state.phase;
+        const match = r => !!r && (!r.zones || r.zones.includes(room.id)) && (!r.phase || r.phase === phase) && (!r.privacy || r.privacy === room.privacy);
+        if (match(rule.up)) return 'up';
+        if (match(rule.down)) return 'down';
+        return null;
+      }
+      function softShift(kind, fit) {
+        if (!fit || kind === 'no') return kind;
+        if (fit === 'up') return kind === 'cool' ? 'ok' : kind === 'ok' ? 'like' : kind;
+        return kind === 'like' ? 'ok' : kind === 'ok' ? 'cool' : kind;
+      }
       // ===== 第二周目：带着记忆回来。亲近过的人隐约记得你，被你伤过的人也记得 =====
       // dark 黑暗里认出你；name 你先叫了她；dream 她说起的梦（z 是上次的房间）；real/body/hold 你的回答；after、dm 第一次之后；sore 伤过她；sorry/wait 弥补
       const ECHO = {
@@ -7663,7 +7691,9 @@
               items.forEach(act => {
                 const tried = (n[open.key + 'Tried'] || []).includes(act.id), b = document.createElement('button');
                 b.type = 'button'; b.disabled = tried;
-                b.innerHTML = act.label + '<small>' + (tried ? '已拒' : act.hint) + '</small>';
+                const fit = tried ? null : softFit(act.id);
+                b.innerHTML = act.label + '<small>' + (tried ? '已拒' : fit === 'up' ? '这里合适' : fit === 'down' ? '这里勉强' : act.hint) + '</small>';
+                if (fit) b.dataset.fit = fit;
                 if (!tried) b.addEventListener('click', () => playNegMove(open.key + ':' + act.id));
                 row.appendChild(b);
               });
