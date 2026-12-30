@@ -1026,6 +1026,7 @@
         (p.characters || []).forEach(c => { const b = near[c.id]; p.bonds[c.id] = b ? { n: Math.max(0, Math.floor(Number(b.n)) || 0), last: b.last && typeof b.last === 'object' ? b.last : null } : { n: Number(c.intimacyCount) || 0, last: null }; });
         const ev = p.envy, has = id => (p.characters || []).some(c => c.id === id);
         p.envy = ev && has(ev.id) && has(ev.about) && ev.id !== ev.about && ['sulk', 'tease', 'share'].includes(ev.kind) ? { id: ev.id, about: ev.about, kind: ev.kind, at: Number(ev.at) || 0 } : null;
+        p.doorDm = Array.isArray(p.doorDm) && p.doorDm.length === 2 && p.doorDm.every(has) ? p.doorDm : null;
         p.denied = has(p.denied) ? p.denied : null;
         p.orderKnown = p.orderKnown && typeof p.orderKnown === 'object' ? p.orderKnown : {};
         p.opening = p.opening === 0 ? 0 : 1;
@@ -2247,6 +2248,94 @@
         }
       }
 
+      // ===== 交换独处：门没有关严，她们知道你在外面 =====
+      // say/yield 由先进门的人说，re/near 由另一个人接；n 是对方的名字
+      const DOOR = {
+        lin: {
+          say: n => '林澈的声音很轻，轻得你要屏住呼吸才听得见：“' + n + '，他也这样看过你吗？……就是，看到你忘了自己在做什么。”',
+          re: () => '停了很久。“我学不来怎么讨人喜欢，”林澈说，“我只会记住。他喜欢人家碰他哪里，我都记着，要我……画给你看吗？”',
+          near: n => '椅子响了一声。是林澈，她站起来的时候一定碰倒了什么。“' + n + '，”她抖着声音，却没有停，“我想知道，你尝起来是不是和他说的一样。”',
+          yield: () => '林澈“啊”了一声，短短的，像铅笔忽然折断。然后是衣料摩擦的声音，和她越来越跟不上的呼吸。她说：“别……别停下来问我。”',
+          end: '林澈咬住了什么，大概是自己的手背。可门板太薄了，薄得连她忍着没出声的那一下，你都听见了。',
+          knock: '里面一阵慌乱。林澈的声音贴着门缝传出来，又羞又软：“……你、你都听见了？”顿了顿，“那你，再站近一点。”',
+          open: '林澈来开的门，衬衫扣子错了一颗，不敢抬头，只伸出两根手指，勾住你的袖口，往里拉。',
+          tale: n => '“是' + n + '先靠过来的，”林澈把脸藏在你怀里，过了一会儿，又老老实实地补了一句，“……我没有躲。我心里想的是，你就在门外。”',
+          dm: n => '我今天又碰到' + n + '了，我们谁都没敢看谁。我是不是，有一点学坏了？' },
+        shen: {
+          say: n => '“' + n + '，你也会抖吗？”是沈微在问，“第一次他碰我的时候，我抖得像只落水的小猫，他就停下来等。等到我自己着急了，去拉他。”',
+          re: () => '“哎呀，你别这么看着我，”沈微小声求饶，“你一看我，我就想起他。想起他，我就……你摸，我的脸好烫。”',
+          near: n => '脚步声，很小，走两步停一步。“我可以抱你一下吗？”沈微问。大概是得到了准许，她舒舒服服地叹了口气，又得寸进尺，“' + n + '，那……再下面一点呢？”',
+          yield: () => '沈微咯咯地笑，说痒，笑着笑着就断了气，变成一串细细碎碎的、连她自己也听不懂的话。中间有一句你听清了：“……他就在外面，听得见的。”',
+          end: '沈微叫了一声，自己捂住了，然后又松开手，像是忽然想通了：反正，外面那个人是你。',
+          knock: '沈微“呀”地一声，好像躲进了谁的怀里。过了几秒，门缝里伸出她的小手，胡乱地摸到你，捏了一下，又飞快地缩了回去。',
+          open: '沈微裹着一条毯子把门拉开，头发乱得像刚睡醒，冲你张开手臂：“我们都在说你。你再不进来，我就要说漏嘴了。”',
+          tale: n => '“是我先亲的！”沈微骄傲地宣布，说完才想起要害羞，“' + n + '说我没有这个胆子，我就……嗯，亲了两下。第二下，是替你亲的。”',
+          dm: n => n + '送了我一颗糖，说是封口费。可是我想告诉所有人，怎么办？' },
+        gu: {
+          say: n => '顾言倒了两杯酒，你听得见冰块的声音。“说说看，' + n + '，”她慢条斯理地，“他在你那里，也是那副不肯先开口的样子？……呵。那我就放心了，他对谁都一样坏。”',
+          re: () => '“你问我他好在哪里？”顾言笑了一声，沉默了一下，声音低下去，“他让我输过。只有一次。我到现在，还想再输一次。”',
+          near: n => '高跟鞋一步，一步，停住了。“门外有人在听，”顾言说，声音不大不小，分明是说给你的，“' + n + '，我们别让他白站着。抬头。”',
+          yield: () => '有什么东西被扫到了地上。顾言平时那把又冷又稳的嗓子，裂开了一条缝：“……谁教你的。”她喘了口气，“算了，我知道是谁教的。继续。”',
+          end: '顾言没有出声。你只听见她的指甲，从门板的那一面，慢慢地，慢慢地，划了下来，正好停在你手边。',
+          knock: '里面静了一瞬。“加座收费，”顾言隔着门说，气息还没有喘匀，“旁听，也收费。你欠两笔了。”',
+          open: '门开了一条缝，顾言倚在门边，衬衫的下摆垂在外面，口红没有了。她上下打量你，用一根手指勾住你的领带：“听得，还满意吗？”',
+          tale: n => '“是她先动的，”顾言对着窗玻璃补口红，语气像在读判决书，“我不过是没有反对。”她在玻璃里看见你的表情，合上了盖子，“……好吧。是我让她抬的头。”',
+          dm: n => '跟' + n + '在走廊里碰上，她朝我点了点头。我也点了点头。我这辈子，没有签过比这更暧昧的互不追究协议。' },
+        xu: {
+          say: n => '“采访你一个问题，”许诺压着嗓子，“他，第一次是怎么把你弄到手的？”她等了等，“……' + n + '，你别笑。我是真的想知道，我是不是和你一样好骗。”',
+          re: () => '“无可奉告。”许诺说。过了几秒，自己先憋不住了，“行吧。他会等。你知道对一个只会逃的人来说，有个人站在那儿不追，光是等你，有多要命吗？”',
+          near: n => '“咔嗒”一声，是许诺把录音笔关掉，搁在桌上。“以下内容，不留底，”她说，声音已经近得不像在桌子那边了，“' + n + '，闭眼。我一紧张，就会咬人。”',
+          yield: () => '许诺说了句脏话，后半截忽然没了声音，像是被谁堵了回去。再听见的时候，她的声音已经全哑了：“他肯定……在外面……做笔录。”',
+          end: '许诺把脸埋进了什么软的东西里，喊了一个名字。你听得很清楚，那是你的名字。',
+          knock: '“谁？！”许诺条件反射地喝了一声，紧接着反应过来，隔着门踹了一脚，“……你有病啊！吓死我了！”踹完，又小声说，“别走。”',
+          open: '许诺探出半个脑袋，先看左边，再看右边，然后一把揪住你的衣领，把你拽了进去，门“砰”地关上：“共犯，进来签字。”',
+          tale: n => '“我客观陈述，”许诺板着脸，“是' + n + '先解的扣子。我解的是第二颗。第三颗……”她清了清嗓子，“第三颗的归属，存在争议。”',
+          dm: n => '我和' + n + '对过口供了。版本一共三个，你想听哪一个？真的那个，要当面讲。' },
+        jiang: {
+          say: n => '江晚在里面轻轻哼着什么，哼到一半，停了。“' + n + '，你听过他的呼吸吗？”她问，“在最安静的时候。我把它写进曲子里了，还没有给他听过。”',
+          re: () => '“我以前以为，被人喜欢，就是要一直弹，不能停，”江晚慢慢地说，“后来他把我的手拿下来，放在他身上。他说，不弹，也可以。”',
+          near: n => '“' + n + '，把手给我。”江晚说。接着是很长的一段安静，然后，有人轻轻地倒吸了一口气。江晚笑了：“听，你这里的音，比我高半个调。”',
+          yield: () => '江晚的声音飘了起来，不成曲，也不成句，一会儿高，一会儿低。高上去的时候，她喊“等等”，低下来的时候，她说“不要等”。',
+          end: '两个声音叠在一起，江晚的在上面，又细又亮，拖得很长很长。你站在门外，手心全是汗，像听了一场只卖出一张票的音乐会。',
+          knock: '你敲了两下，里面也敲了两下回来，三长一短，是江晚。她贴着门，气息热热地透过来：“这一段还没有完。你再替我们，打一会儿拍子。”',
+          open: '江晚赤着脚来开门，裙子的带子只系了一边。她没有说话，牵起你的手放在自己心口，让你听那里跳得有多快，然后倒退着，把你一步一步，领了进去。',
+          tale: n => '“她先起的调，我跟的，”江晚趴在你膝上，用手指在你腿上弹给你看，“' + n + '弹到这里，我就弹到这里。后来……”她把脸贴了下来，“后来就分不清，哪一只手是谁的了。”',
+          dm: n => '我把昨天那段写成了二重奏，' + n + '说高声部太害羞了。可是高声部，明明是她。' },
+        su: {
+          say: n => '苏棠的大嗓门压都压不住：“' + n + '，你老实说，他是不是也咬你耳朵？”里面乱了一阵。“脸红什么！来来来，喝一口，喝了就好说了。”',
+          re: () => '“他呀，”苏棠咂咂嘴，“看着斯斯文文，关了灯，啧。”她忽然不笑了，声音也软了，“……可完事了，他会给我倒杯温水。老娘就是栽在那杯水上的。”',
+          near: n => '“光说多没劲，”苏棠说，“我给你学学，他是怎么亲人的啊。先这样，扶住这儿。”一阵很轻的水声。她含含糊糊地问，“' + n + '，像不像？……不像？那再来一次。”',
+          yield: () => '苏棠哈哈大笑，说别挠，别挠那儿，笑到一半猛地抽了口气。“哎哟，行啊你，”她的声音忽然化成了一摊，“真人不露相……再、再往左一点。”',
+          end: '苏棠是一点也不打算替你省着的。隔着一扇门，她把什么都嚷嚷出来了，最后一嗓子又甜又哑，末了还没忘了喊一声：“外头那个，眼馋了吧！”',
+          knock: '“听墙根的来啦！”苏棠乐了，隔着门跟你碰了碰杯子，叮的一声，“干敲有什么用，说句好听的，姐姐考虑考虑给你开。”',
+          open: '门哗地大开，苏棠叉着腰站在门口，领口歪到了一边，一身的酒香。“磨蹭什么呢！”她抓住你的皮带往里带，“给你留了中间的位置。”',
+          tale: n => '“全是我干的，她是被我带坏的，”苏棠一拍胸口，讲义气极了，讲完又凑到你耳边，压低了嗓门，“不过我跟你说，' + n + '后来那股劲儿啊……啧啧，谁带坏谁，还真不好说。”',
+          dm: n => '我给' + n + '调了杯新酒，取名叫“隔墙有耳”。你也有份，过来喝。' },
+        wen: {
+          say: n => '“在这里说的话，不会传出去，”温以宁柔声说，停了一下，“除了门外那一位。”她好像笑了笑，“那么，' + n + '，第一次想到他，是在什么时候？身体的，什么地方？”',
+          re: () => '“轮到我了吗？”温以宁安静了很久，“……我想他的时候，会把发簪拆下来，再重新盘一次。有一天，我盘了十一次。”',
+          near: n => '“语言，到这里就不够用了，”温以宁说。你听见眼镜被折起来，轻轻放在桌上的声音。“' + n + '，我可以吗？”她问得很有礼貌，然后有很久很久，谁都没有再说话。',
+          yield: () => '温以宁还想把那句话说完整：“我现在的感受是……”她试了三次，一次比一次短，最后只剩下一个长长的、完全不讲道理的叹息。',
+          end: '那个从来不提高声音的人，提高了声音。只有一声，很快就被她自己收了回去，可是你知道，她会记得，你也会。',
+          knock: '“请稍等，”温以宁说，声音还是温和的，只是每个字之间，都多了一次呼吸，“我们……正在进行到……很重要的部分。你可以，继续听。”',
+          open: '温以宁打开门，长发披散着，衣领也没有理好，她却一点也没有要遮掩的意思。“我们讨论过了，”她侧过身，让出一条路，“结论是，缺你。”',
+          tale: n => '“客观地说，”温以宁把头靠在你肩上，“是一次很成功的，互相投射。我们都把对方，当成了你。”她闭上眼睛，嘴角弯了起来，“……不过到了后半段，我确实只想着' + n + '。你会介意吗？”',
+          dm: n => n + '今天约了我喝茶。我们聊了一个下午的天气，和半句你。那半句，比一整个下午都长。' },
+        lu: {
+          say: n => '“他有没有跟你说过，”陆昭的声音硬邦邦的，像在盘问，“我左肩怕痒？”隔了两秒，“……没有？”她松了口气，“他很守信。' + n + '，这句，你就当没有听见。”',
+          re: () => '“我不善言辞，”陆昭说。沉默。椅子吱呀响了一下。“我替他挡过门。他替我，解过扣子。”又是沉默，“……后面那件，更难。”',
+          near: n => '两声闷响，是手套落在地上。“' + n + '，我手重，”陆昭说得很慢，“疼就说。”过了一会儿，另一个人笑着说了句什么，她的声音一下子低了八度，“……收到。那我，不轻了。”',
+          yield: () => '陆昭把呼吸压得死死的，你几乎以为里面没有人了。然后床架，或是桌子，发出一声不堪重负的响。她从牙缝里挤出两个字：“再来。”',
+          end: '她忍到了最后一秒。那声低吼闷在喉咙里，沉沉地滚过地板，一直传到你的脚底下。',
+          knock: '你还没有敲第二下，陆昭的声音就到了门边：“口令。”你说了她的名字。里面静了片刻，“……正确。”她没有开门，掌心贴上了门板，正对着你的手，“原地，警戒。”',
+          open: '陆昭把门拉开，制服只剩一只袖子还套着，浑身蒸着热气。她先探身看了看走廊，确认安全，然后伸手，一把将你扛了进去。',
+          tale: n => '“我先动的手，”陆昭站得笔直，一个人把责任全揽了，“与' + n + '无关。”你看着她脖子上那几处红印。她抬手捂住，耳朵全红了，“……她，有一定责任。”',
+          dm: n => '训练时走神三次。' + n + '在场边看着，笑了三次。建议：下次，三人同训。' }
+      };
+      function doorOpen(s) { return s.mode === 'swap' && s.stage === 'during' && !s.hesitant && !s.crossed && !s.stopped && !s.witnesses.length; }
+      // 推门进去，要她们两个都愿意
+      function doorWilling(s) { const a = getChar(s.a), b = getChar(s.b); return (s.ear || 0) >= 1 && shareWill(a, b, 'share') >= 52 && shareWill(b, a, 'share') >= 52; }
+
       function trioOpen(s) { return s.mode === 'share' && s.stage === 'during' && !s.hesitant && !s.crossed && !s.stopped && (s.close || 0) > 0; }
       function playShare(move) {
         const s = state.share;
@@ -2259,7 +2348,7 @@
         } else if (move === 'begin') {
           state.minutes = Math.min(PHASE_LIMIT, state.minutes + 30);
           s.secret = s.secretFor.length > 0; s.stage = 'during';
-          s.text = h ? doubt(h) : s.mode === 'swap' ? '你带上门，把房间留给她们。毛玻璃把两个人晕成一幅没干的水彩，颜色正慢慢流到一起。' : '没有人急着说话。雨声里，三个人慢慢找到了彼此都舒服的距离。';
+          s.text = h ? doubt(h) : s.mode === 'swap' ? '你退出来，' + b.name + '却没有把门关严。她从门缝里看了你一眼：“你可以听。”毛玻璃把两个人晕成一幅没干的水彩。' : '没有人急着说话。雨声里，三个人慢慢找到了彼此都舒服的距离。';
           state.characters.filter(c => c.zone === state.player.zone && !inTalk(c.id)).forEach(witnessShare);
           playTone('ok');
         } else if (move === 'check') {
@@ -2296,6 +2385,28 @@
           s.nested = true; state.minutes = Math.min(PHASE_LIMIT, state.minutes + 10);
           s.text = '谁也没有走。' + TRIO_NEST[a.id] + TRIO_NEST[b.id];
           both.forEach(c => { gainTrust(c, 3); gainDep(c, 3); c.alert = clamp100(c.alert - 6); }); playTone('ok');
+        } else if (move === 'listen') {
+          s.ear = s.ear || 0;
+          if (!doorOpen(s) || s.ear >= 3) return;
+          s.text = s.ear === 0 ? DOOR[a.id].say(b.name) + '\n' + DOOR[b.id].re() : s.ear === 1 ? DOOR[b.id].near(a.name) + '\n' + DOOR[a.id].yield() : DOOR[a.id].end + '\n' + DOOR[b.id].end;
+          s.ear += 1; both.forEach(c => { gainDep(c, 4); checkEvolution(c); }); shiftPair(a.id, b.id, 4);
+          playTone('beat'); vibrate([20, 60, 20]);
+        } else if (move === 'knock') {
+          if (!doorOpen(s) || s.knocked || !s.ear) return;
+          // 更放得开的那个先应你
+          const c = a.dependency >= b.dependency ? a : b;
+          s.knocked = true; s.text = DOOR[c.id].knock; gainDep(c, 7); gainTrust(c, 2); playTone('ok');
+        } else if (move === 'enter') {
+          if (!doorOpen(s) || !doorWilling(s)) return;
+          const c = a.trust >= b.trust ? a : b;
+          s.mode = 'share'; s.close = 1; s.entered = true; s.text = DOOR[c.id].open;
+          both.forEach(x => { gainDep(x, 6); gainTrust(x, 3); checkEvolution(x); });
+          addLog('【交换独处】' + c.name + '开了门，她们让你进去。', 'info'); playTone('beat'); vibrate([20, 60, 20]);
+        } else if (move === 'tale_a' || move === 'tale_b') {
+          const c = move === 'tale_a' ? a : b, o = c === a ? b : a;
+          s.tales = s.tales || [];
+          if (s.stage !== 'after' || !s.ear || s.stopped || s.crossed || s.tales.includes(c.id)) return;
+          s.tales.push(c.id); s.text = DOOR[c.id].tale(o.name); gainTrust(c, 3); gainDep(c, 3); playTone('ok');
         } else if (move === 'stop') {
           s.stopped = true; both.forEach(c => { gainTrust(c, 4); });
           toAfter('你先叫了停。紧绷的气氛松开，两个人都看了你一眼。'); playTone('ok');
@@ -2311,7 +2422,8 @@
           both.forEach(c => { gainTrust(c, 4); });
           toAfter(s.mode === 'swap' ? '门开了。' + b.name + '经过你身边时停了一下：“作为交换，有件事你该知道。”' : '灯光重新调亮，三个人各自整理衣袖，谁也没有先开口。');
           if (s.close) s.text = peakMoment(artTrioOut(a.id, b.id), '灯灭了', trioPeak(a, b)) + s.text;
-          if (s.mode === 'swap') grantIntel(b);
+          if (s.mode === 'swap' && (s.ear || 0) >= 3) s.text = peakMoment(artGlass(a.id, b.id, 4), '灯灭了', '毛玻璃后面的颜色一下子全暗了，只剩雨声，和两个人慢慢平复的呼吸。你的手还贴在门上，门是热的。') + s.text;
+          if (s.mode === 'swap' || s.entered) grantIntel(b);
           playTone('ok');
         } else {
           const cared = move === 'care_both' ? both : move === 'care_a' ? [a] : move === 'care_b' ? [b] : [];
@@ -2324,6 +2436,7 @@
           addRecord('share', 'player', a.id, '与' + a.name + '、' + b.name + '的「' + SHARE_MODES[s.mode] + '」' + (s.crossed ? '（越界）' : s.stopped ? '（中途止步）' : '（双方同意，完成）') + '。');
           shiftPair(a.id, b.id, s.crossed ? -12 : 8);
           if (!s.stopped && !s.crossed) checkJealousy([a.id, b.id]);
+          if (s.ear && !s.stopped && !s.crossed) state.doorDm = [a.id, b.id];
           if (s.close && !s.stopped && !s.crossed) state.afterglow = [...(state.afterglow || []).filter(x => x !== a.id && x !== b.id), a.id, b.id];
           state.share = null; playTone('ok');
         }
@@ -2333,7 +2446,7 @@
       function renderShare() {
         const s = state.share, $ = id => document.getElementById(id), a = getChar(s.a), b = getChar(s.b), h = s.hesitant && getChar(s.hesitant);
         const at = ['ask', 'during', 'after'].indexOf(s.stage);
-        setHero(s.stage !== 'during' || h || s.crossed ? '' : s.mode === 'swap' ? 'glass' : 'trio' + (s.close || 0), () => s.mode === 'swap' ? artGlass(a.id, b.id) : artTrio(a.id, b.id, s.close || 0));
+        setHero(s.stage !== 'during' || h || s.crossed ? '' : s.mode === 'swap' ? 'glass' + (s.ear || 0) : 'trio' + (s.close || 0), () => s.mode === 'swap' ? artGlass(a.id, b.id, s.ear || 0) : artTrio(a.id, b.id, s.close || 0));
         $('negStepper').innerHTML = [0, 1, 2].map(i => '<i class="' + (i === at ? 'now' : i < at ? 'past' : '') + '"></i>').join('');
         $('negStepper').setAttribute('aria-label', ['同意', '进行', '事后'][at] + '阶段');
         $('negDialogueText').textContent = s.text;
@@ -2345,7 +2458,7 @@
           const el = document.createElement('button');
           el.type = 'button'; el.className = 'choice ' + cls;
           el.innerHTML = '<span>' + text + '</span><small>' + sub + '</small>';
-          el.addEventListener('click', () => playShare(move));
+          if (move) el.addEventListener('click', () => playShare(move)); else el.disabled = true;
           stack.appendChild(el);
         };
         if (s.stage === 'ask') {
@@ -2364,9 +2477,17 @@
               if (eyes.length < 2) row('目光', [['先看' + a.name, b.name + '看着', 'eye_a', eyes.includes(a.id)], ['先看' + b.name, a.name + '看着', 'eye_b', eyes.includes(b.id)]]);
               if (!s.pair) row('她们之间', [['让' + a.name + '主动', '对' + b.name, 'pair_a'], ['让' + b.name + '主动', '对' + a.name, 'pair_b']]);
             }
-            if (s.mode === 'share' && (s.close || 0) < 2) add(['再靠近一点', '把灯拧暗一格'][s.close || 0], '+依赖 +信任', '', 'closer'); add('顺其自然，直到结束', s.mode === 'swap' ? '换得情报' : '+信任', 'main', 'finish'); add('就此停下', '+信任', '', 'stop'); }
+            if (s.mode === 'share' && (s.close || 0) < 2) add(['再靠近一点', '把灯拧暗一格'][s.close || 0], '+依赖 +信任', '', 'closer'); 
+            if (doorOpen(s)) {
+              const ear = s.ear || 0;
+              if (ear < 3) add(['靠近门缝，听她们说什么', '继续听', '不走，听到最后'][ear], '+依赖', 'main', 'listen');
+              if (ear) add('推门进去', doorWilling(s) ? '她们愿意' : '有人还不想', '', doorWilling(s) ? 'enter' : null);
+              if (ear && !s.knocked) add('敲两下门', '让她们知道你还在', '', 'knock');
+              add(ear ? '等她们自己开门' : '走开，把时间留给她们', '换得情报', ear < 3 ? '' : 'main', 'finish');
+            } else { add('顺其自然，直到结束', s.mode === 'swap' ? '换得情报' : '+信任', 'main', 'finish'); add('就此停下', '+信任', '', 'stop'); } }
         } else {
           if (s.close && !s.nested && !s.stopped && !s.crossed) add('三个人先别起来', '10 分钟', '', 'nest');
+          if (s.ear && !s.stopped && !s.crossed) [[a, 'tale_a'], [b, 'tale_b']].forEach(([c, m]) => { if (!(s.tales || []).includes(c.id)) add('听' + c.name + '怎么说', '她的那个版本', '', m); });
           add('分别陪两个人说几句', '10 分钟', 'main', 'care_both');
           add('只留下陪' + a.name, b.name + '会介意', '', 'care_a');
           add('只留下陪' + b.name, a.name + '会介意', '', 'care_b');
@@ -4052,8 +4173,9 @@
       }
       function artTrio(a, b, round) { return SVG_OPEN + '300' + SVG_FIT + windowSvg('lit') + trioSvg(a, b, round) + '</svg>'; }
       // 交换独处：你在门外，毛玻璃后两个影子慢慢靠近
-      function artGlass(a, b) {
-        return SVG_OPEN + '300' + SVG_FIT + '<defs><filter id="frost" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter><radialGradient id="gGlow"><stop offset="0" stop-color="#e2b77a"/><stop offset="1" stop-color="#5c3f27"/></radialGradient><clipPath id="gPane"><path d="M100 0h190v244H100z"/></clipPath></defs><rect width="390" height="300" fill="#100d0b"/><path d="M100 0h190v244H100z" fill="url(#gGlow)"/><g clip-path="url(#gPane)"><g filter="url(#frost)">' + pairSvg(a, 90, 44, 3, b) + '</g></g>' +
+      function artGlass(a, b, ear) {
+        const [from, to, tilt] = [[104, 96, 0], [96, 76, 2], [76, 52, 4], [52, 30, 7], [30, 30, 7]][ear || 0], dark = ear === 4;
+        return SVG_OPEN + '300' + SVG_FIT + '<defs><filter id="frost" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter><radialGradient id="gGlow"><stop offset="0" stop-color="#e2b77a"/><stop offset="1" stop-color="#5c3f27"/></radialGradient><clipPath id="gPane"><path d="M100 0h190v244H100z"/></clipPath></defs><rect width="390" height="300" fill="#100d0b"/><path d="M100 0h190v244H100z" fill="url(#gGlow)"/><g clip-path="url(#gPane)"><g filter="url(#frost)">' + pairSvg(a, from, to, tilt, b) + '</g></g>' + (dark ? '<path d="M100 0h190v244H100z" fill="#14100d"><animate attributeName="opacity" from="0" to=".9" dur="1.6s" fill="freeze"/></path>' : '') +
           '<path d="M86 0h14v300H86zM290 0h14v300h-14zM100 244h190v56H100zM192 0h6v244h-6zM100 118h190v5H100z" fill="#1c1410"/><circle cx="278" cy="176" r="5" fill="#cda873"/></svg>';
       }
       function artTrioOut(a, b) { return artLampOut(a, '<g transform="translate(0 40)">' + trioSvg(a, b, 2) + '</g>'); }
@@ -5236,6 +5358,10 @@
         }
         settleCravings();
         (state.afterglow || []).forEach(id => { if (getChar(id) && !openDebts(id).length) pushIncomingDm(id, MORNING[id]); });
+        // 门外那一次之后，两个人各发来一句
+        const pairDm = (state.doorDm || []).map(getChar);
+        if (pairDm.length === 2 && pairDm.every(Boolean)) pairDm.forEach((c, k) => { if (!openDebts(c.id).length && !(state.afterglow || []).includes(c.id)) pushIncomingDm(c.id, DOOR[c.id].dm(pairDm[1 - k].name)); });
+        state.doorDm = null;
         state.afterglow = [];
         settleAlert();
         const endedPhase = phaseIndex();
@@ -5388,7 +5514,7 @@
           third: () => {
             state.characters.filter(c => c.id !== char.id && c.zone === zone && !c.restrained).forEach(o => {
               item('与' + o.name + '，三人相处', '你们三个人一起', '10 分钟', () => proposeShare(char.id, o.id, 'share'));
-              item('与' + o.name + '，交换独处', '让她们单独相处，' + o.name + '用一条情报交换', '10 分钟', () => proposeShare(char.id, o.id, 'swap'));
+              item('与' + o.name + '，交换独处', '她们单独相处，你守在门外；' + o.name + '用一条情报交换', '10 分钟', () => proposeShare(char.id, o.id, 'swap'));
             });
           },
           vow: () => {
