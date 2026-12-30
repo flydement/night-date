@@ -300,9 +300,10 @@
         choiceBox.innerHTML = '';
         evt.choices.forEach(ch => {
           const b = document.createElement('button');
-          const m = ch.label.match(/^(.*?)（(.*)）$/);
+          const label = eventChoiceText(ch.label);
+          const m = label.match(/^(.*?)（(.*)）$/);
           b.type = 'button'; b.className = 'opt';
-          b.innerHTML = '<span>' + (m ? m[1] + '<small>' + m[2] + '</small>' : ch.label) + '</span>';
+          b.innerHTML = '<span>' + (m ? m[1] + '<small>' + m[2] + '</small>' : label) + '</span>';
           b.addEventListener('click', () => { ch.apply(); markAlbum('events', evt.id); if (!state.seenEvents) state.seenEvents = []; state.seenEvents.push(evt.id); state.pendingEvent = null; state.pendingMod = null; confirmNightNext(); });
           choiceBox.appendChild(b);
         });

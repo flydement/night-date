@@ -116,7 +116,7 @@
       };
 
       function privateTalkStage(c) {
-        const d = state.privateTalks[c.id] || {};
+        const d = (state.privateTalks || {})[c.id] || {};
         if (!d.want && c.trust >= 50) return 'want';
         if (d.want && !d.after && bondTier(c.id) >= 1 && c.trust >= 55) return 'after';
         return null;
@@ -133,6 +133,7 @@
         closeSheet('sheetAction');
         showMoment(artPair(charId, stage === 'after' ? 3 : 2), c.name + ' · ' + L.title, L.text, null, true);
         momentOptions(L.opts.map(([label, note, reply, effect]) => [label, note, () => {
+          state.privateTalks = state.privateTalks || {};
           state.privateTalks[charId] = Object.assign({}, state.privateTalks[charId], { [stage]: true });
           gainTrust(c, effect.t || 0); gainDep(c, effect.d || 0); c.alert = clamp100(c.alert + (effect.a || 0));
           if ((effect.t || 0) > 0) addMemory(charId, '和你在独处时谈过「' + L.title + '」');

@@ -22,7 +22,7 @@
           }
         } catch (e) {}
         if (raw) { try { localStorage.setItem(STORAGE_KEY + '_bad', raw); } catch (e) {} }
-        return createInitialState();
+        return normalizeState(createInitialState());
       }
 
       function saveState() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {} }
@@ -190,12 +190,16 @@
         lu: '每晚巡完最后一扇门，我都在门外站一会儿。只有那几分钟不用替谁守着什么。'
       };
 
+      function questNeed(c) {
+        return (100 - c.trust) * 0.5 + c.alert * 0.4 + (c.craving ? 30 : 0) + openDebts(c.id).length * 15 + (c.neglect || 0) * 10;
+      }
       function questOptions() {
         const pool = state.characters.filter(c => !c.restrained);
         if (!pool.length) return [];
+        const ranked = pool.slice().sort((a, b) => questNeed(b) - questNeed(a) || a.id.localeCompare(b.id));
         const offers = [];
         function offer(kind, label, zone) {
-          const c = pool[(phaseIndex() + offers.length) % pool.length];
+          const c = ranked[offers.length % ranked.length];
           offers.push({ kind, label, zone, charId: c.id, done: false });
         }
         const zone = Object.keys(ROOM_CLUES).find(z => !hasClue(z));
@@ -282,14 +286,20 @@
         q.done = true;
         state.questsDone = (state.questsDone || 0) + 1;
         const c = getChar(q.charId);
+        const reward = {
+          clue: { trust: 6, dep: 0, alert: -6, rumor: -12, text: '线索对上了，风声也低了些' },
+          coffee: { trust: 10, dep: 4, alert: -8, rumor: -6, text: '她喝到了还热着的咖啡' },
+          visit: { trust: 12, dep: 2, alert: -10, rumor: -6, text: '她把话说完，松了一口气' },
+          lock: { trust: 8, dep: 6, alert: -8, rumor: -6, text: '门锁上以后，她安心了些' }
+        }[q.kind];
         if (c) {
-          gainTrust(c, 10); c.alert = Math.max(0, c.alert - 10);
+          gainTrust(c, reward.trust); gainDep(c, reward.dep); c.alert = Math.max(0, c.alert + reward.alert);
           addMemory(c.id, '替她完成了「' + q.label + '」');
           pushIncomingDm(c.id, '谢谢你记得这件事。今晚有你在，我安心多了。');
         }
-        bumpRumor(-8);
-        addLog('【委托完成】完成了「' + q.label + '」，风声回落，关系更近一步。', 'info');
-        showToast('委托完成！风声 -8', 'info');
+        bumpRumor(reward.rumor);
+        addLog('【委托完成】完成了「' + q.label + '」：' + reward.text + '。', 'info');
+        showToast('委托完成！风声 ' + reward.rumor, 'info');
         evaluateBadges();
       }
       function pairKey(a, b) { return [a, b].sort().join('+'); }

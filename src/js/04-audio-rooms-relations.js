@@ -181,11 +181,26 @@
         if (!advanceMinutes(d.cost)) return;
         state.togetherKey[action] = phaseIndex();
         const here = state.characters.filter(c => c.zone === state.player.zone && !c.restrained);
-        here.forEach(c => { gainTrust(c, d.trust); gainDep(c, d.dep); c.alert = clamp100(c.alert + d.alert); checkEvolution(c); });
+        const lines = [];
+        let anyDislike = false;
+        here.forEach(c => {
+          const liked = (d.likes || []).includes(c.id), disliked = (d.dislikes || []).includes(c.id);
+          if (liked) {
+            gainTrust(c, d.trust + 2); gainDep(c, d.dep + 1); c.alert = clamp100(c.alert + d.alert - 2);
+            addMemory(c.id, '和你一起做过「' + findActivityLabel(action) + '」');
+          } else if (disliked) {
+            anyDislike = true;
+            c.trust = clamp100(c.trust - 2); c.alert = clamp100(c.alert + 4);
+          } else {
+            gainTrust(c, d.trust); gainDep(c, d.dep); c.alert = clamp100(c.alert + d.alert);
+          }
+          checkEvolution(c);
+          lines.push(liked ? d.liked(c.name) : disliked ? d.disliked(c.name) : d.with(c.name));
+        });
         if (!here.length) bumpRumor(-3);
-        const line = here.length ? d.with(here.map(c => c.name).join('和')) : d.alone;
-        addLog('【' + ROOMS[state.player.zone].name + '】' + line, 'info');
-        playTone('ok'); showToast(line, 'info'); saveState(); renderUI();
+        const line = here.length ? lines.join(' ') : d.alone;
+        addLog('【' + ROOMS[state.player.zone].name + '】' + line, anyDislike ? 'warn' : 'info');
+        playTone(anyDislike ? 'warn' : 'ok'); showToast(line, anyDislike ? 'warn' : 'info'); saveState(); renderUI();
       }
       function handleHotspotSpecial(action) {
         if (action === 'pour_wine') {

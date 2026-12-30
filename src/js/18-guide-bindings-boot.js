@@ -86,6 +86,7 @@
         $('hudModifierBadge').textContent = getMod().label;
         $('viewModeLabel').textContent = state.viewMode === 'cinematic' ? '实景' : '平面图';
         $('toneLabel').textContent = state.intenseTone ? '浓郁' : '克制';
+        $('immersiveLabel').textContent = state.immersive ? '关' : '开';
         $('menuSummary').textContent = dayLabel() + ' · 风声 ' + (state.rumor || 0) + ' · 证物 ' + state.discoveredClues.length + '/' + Object.keys(ROOM_CLUES).length + ' · 委托 ' + (state.questsDone || 0);
         $('calmLabel').textContent = state.calmMode ? '关' : '开';
         $('momentsLabel').textContent = state.momentsOff ? '关' : '开';
@@ -361,6 +362,7 @@
       });
       document.getElementById('btnToggleViewMode').addEventListener('click', () => { state.viewMode = state.viewMode === 'cinematic' ? 'map' : 'cinematic'; saveState(); renderUI(); });
       document.getElementById('btnToggleTone').addEventListener('click', () => { state.intenseTone = !state.intenseTone; showToast(state.intenseTone ? '已切换为「浓郁」氛围模式' : '已切换为「克制」氛围模式', 'info'); saveState(); renderUI(); });
+      document.getElementById('btnToggleImmersive').addEventListener('click', () => { state.immersive = !state.immersive; showToast(state.immersive ? '已隐藏事件选项的具体数值' : '已显示事件选项的具体数值', 'info'); saveState(); renderUI(); });
       document.getElementById('btnQuestCheck').onclick = () => {
         const q = state.quest;
         if (!q || q.done || busy()) return;
