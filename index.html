@@ -693,8 +693,8 @@
           nx: pos.nx, ny: pos.ny, tx: pos.nx, ty: pos.ny, facing: 1, patrolCd: g.patrolCd });
         state.dmThreads[g.id] = { unread: 0, msgs: [], replied: false };
         pushIncomingDm(g.id, g.dm);
+        state.arrival = g.id;
         addLog('【新宾客】' + g.arrive, 'info');
-        showToast(g.name + '来到了老宅', 'info');
       }
 
       function bump(id, d) {
@@ -1027,6 +1027,7 @@
         const ev = p.envy, has = id => (p.characters || []).some(c => c.id === id);
         p.envy = ev && has(ev.id) && has(ev.about) && ev.id !== ev.about && ['sulk', 'tease', 'share'].includes(ev.kind) ? { id: ev.id, about: ev.about, kind: ev.kind, at: Number(ev.at) || 0 } : null;
         p.opening = p.opening === 0 ? 0 : 1;
+        p.arrival = p.phase === 'night' && ASSETS.chars[p.arrival] && has(p.arrival) ? p.arrival : null;
         const iv = p.invite;
         p.invite = iv && ASSETS.chars[iv.id] && (p.characters || []).some(c => c.id === iv.id) && ROOMS[iv.zone] ? { id: iv.id, zone: iv.zone, knock: !!iv.knock, done: !!iv.done, first: !!iv.first } : null;
         p.afterglow = Array.isArray(p.afterglow) ? p.afterglow.filter(x => ASSETS.chars[x]) : [];
@@ -1907,7 +1908,13 @@
         const dst = roomCenter(zoneId, 0);
         state.player.tx = dst.nx; state.player.ty = dst.ny;
         spawnRipple(dst.nx, dst.ny, '#ffffff');
-        const followers = [];
+        const followers = [], date = liveInvite();
+        // 去赴约时，随行的人会留在原处
+        if (date && date.zone === zoneId) {
+          const left = state.characters.filter(c => c.following && !c.restrained && c.id !== date.id);
+          left.forEach(c => { c.following = false; });
+          if (left.length) addLog(left.map(c => c.name).join('、') + '看出你要去见谁，没有跟上来。', 'info');
+        }
         state.characters.forEach((c, idx) => {
           if (c.following && !c.restrained) {
             c.zone = zoneId;
@@ -3060,7 +3067,7 @@
         openingStep(artLampOut('lin', '<g></g>'), '停电了', '你进门还不到一刻钟，整座老宅忽然一片漆黑。有人惊呼，有酒杯落地。\n黑暗里，一个人撞进你怀里，没有道歉，也没有退开。你看不见她的脸，只闻得到她。',
           [...Object.keys(OPENING).map(id => [OPENING[id].scent, '', () => openingNear(id)]), ['跳过开场', '', skipOpening]]);
       }
-      function skipOpening() { stopFuse(); openingOn = false; state.opening = 1; closeSheet('moment'); saveState(); renderUI(); }
+      function skipOpening() { stopFuse(); openingOn = false; state.opening = 1; state.arrival = null; closeSheet('moment'); saveState(); renderUI(); }
       function openingNear(id) {
         openingStep(artPair(id, 1), getChar(id).name, OPENING[id].near, [['把她揽近一点', '她等着你', () => openingClose(id, 'pull')], ['低头问她：“可以吗？”', '由她决定', () => openingClose(id, 'ask')]]);
       }
@@ -3106,16 +3113,86 @@
         openingStep(artPair(id, how === 'hide' ? 3 : 2), { still: '没有被发现', hide: '窗帘后面', keep: '被看见了', late: '光扫过来了' }[how], text, [['继续', '', () => openingLure(id)]]);
       }
       function openingLure(id) {
-        const c = getChar(id), L = OPENING[id];
-        stopFuse(); openingOn = false; state.opening = 1; advanceMinutes(15);
-        state.characters.filter(o => o.id !== id && o.zone === L.zone).forEach(o => { o.zone = 'living'; });
-        c.zone = L.zone; c.tipZone = null;
-        state.invite = { id, zone: L.zone, knock: false, done: false, first: true }; state.lastInvite = id;
-        addMemory(id, '停电的时候，她撞进了你怀里。');
-        addLog('停电的那几分钟，' + c.name + '在你怀里。她约你去' + ROOMS[L.zone].name + '。', 'info');
+        const c = getChar(id);
+        inviteFirst(id, '灯亮了', '客厅里的人都眯起眼睛，互相笑着说没事。' + c.name + '已经站到了三步之外，像什么也没有发生过。\n' + OPENING[id].lure, '停电的时候，她撞进了你怀里。', '停电的那几分钟，' + c.name + '在你怀里。她约你去' + ROOMS[OPENING[id].zone].name + '。');
+      }
+      // 初遇的收尾：她约你去一个地方，去不去由你
+      function inviteFirst(id, title, text, note, log) {
+        const c = getChar(id), zone = firstMeet(id).zone;
+        stopFuse(); openingOn = false; state.opening = 1; state.arrival = null; advanceMinutes(15);
+        state.characters.filter(o => o.id !== id && o.zone === zone && !o.restrained && !o.following).forEach(o => { o.zone = 'living'; });
+        c.zone = zone; c.tipZone = null; state.dmThreads[id].unread = 0;
+        state.invite = { id, zone, knock: false, done: false, first: true }; state.lastInvite = id;
+        addMemory(id, note); addLog(log, 'info');
         saveState(); renderUI();
-        openingStep(artPair(id, 1), '灯亮了', '客厅里的人都眯起眼睛，互相笑着说没事。' + c.name + '已经站到了三步之外，像什么也没有发生过。\n' + L.lure,
-          [['去找她', '5 分钟', () => { closeSheet('moment'); movePlayerTo(L.zone); }], ['先等一等', '她会等到今晚结束', () => closeSheet('moment')]]);
+        openingStep(artPair(id, 1), title, text, [['去找她', '5 分钟', () => { closeSheet('moment'); movePlayerTo(zone); }], ['先等一等', '她会等到今晚结束', () => closeSheet('moment')]]);
+      }
+
+      // ===== 后四位的登场：每人一段初遇。选项依次为：文字、提示、结果、信任、依赖 =====
+      const ARRIVAL = {
+        jiang: { title: '雨里来的琴师', zone: 'music', note: '那晚她淋着雨来，你替她暖过手。',
+          open: '大门被推开的时候，风把雨一起卷了进来。江晚站在门厅里，从头发到裙摆全在滴水，怀里的琴谱却是干的：她脱下外套裹着它，自己淋了一路。\n“我可以马上开始弹，”她嘴唇冻得发白，“给我一分钟就好。”',
+          first: [['拿毛巾，替她擦头发', '+信任', '她站着不动，让你一缕一缕地擦。水顺着她的脖子往下淌，流进你看不见的地方。她闭上眼，很轻地说：“平时，都是我替别人做这些。”', 6, 2],
+            ['脱下外套，把她裹进来', '+依赖', '外套不够大，要裹住她，就只能连你自己一起。湿透的裙子贴上来，先是冰的，然后一点一点，变成了她的温度。她没有说谢谢，只是把手臂也伸了进来。', 2, 6],
+            ['握住她的手，先替她暖着', '+信任 +依赖', '十根手指冷得像琴键。你把它们拢到唇边呵气，呵到第三口，她的指尖动了动，碰了碰你的嘴唇，像在试一个没听过的音。', 4, 4]],
+          turn: '后来她坐到琴前，弹了两个小节就停了。“不行，还没有暖过来。”她抬头看你，睫毛上还有水，“……你能不能，再帮我暖一会儿？”',
+          second: [['把她的手贴在自己颈侧', '+信任', '她的掌心贴住你的脉搏，先是一颤，然后不肯走了。“好快，”她说，“这是今晚我听到的，最好听的节奏。”', 6, 2],
+            ['让她把手伸进你的衬衫里', '+依赖', '她犹豫了一下，还是伸了进来。你被冰得倒吸一口气，她慌忙要缩回去，你按住了她。慢慢地，那双手开始自己往上走，一个音，一个音，走得很稳。', 2, 7]],
+          lure: '她终于弹完了整首曲子，客厅里的人都在鼓掌。她没有看他们，收琴谱的时候，把最后一页留在了你手边。上面没有音符，只有一行小字：“琴房。门可以从里面锁。”',
+          wait: '琴房里没有开灯，雨声替她打着拍子。江晚换了一条干的裙子，头发还是湿的，披在一边肩上。“我刚才弹错了七个地方，”她说，“都是在想你的时候。”',
+          start: '她拉过你的手，放在自己心口。“已经不冷了。”她说着，又往你这边靠了靠，“可是我还想要你帮我暖着。行吗？”' },
+        su: { title: '没有酒标的酒', zone: 'basement', note: '天台那晚，你们赌过三句话。',
+          open: '天台的雨刚小下去。苏棠坐在矮墙上，脚边两瓶没有酒标的红酒，看见你就招手：“来得正好，缺个对手。”\n“我说三句话，一句是假的。猜对了，我脱一样东西；猜错了，你喝。”她竖起三根手指，“我从不挑食。我怕打雷。我第一眼就看上你了。”',
+          first: [['“你从不挑食，这句是假的。”', '猜第一句', '“错。”她摇摇手指，“好的坏的，我都得先尝一口。”她自己含了一口酒，托起你的下巴喂了过来，“罚你喝我的。”', 2, 6],
+            ['“你不怕打雷。”', '猜第二句', '“啧。”她踢掉一只高跟鞋，鞋子骨碌碌滚到你脚边，“对了。我啊，什么都不怕。”她把光着的那只脚，搭在了你的鞋面上。', 5, 4],
+            ['“你没有一眼就看上我。”', '猜第三句', '“错啦。”她把酒瓶递到你唇边，看着你喝下去，又用拇指抹掉你嘴角那一滴，放进自己嘴里，“偏偏那句最真。”', 4, 4]],
+          turn: '轮到你出题。她听完你的三句话，想都没想就猜错了，错得理直气壮。“愿赌服输，”她摊开手，“不过酒只剩半瓶了。你说，罚什么？”',
+          second: [['“罚你抱我一会儿。”', '+信任', '她倒真的抱过来了，软的，热的，带着酒香。抱了很久，她才闷闷地嘀咕：“……这算罚吗？你也太不会做生意了。”', 6, 2],
+            ['“罚你，再脱一样。”', '+依赖', '她挑了挑眉，反手摘下一只耳环，放进你掌心。“急什么，”她合上你的手指，“一样一样来。这一只你先押着，另一只，得换个地方拿。”', 2, 7]],
+          lure: '雨又大了起来。她拎起剩下的半瓶酒跳下矮墙，走到楼梯口又回头：“楼下酒窖里，有一瓶我藏了十年，谁都没给喝过。”她冲你晃了晃钥匙，“地下室。来晚了，我可就一个人开了。”',
+          wait: '酒窖只亮了一盏灯。苏棠靠在酒架上，外套不知道丢到哪里去了，那瓶酒还好好地封着。“没舍得先开，”她说，“这种东西，得两个人看着它醒。”',
+          start: '她把酒放到一边，勾住你的衣领，把你拉到酒架之间。“醒酒要半个小时。”她额头抵着你的，眼睛亮得像刚点着，“这半个小时，你打算拿我怎么办？”' },
+        wen: { title: '她先写下了答案', zone: 'room_wen', note: '第一次见面，她就写下了对你的预测。',
+          open: '书房里，温以宁合上笔记本，把一张折好的纸推到桌子中央。“我们刚认识，”她说，“所以我提前写了一个预测，关于你接下来会做什么。”她双手交叠，神情很平静，“你可以随意。一会儿，我们再打开它。”',
+          first: [['绕过桌子，坐到她身边', '+依赖', '她的目光一直跟着你，跟到身侧，近得能看清她眼尾很淡的一道细纹。“比我预计的早了四分钟，”她说。她没有挪开椅子。', 2, 6],
+            ['什么也不做，看她怎么办', '+信任', '一分钟，两分钟。先动的是她。她抬手，把一缕并没有散下来的头发别到耳后，然后意识到自己做了什么，轻轻地“啊”了一声。', 6, 3],
+            ['伸手去拿那张纸', '+信任 +依赖', '她按住了纸，也就按住了你的手。“还不到时候。”她说。她的手心是热的，和她的声音一点也不一样。', 4, 4]],
+          turn: '“可以打开了。”她终于说。纸上只有一行字，笔迹工整：“这个人，会先等我允许。”\n她看着你读完，摘下眼镜，放在纸上：“现在，我允许了。”',
+          second: [['吻她', '+依赖', '她回应得很慢，很认真，像在读一段不想跳过的文字。分开的时候，她的唇还停在很近的地方：“……这一条，我没有写。”', 3, 7],
+            ['吻她的手背，然后停下', '+信任', '她低头看着那一处，很久没有说话。“你在让我自己走过来，”她说，“真是……很高明。”她的耳后慢慢地红了。', 7, 3]],
+          lure: '她重新戴上眼镜，把那张纸撕成两半，一半收进自己的口袋，一半放进你的。走到门口，她才回过头：“静思茶室，是我的房间。我晚上通常不见人。”停了停，“今晚例外。”',
+          wait: '茶是温的，茶杯却只有一只。温以宁跪坐在矮桌旁，发簪已经取了下来，搁在手边。“我想过要不要准备两只，”她说，“后来觉得，那样太像会客了。”',
+          start: '她把那半张纸拿出来，背面多了一行新写的字。她没有给你看，只是把它压在茶杯底下，然后倾身过来：“这一次的预测，我们不打开。做就是了。”' },
+        lu: { title: '搜身', zone: 'room_lu', note: '她上任的第一晚，先搜了你的身。',
+          open: '新来的安保顾问把你拦在了走廊口。陆昭戴着黑手套，看人的眼神像在量一把剑的长短。\n“屋主的规定，从今晚起，每个人都要查。”她朝墙边抬了抬下巴，“手举起来。不愿意，可以说。”',
+          first: [['把手举起来', '+信任', '她的手从肩头开始，沿着手臂、肋侧、腰，一路往下，专业，利落，没有多停一秒。只是查到腰后的时候，她停了两秒。“……干净。”她说，声音比刚才低。', 6, 3],
+            ['“我自己来。”解开外套给她看', '+依赖', '你一颗一颗地解，解得很慢。她没有催，也没有移开眼睛。解到最后一颗，她才发觉自己忘了眨眼。“可以了。”她清了清嗓子，“……很配合。”', 2, 7],
+            ['“那谁来查你？”', '+信任 +依赖', '她显然没有被人这样问过。她看了你几秒，把手套一只一只摘下来，塞进你手里，然后转过身，自己把双手撑在了墙上。“查。”她说。', 5, 5]],
+          turn: '查完了，她却没有让开路。走廊很窄，她的手臂撑在你身侧，近得能闻到皮革和雨的气味。“还有一个问题，”她说，“你看见我的时候，心跳快了。为什么？”',
+          second: [['拉过她的手，按在自己心口', '+依赖', '她的掌心很硬，有常年握剑磨出的茧。她感觉着那里的起伏，脸上没有表情，手指却一点一点收紧了。“……收到。”她说。', 3, 7],
+            ['“你的，为什么也快了？”', '+信任', '她怔住，低头看了看自己，像是刚刚接到一份出乎意料的报告。“没有的事。”她说。可她没有后退，你也没有。', 7, 3]],
+          lure: '楼梯上传来说话声。她退开一步，转眼又是那副滴水不漏的样子，只在擦肩而过时，往你手里塞了一把钥匙。“我的值房，”她目视前方，“门锁是全楼最好的。我亲自换的。”',
+          wait: '值房里只有一张窄床、一盏灯、一排钥匙。陆昭脱了制服外套，正在擦手，看见你，把毛巾叠得整整齐齐，放下。“你来了。”她说，“我给了你钥匙，却没有算过，你不来的话，我该怎么办。”',
+          start: '她当着你的面锁上门，把钥匙放回你手里。“门，我来锁，”她说，“钥匙归你。你随时可以走。”她垂下眼，呼吸终于乱了，“……别走。”' }
+      };
+      function firstMeet(id) { return OPENING[id] || ARRIVAL[id]; }
+      function startArrival() {
+        const id = state.arrival, L = ARRIVAL[id];
+        if (!L || !getChar(id) || state.phase !== 'night' || busy()) return;
+        openingOn = true;
+        openingStep(artPair(id, 1), L.title, L.open, [...L.first.map((x, k) => [x[0], x[1], () => arrivalPick(id, 'first', k)]), ['改天再认识她', '', skipOpening]]);
+      }
+      function arrivalPick(id, part, k) {
+        const c = getChar(id), L = ARRIVAL[id], x = L[part][k];
+        if (part === 'first') {
+          // 新的一晚，从她出现的地方开始；随行的人跟着你
+          const at = GUESTS.find(g => g.id === id).zone;
+          state.player.zone = at; c.zone = at;
+          state.characters.filter(o => o.following && !o.restrained).forEach(o => { o.zone = at; });
+        }
+        gainTrust(c, x[3]); gainDep(c, x[4]); c.alert = Math.min(c.alert, 40);
+        playTone('beat'); vibrate([20, 60, 20]);
+        openingStep(artPair(id, part === 'first' ? 1 : 2), c.name, x[2], [['继续', '', part === 'first' ? () => openingStep(artPair(id, 2), c.name, L.turn, L.second.map((y, j) => [y[0], y[1], () => arrivalPick(id, 'second', j)])) : () => inviteFirst(id, L.title, L.lure, L.note, c.name + '约你去' + ROOMS[L.zone].name + '。')]]);
       }
 
       // ===== 她们之间的醋意：赌气、当面撩你、干脆提出三个人 =====
@@ -3335,6 +3412,7 @@
           if (c && !c.restrained) { pushIncomingDm(c.id, INVITE[c.id].miss); c.trust = clamp100(c.trust - 2); addLog(c.name + '等了你很久，后来自己回去了。', 'info'); }
           return;
         }
+        if (state.arrival) return;
         const list = state.characters.filter(inviteReady), fresh = list.filter(c => c.id !== state.lastInvite), pool = fresh.length ? fresh : list;
         if (!pool.length || Math.random() > 0.65) return;
         const c = pool[Math.floor(Math.random() * pool.length) % pool.length], knock = state.phase === 'night' && state.player.zone !== 'room_player' && Math.random() < 0.4;
@@ -3358,7 +3436,7 @@
         if (!v.knock && c.zone !== v.zone) return;
         if (inviteBlocked(v)) { showToast(c.name + '看了一眼旁边的人，没有说话', 'info'); return; }
         closeSheet('sheetAction');
-        showMoment(v.knock ? artDoor() : artPair(c.id, 1), c.name + (v.knock ? '来敲门了' : '在等你'), v.knock ? INVITE[c.id].door : v.first ? OPENING[c.id].wait : INVITE[c.id].wait, null, true);
+        showMoment(v.knock ? artDoor() : artPair(c.id, 1), c.name + (v.knock ? '来敲门了' : '在等你'), v.knock ? INVITE[c.id].door : v.first ? firstMeet(c.id).wait : INVITE[c.id].wait, null, true);
         momentOptions([[v.knock ? '让她进来' : '走过去', '15 分钟', () => acceptInvite(true)], ['什么也不做，抱着她', '20 分钟', () => acceptInvite(false)]]);
       }
       function acceptInvite(stay) {
@@ -3373,7 +3451,7 @@
           saveState(); renderUI(); showMoment(artPair(c.id, 3), c.name, INVITE[c.id].rest, null, true); return;
         }
         addLog('这一次，是' + c.name + '先来找你的。', 'info');
-        openedByHer(c, { dialogue: v.first ? OPENING[c.id].start : BOND[c.id].meet[Math.max(1, bondTier(c.id)) - 1] });
+        openedByHer(c, { dialogue: v.first ? firstMeet(c.id).start : BOND[c.id].meet[Math.max(1, bondTier(c.id)) - 1] });
       }
       function declineInvite() {
         const v = liveInvite(); if (!v) return;
@@ -4786,6 +4864,7 @@
         pendingNextPhase = null;
         document.getElementById('nightReportModal').classList.add('hidden');
         updateRainAcoustics(); playTone('ok'); saveState(); renderUI();
+        startArrival();
         if (nextPhase === 'day' && nextNight >= 6 && !state.dawnEnded) {
           state.dawnEnded = true;
           evaluateBadges();
@@ -5893,7 +5972,7 @@
       document.getElementById('ageGateImg').src = ASSETS.scenes.living;
       requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById('appShell').classList.add('ready')));
       if (!ageOk) document.getElementById('ageGateModal').classList.remove('hidden');
-      else startOpening();
+      else { startOpening(); startArrival(); }
       document.getElementById('btnConfirmAge').addEventListener('click', () => {
         try { localStorage.setItem(AGE_KEY, '1'); } catch (e) {}
         document.getElementById('ageGateModal').classList.add('hidden');
