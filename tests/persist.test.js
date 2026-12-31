@@ -34,6 +34,9 @@ for (const [name, setup] of Object.entries(CASES)) {
       t.saveState();
       return { night: s.night, minutes: s.minutes, chance: JSON.stringify(s.chance || null) };
     }, setup.toString());
+    // 先确认存档已写入，再给浏览器一点时间落盘：刚启动的浏览器在写入后立刻刷新，偶尔会读到写入前的值
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('night_date_v1_0')).minutes), before.minutes);
+    await page.waitForTimeout(300);
     await page.reload();
     await page.waitForTimeout(600);
     const r = await page.evaluate(() => {
