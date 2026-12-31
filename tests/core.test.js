@@ -313,3 +313,67 @@ test('从委托栏前往未锁房间并反锁，刷新后只结算一次', async
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('人物面板可请离旁人，保留已选择的条件并即时更新独处选项', async () => {
+  const { context, page, errors } = await freshPage();
+  await page.click('[data-open-char="lin"]');
+  await page.click('#sheetCondGrid button:first-child');
+  assert.match(await page.textContent('#sheetGuests'), /客厅.*顾言/);
+  await page.click('#sheetGuests [data-dismiss-guest="gu"]');
+  assert.match(await page.textContent('#sheetGuests'), /没有其他人在场/);
+  assert.equal(await page.getAttribute('#sheetCondGrid button:first-child', 'aria-pressed'), 'true');
+  assert.equal(await page.locator('#sheetGuests button').count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('交流中请离旁人，保留谈话、门锁和目击记录，刷新后仍有效', async () => {
+  const { context, page, errors } = await freshPage();
+  await page.evaluate(() => {
+    const t = window.__test, s = t.st();
+    s.player.zone = 'study';
+    for (const c of s.characters) c.zone = 'study';
+    t.getChar('gu').following = true;
+    t.getChar('xu').restrained = true;
+    s.lockedRooms.study = true;
+    t.startNegotiation('lin', [], false, false);
+    s.negotiation.witnesses = ['顾言'];
+    t.renderUI();
+  });
+  const panel = page.locator('#talkGuests');
+  assert.match(await panel.textContent(), /书房.*已反锁.*另有 3 人/);
+  assert.equal(await panel.locator('[data-dismiss-guest="lin"]').count(), 0);
+  assert.equal(await panel.locator('[data-dismiss-guest="xu"]').isDisabled(), true);
+  await panel.locator('[data-dismiss-guest="gu"]').click();
+  await page.reload();
+  assert.match(await panel.textContent(), /另有 2 人/);
+  assert.doesNotMatch(await panel.textContent(), /顾言/);
+  const data = await page.evaluate(() => {
+    const t = window.__test, s = t.st(), gu = t.getChar('gu');
+    gu.patrolCd = 0; s.patrolDebt = 10;
+    t.stepNpcPatrol(1);
+    return [s.negotiation.targetId, s.negotiation.witnesses, s.lockedRooms.study, gu.following, gu.zone, gu.patrolCd];
+  });
+  assert.deepEqual(data, ['lin', ['顾言'], true, false, 'living', 0]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('多人交流只显示旁人，明确提示婉拒邀约后再请离', async () => {
+  const { context, page, errors } = await freshPage();
+  await page.evaluate(() => {
+    const t = window.__test, s = t.st();
+    s.patrolPaused = true;
+    for (const id of ['lin', 'shen', 'gu']) Object.assign(t.getChar(id), { zone: 'living', trust: 95, alert: 0 });
+    s.invite = { id: 'gu', zone: 'living', knock: false, done: false };
+    t.proposeShare('lin', 'shen', 'share');
+  });
+  const button = page.locator('#talkGuests button');
+  assert.equal(await button.count(), 1);
+  assert.match(await button.textContent(), /顾言.*婉拒邀约并请离/);
+  await button.click();
+  assert.match(await page.textContent('#talkGuests'), /没有其他人在场/);
+  assert.equal(await page.evaluate(() => window.__test.st().invite.done), true);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

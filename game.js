@@ -1630,7 +1630,7 @@
         const zoneIds = PUBLIC_ROOM_IDS;
         state.characters.forEach((c, idx) => {
           if (c.restrained || c.following || (c.standing === 'stay' && !c.tipZone)) return;
-          if (inTalk(c.id) || (liveChat() && state.chat.id === c.id)) return;
+          if (inTalk(c.id) || excusedFromTalk(c.id) || (liveChat() && state.chat.id === c.id)) return;
           const inv = liveInvite();
           if (inv && inv.id === c.id && !inv.knock) return;
           const env = liveEnvy();
@@ -4976,7 +4976,7 @@
         const n = state.negotiation;
         if (!n || !willing(n) || n.scare || n.witnesses.length || state.patrolPaused || (n.scares || 0) >= 2) return;
         if (Math.random() * 100 >= Math.min(65, 15 + computeExposure(state.player.zone) * 0.6)) return;
-        const pool = state.characters.filter(c => c.zone !== state.player.zone && !c.restrained && !c.following && c.standing !== 'stay' && c.standing !== 'avoid');
+        const pool = state.characters.filter(c => c.zone !== state.player.zone && !excusedFromTalk(c.id) && !c.restrained && !c.following && c.standing !== 'stay' && c.standing !== 'avoid');
         if (!pool.length) return;
         const feared = n.conditions.includes('hide') && pool.find(c => c.id === CHAR_TERMS[n.targetId].hideFrom);
         const who = feared && Math.random() < 0.5 ? feared : pool[Math.floor(Math.random() * pool.length)];
@@ -5081,7 +5081,7 @@
         const key = state.night + state.phase, zone = state.player.zone;
         if (state.guTipKey === key || Math.random() >= 0.3) return;
         const pool = state.characters.filter(c => c.id !== 'gu' && !c.restrained && !c.following && c.zone !== zone &&
-          !inTalk(c.id) && !(c.traitKey === 'risk_averse' && zone === 'rooftop'));
+          !inTalk(c.id) && !excusedFromTalk(c.id) && !(c.traitKey === 'risk_averse' && zone === 'rooftop'));
         if (!pool.length) return;
         const to = pool[Math.floor(Math.random() * pool.length)];
         state.guTipKey = key;
@@ -7044,24 +7044,93 @@
         };
         levChk.onchange = render;
 
-        // 需要你先回应的事，放在最上面
-        urgent.innerHTML = '';
-        if (char.restrained && zone === 'basement') item('解除限制', '她仍被束缚着', '松开', () => toggleRestraint(char.id), { to: urgent });
-        if (liveEnvy() && state.envy.id === char.id && char.zone === zone) item('她在吃醋', '因为你和' + getChar(state.envy.about).name, '去她身边', meetEnvy, { to: urgent });
-        if (canCue(char)) item('给她一个眼神', '当着' + others(char).map(o => o.name).join('、') + '的面，只有她懂', '10 分钟', () => giveCue(char.id), { to: urgent });
-        if (vowReady(char) && dueCheck(char)) item('检查她有没有做到', '「' + STANDING[char.standing].title + '」' + (others(char).length ? '，要等只剩你们两个' : ''), others(char).length ? '还有别人' : '15 分钟', others(char).length ? null : () => checkVow(char.id), { to: urgent });
-        if (char.craving) item('陪她一会儿', '她在等你回应，两次落空她会自己离开', '20 分钟', () => comfortChar(char.id), { to: urgent });
-        if (dreamReady(char)) item('听她说一个梦', '她好像记得你' + (alone(char) ? '' : '，要等只剩你们两个'), alone(char) ? '15 分钟' : '还有别人', alone(char) ? () => hearDream(char.id) : null, { to: urgent });
-        if (soreReady(char)) item('她在怕你', '她不记得为什么' + (alone(char) ? '' : '，要等只剩你们两个'), alone(char) ? '20 分钟' : '还有别人', alone(char) ? () => meetSore(char.id) : null, { to: urgent });
-        if (storyReady(char)) {
-          const alone = !state.characters.some(o => o.id !== char.id && o.zone === zone);
-          item('听她说', '「' + STORIES[char.id][storyOf(char).step].title + '」' + (alone ? '' : '，要等只剩你们两个'), alone ? '20 分钟' : '还有别人', alone ? () => openStory(char.id) : null, { to: urgent });
-        }
-        const debts = openDebts(char.id);
-        if (debts.length) item('偿还债务', debts[0].summary.replace(/^条件债务：/, ''), '20 分钟', () => repayDebt(char.id), { to: urgent });
-        render();
+        const refreshSheet = () => {
+          renderRoomGuests(document.getElementById('sheetGuests'), char.id, refreshSheet);
+          if (tab === 'third' && !others(char).some(c => !c.restrained)) tab = 'together';
+          // 需要你先回应的事，放在最上面
+          urgent.innerHTML = '';
+          if (char.restrained && zone === 'basement') item('解除限制', '她仍被束缚着', '松开', () => toggleRestraint(char.id), { to: urgent });
+          if (liveEnvy() && state.envy.id === char.id && char.zone === zone) item('她在吃醋', '因为你和' + getChar(state.envy.about).name, '去她身边', meetEnvy, { to: urgent });
+          if (canCue(char)) item('给她一个眼神', '当着' + others(char).map(o => o.name).join('、') + '的面，只有她懂', '10 分钟', () => giveCue(char.id), { to: urgent });
+          if (vowReady(char) && dueCheck(char)) item('检查她有没有做到', '「' + STANDING[char.standing].title + '」' + (others(char).length ? '，要等只剩你们两个' : ''), others(char).length ? '还有别人' : '15 分钟', others(char).length ? null : () => checkVow(char.id), { to: urgent });
+          if (char.craving) item('陪她一会儿', '她在等你回应，两次落空她会自己离开', '20 分钟', () => comfortChar(char.id), { to: urgent });
+          if (dreamReady(char)) item('听她说一个梦', '她好像记得你' + (alone(char) ? '' : '，要等只剩你们两个'), alone(char) ? '15 分钟' : '还有别人', alone(char) ? () => hearDream(char.id) : null, { to: urgent });
+          if (soreReady(char)) item('她在怕你', '她不记得为什么' + (alone(char) ? '' : '，要等只剩你们两个'), alone(char) ? '20 分钟' : '还有别人', alone(char) ? () => meetSore(char.id) : null, { to: urgent });
+          if (storyReady(char)) {
+            const alone = !state.characters.some(o => o.id !== char.id && o.zone === zone);
+            item('听她说', '「' + STORIES[char.id][storyOf(char).step].title + '」' + (alone ? '' : '，要等只剩你们两个'), alone ? '20 分钟' : '还有别人', alone ? () => openStory(char.id) : null, { to: urgent });
+          }
+          const debts = openDebts(char.id);
+          if (debts.length) item('偿还债务', debts[0].summary.replace(/^条件债务：/, ''), '20 分钟', () => repayDebt(char.id), { to: urgent });
+          render();
+        };
+        refreshSheet();
 
         openSheet('sheetAction');
+      }
+      // 在场名单按实时位置计算，与已经发生的目击记录分开。
+      function roomGuests(selectedId) {
+        return state.characters.filter(c => c.zone === state.player.zone && c.id !== selectedId && !inTalk(c.id));
+      }
+
+      function stayReason(c) {
+        if (c.restrained) return '行动受限';
+        if (state.negotiation?.scare) return '先应对门外动静';
+        return '';
+      }
+
+      function waitingForVisit(c) {
+        const invite = liveInvite();
+        return invite && invite.id === c.id && !invite.knock;
+      }
+
+      function excusedFromTalk(id) {
+        const talk = state.negotiation || state.share || state.orders;
+        return !!talk?.excused?.includes(id);
+      }
+
+      function askGuestToLeave(id, selectedId) {
+        const c = roomGuests(selectedId).find(guest => guest.id === id);
+        if (!c || stayReason(c)) return;
+        const zone = state.player.zone;
+        const dest = ['living', 'garden', 'kitchen'].find(z => z !== zone && !state.lockedRooms[z]);
+        if (!dest) { showToast('暂时没有可以去的房间', 'warn'); return; }
+        const talk = state.negotiation || state.share || state.orders;
+        if (talk && !excusedFromTalk(id)) talk.excused = [...(talk.excused || []), id];
+        if (waitingForVisit(c)) declineInvite();
+        c.following = false;
+        c.tipZone = null;
+        c.zone = dest;
+        const pos = roomCenter(dest, state.characters.indexOf(c) + 1);
+        c.tx = pos.nx; c.ty = pos.ny;
+        c.patrolCd = 12;
+        const line = c.name + '去了' + ROOMS[dest].name + (state.lockedRooms[zone] ? '，门已重新反锁' : '');
+        addLog('【请离】' + line + '。', 'info');
+        saveState();
+        renderUI();
+        showToast(line, 'info');
+      }
+
+      function renderRoomGuests(box, selectedId, refreshSheet) {
+        const guests = roomGuests(selectedId);
+        const zone = state.player.zone;
+        const status = ROOMS[zone].name + (state.lockedRooms[zone] ? ' · 已反锁' : '') +
+          (guests.length ? ' · 另有 ' + guests.length + ' 人在场' : ' · 没有其他人在场');
+        box.replaceChildren();
+        box.appendChild(document.createElement('span')).textContent = status;
+        for (const c of guests) {
+          const reason = stayReason(c);
+          const btn = box.appendChild(document.createElement('button'));
+          btn.type = 'button';
+          btn.dataset.dismissGuest = c.id;
+          btn.disabled = !!reason;
+          const actions = [waitingForVisit(c) && '婉拒邀约', c.following && '结束跟随', '请离'];
+          btn.textContent = c.name + ' · ' + (reason || actions.filter(Boolean).join('并'));
+          btn.addEventListener('click', () => {
+            askGuestToLeave(c.id, selectedId);
+            if (refreshSheet) refreshSheet();
+          });
+        }
       }
       // ===== 2D CANVAS RENDER LOOP =====
       function resizeCanvas() {
@@ -7872,6 +7941,7 @@
         renderHeldItems();
 
         $('negotiationPanel').classList.toggle('hidden', !talking);
+        if (talking) renderRoomGuests($('talkGuests'));
         if (n) renderNegotiation();
         else if (talking) { if (s) renderShare(); else renderOrders(); $('btnNegQuickLock').classList.toggle('hidden', !(r.lockable && !state.lockedRooms[r.id])); }
 

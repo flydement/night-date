@@ -143,6 +143,9 @@
     /* 谈话 */
     .steps { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 5px; margin: 10px 0 18px; }
     .steps i { height: 2px; background: var(--line); } .steps .past { background: rgba(205, 168, 115, .4); } .steps .now { background: var(--brass); }
+    .room-guests { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: calc(13px * var(--fs)); color: var(--soft); }
+    .room-guests button { min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 4px; color: var(--brass); }
+    .room-guests button:disabled { color: var(--faint); }
     #negDialogueText { min-height: 58px; font: calc(17px * var(--fs))/1.75 var(--serif); white-space: pre-line; }
     #negCondChips { margin: 8px 0 0; font-size: calc(12px * var(--fs)); color: var(--faint); } #negCondChips span { margin-right: 14px; white-space: nowrap; }
     #negCondChips .open { color: var(--brass); } #negCondChips .kept { color: var(--soft); } #negCondChips .broken { color: var(--rose); text-decoration: line-through; }

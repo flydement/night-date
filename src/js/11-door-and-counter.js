@@ -8,7 +8,7 @@
         const n = state.negotiation;
         if (!n || !willing(n) || n.scare || n.witnesses.length || state.patrolPaused || (n.scares || 0) >= 2) return;
         if (Math.random() * 100 >= Math.min(65, 15 + computeExposure(state.player.zone) * 0.6)) return;
-        const pool = state.characters.filter(c => c.zone !== state.player.zone && !c.restrained && !c.following && c.standing !== 'stay' && c.standing !== 'avoid');
+        const pool = state.characters.filter(c => c.zone !== state.player.zone && !excusedFromTalk(c.id) && !c.restrained && !c.following && c.standing !== 'stay' && c.standing !== 'avoid');
         if (!pool.length) return;
         const feared = n.conditions.includes('hide') && pool.find(c => c.id === CHAR_TERMS[n.targetId].hideFrom);
         const who = feared && Math.random() < 0.5 ? feared : pool[Math.floor(Math.random() * pool.length)];
@@ -113,7 +113,7 @@
         const key = state.night + state.phase, zone = state.player.zone;
         if (state.guTipKey === key || Math.random() >= 0.3) return;
         const pool = state.characters.filter(c => c.id !== 'gu' && !c.restrained && !c.following && c.zone !== zone &&
-          !inTalk(c.id) && !(c.traitKey === 'risk_averse' && zone === 'rooftop'));
+          !inTalk(c.id) && !excusedFromTalk(c.id) && !(c.traitKey === 'risk_averse' && zone === 'rooftop'));
         if (!pool.length) return;
         const to = pool[Math.floor(Math.random() * pool.length)];
         state.guTipKey = key;

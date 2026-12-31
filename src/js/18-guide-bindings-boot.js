@@ -360,6 +360,7 @@
         renderHeldItems();
 
         $('negotiationPanel').classList.toggle('hidden', !talking);
+        if (talking) renderRoomGuests($('talkGuests'));
         if (n) renderNegotiation();
         else if (talking) { if (s) renderShare(); else renderOrders(); $('btnNegQuickLock').classList.toggle('hidden', !(r.lockable && !state.lockedRooms[r.id])); }
 

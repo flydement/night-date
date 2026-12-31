@@ -556,7 +556,7 @@
         const zoneIds = PUBLIC_ROOM_IDS;
         state.characters.forEach((c, idx) => {
           if (c.restrained || c.following || (c.standing === 'stay' && !c.tipZone)) return;
-          if (inTalk(c.id) || (liveChat() && state.chat.id === c.id)) return;
+          if (inTalk(c.id) || excusedFromTalk(c.id) || (liveChat() && state.chat.id === c.id)) return;
           const inv = liveInvite();
           if (inv && inv.id === c.id && !inv.knock) return;
           const env = liveEnvy();

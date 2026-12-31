@@ -11,7 +11,7 @@
   <meta name="apple-mobile-web-app-title" content="夜约" />
   <title>《夜约：伦理边界》v1.0 · 雨夜老宅沉浸版</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2312110f'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%23cda873' stroke-width='2'/%3E%3Ccircle cx='19' cy='13' r='4' fill='%2312110f'/%3E%3C/svg%3E" />
-  <script defer src="game.js?v=feda43bd6c05e317"></script>
+  <script defer src="game.js?v=19ad7b6aa3486985"></script>
   <link rel="preload" as="image" href="src/assets/scenes/living.webp?v=fb0aaa1c61fafd3f" />
   <style>
     :root {
@@ -159,6 +159,9 @@
     /* 谈话 */
     .steps { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 5px; margin: 10px 0 18px; }
     .steps i { height: 2px; background: var(--line); } .steps .past { background: rgba(205, 168, 115, .4); } .steps .now { background: var(--brass); }
+    .room-guests { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: calc(13px * var(--fs)); color: var(--soft); }
+    .room-guests button { min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 4px; color: var(--brass); }
+    .room-guests button:disabled { color: var(--faint); }
     #negDialogueText { min-height: 58px; font: calc(17px * var(--fs))/1.75 var(--serif); white-space: pre-line; }
     #negCondChips { margin: 8px 0 0; font-size: calc(12px * var(--fs)); color: var(--faint); } #negCondChips span { margin-right: 14px; white-space: nowrap; }
     #negCondChips .open { color: var(--brass); } #negCondChips .kept { color: var(--soft); } #negCondChips .broken { color: var(--rose); text-decoration: line-through; }
@@ -371,6 +374,7 @@
         </div>
 
         <div id="negotiationPanel" class="pad hidden">
+          <div id="talkGuests" class="room-guests" aria-live="polite"></div>
           <div id="negStepper" class="steps"></div>
           <div id="negDialogueText"></div>
           <p id="negCondChips"></p>
@@ -445,6 +449,7 @@
         <div><h2 id="sheetCharTitle"></h2><p id="sheetCharBio" class="note"></p></div>
         <button data-close-sheet="sheetAction" type="button">关闭</button>
       </div>
+      <div id="sheetGuests" class="room-guests" aria-live="polite"></div>
       <div id="sheetUrgent"></div>
       <div id="sheetTabs" class="ask-tabs"></div>
       <div id="sheetBody">

@@ -161,22 +161,27 @@
         };
         levChk.onchange = render;
 
-        // 需要你先回应的事，放在最上面
-        urgent.innerHTML = '';
-        if (char.restrained && zone === 'basement') item('解除限制', '她仍被束缚着', '松开', () => toggleRestraint(char.id), { to: urgent });
-        if (liveEnvy() && state.envy.id === char.id && char.zone === zone) item('她在吃醋', '因为你和' + getChar(state.envy.about).name, '去她身边', meetEnvy, { to: urgent });
-        if (canCue(char)) item('给她一个眼神', '当着' + others(char).map(o => o.name).join('、') + '的面，只有她懂', '10 分钟', () => giveCue(char.id), { to: urgent });
-        if (vowReady(char) && dueCheck(char)) item('检查她有没有做到', '「' + STANDING[char.standing].title + '」' + (others(char).length ? '，要等只剩你们两个' : ''), others(char).length ? '还有别人' : '15 分钟', others(char).length ? null : () => checkVow(char.id), { to: urgent });
-        if (char.craving) item('陪她一会儿', '她在等你回应，两次落空她会自己离开', '20 分钟', () => comfortChar(char.id), { to: urgent });
-        if (dreamReady(char)) item('听她说一个梦', '她好像记得你' + (alone(char) ? '' : '，要等只剩你们两个'), alone(char) ? '15 分钟' : '还有别人', alone(char) ? () => hearDream(char.id) : null, { to: urgent });
-        if (soreReady(char)) item('她在怕你', '她不记得为什么' + (alone(char) ? '' : '，要等只剩你们两个'), alone(char) ? '20 分钟' : '还有别人', alone(char) ? () => meetSore(char.id) : null, { to: urgent });
-        if (storyReady(char)) {
-          const alone = !state.characters.some(o => o.id !== char.id && o.zone === zone);
-          item('听她说', '「' + STORIES[char.id][storyOf(char).step].title + '」' + (alone ? '' : '，要等只剩你们两个'), alone ? '20 分钟' : '还有别人', alone ? () => openStory(char.id) : null, { to: urgent });
-        }
-        const debts = openDebts(char.id);
-        if (debts.length) item('偿还债务', debts[0].summary.replace(/^条件债务：/, ''), '20 分钟', () => repayDebt(char.id), { to: urgent });
-        render();
+        const refreshSheet = () => {
+          renderRoomGuests(document.getElementById('sheetGuests'), char.id, refreshSheet);
+          if (tab === 'third' && !others(char).some(c => !c.restrained)) tab = 'together';
+          // 需要你先回应的事，放在最上面
+          urgent.innerHTML = '';
+          if (char.restrained && zone === 'basement') item('解除限制', '她仍被束缚着', '松开', () => toggleRestraint(char.id), { to: urgent });
+          if (liveEnvy() && state.envy.id === char.id && char.zone === zone) item('她在吃醋', '因为你和' + getChar(state.envy.about).name, '去她身边', meetEnvy, { to: urgent });
+          if (canCue(char)) item('给她一个眼神', '当着' + others(char).map(o => o.name).join('、') + '的面，只有她懂', '10 分钟', () => giveCue(char.id), { to: urgent });
+          if (vowReady(char) && dueCheck(char)) item('检查她有没有做到', '「' + STANDING[char.standing].title + '」' + (others(char).length ? '，要等只剩你们两个' : ''), others(char).length ? '还有别人' : '15 分钟', others(char).length ? null : () => checkVow(char.id), { to: urgent });
+          if (char.craving) item('陪她一会儿', '她在等你回应，两次落空她会自己离开', '20 分钟', () => comfortChar(char.id), { to: urgent });
+          if (dreamReady(char)) item('听她说一个梦', '她好像记得你' + (alone(char) ? '' : '，要等只剩你们两个'), alone(char) ? '15 分钟' : '还有别人', alone(char) ? () => hearDream(char.id) : null, { to: urgent });
+          if (soreReady(char)) item('她在怕你', '她不记得为什么' + (alone(char) ? '' : '，要等只剩你们两个'), alone(char) ? '20 分钟' : '还有别人', alone(char) ? () => meetSore(char.id) : null, { to: urgent });
+          if (storyReady(char)) {
+            const alone = !state.characters.some(o => o.id !== char.id && o.zone === zone);
+            item('听她说', '「' + STORIES[char.id][storyOf(char).step].title + '」' + (alone ? '' : '，要等只剩你们两个'), alone ? '20 分钟' : '还有别人', alone ? () => openStory(char.id) : null, { to: urgent });
+          }
+          const debts = openDebts(char.id);
+          if (debts.length) item('偿还债务', debts[0].summary.replace(/^条件债务：/, ''), '20 分钟', () => repayDebt(char.id), { to: urgent });
+          render();
+        };
+        refreshSheet();
 
         openSheet('sheetAction');
       }
