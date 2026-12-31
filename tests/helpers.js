@@ -1,5 +1,6 @@
 'use strict';
 const fs = require('fs');
+const http = require('http');
 const os = require('os');
 const path = require('path');
 const { chromium, devices } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -29,13 +30,33 @@ async function launch() {
   return chromium.launch(launchOptions);
 }
 
+// 用本机网址打开测试页。file:// 页面刷新后，浏览器偶尔给它一块空的本地存储，读档类测试要走网址。
+let served = null;
+function serve() {
+  if (served) return served;
+  served = new Promise(resolve => {
+    const server = http.createServer((req, res) => {
+      const name = path.basename(decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname)) || 'index.html';
+      fs.readFile(path.join(tmpDir, name), (err, data) => {
+        if (err) { res.writeHead(404); res.end(); return; }
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(data);
+      });
+    });
+    server.unref();
+    server.listen(0, '127.0.0.1', () => resolve('http://127.0.0.1:' + server.address().port + '/index.html'));
+  });
+  return served;
+}
+
 async function newPage(browser, options = {}) {
-  const context = await browser.newContext({ ...devices['iPhone 13'], ...options });
+  const { url, ...contextOptions } = options;
+  const context = await browser.newContext({ ...devices['iPhone 13'], ...contextOptions });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.addInitScript(() => localStorage.setItem('night_date_mvp_age_ok_v1', '1'));
-  await page.goto('file://' + testFile);
+  await page.goto(url || 'file://' + testFile);
   await page.waitForTimeout(500);
   return { context, page, errors };
 }
@@ -52,4 +73,4 @@ function cleanup() {
   fs.rmSync(tmpDir, { recursive: true, force: true });
 }
 
-module.exports = { launch, newPage, skipOpening, cleanup, testFile };
+module.exports = { launch, newPage, skipOpening, cleanup, serve, testFile };

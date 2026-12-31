@@ -202,18 +202,46 @@
         addLog('【' + ROOMS[state.player.zone].name + '】' + line, anyDislike ? 'warn' : 'info');
         playTone(anyDislike ? 'warn' : 'ok'); showToast(line, anyDislike ? 'warn' : 'info'); saveState(); renderUI();
       }
+      // 房间里的物件：拿道具、一次性布置、开关两用的布置。文字与数值保持原样
+      const HOTSPOT_TAKE = {
+        pour_wine: ['wine', 2, '手里已经端着两杯红酒了', room => '【细节互动 · ' + room + '】你斟了一杯红酒，面对面博弈时可递给对方缓和气氛。', '获得随身道具：红酒（互动时可递酒缓和）'],
+        take_record: ['sheetmusic', 1, '手里已经带着一张旧唱片了', room => '【细节互动 · ' + room + '】你挑了一张慢板唱片，谈话时可用来缓和氛围。', '获得随身道具：旧唱片（互动时可播放）'],
+        take_noisebox: ['noisebox', 1, '手里已经带着一台白噪音器了', () => '【细节互动 · 书房】你收起了桌角那台旧收音机，谈话时可打开它制造白噪音掩盖声响。', '获得随身道具：白噪音器（互动时降声响）'],
+        pick_flower: ['flower', 2, '手里已经有一束绣球了', () => '【细节互动 · 花园】你在廊下剪了一枝浅蓝绣球，谈话时可送给对方缓和气氛。', '获得随身道具：绣球花束'],
+        brew_coffee: ['coffee', 2, '手里已经端着两杯热咖啡了', () => '【细节互动 · 餐厨】你现磨了一杯手冲热咖啡，面对面互动时可递给对方。', '获得随身道具：热咖啡']
+      };
+      const HOTSPOT_PERK = {
+        hidden_door: ['hiddenDoorReady', 10, '暗门已虚掩，今晚地下室可规避一次目击', '【地下室 · 壁后暗门】你依图纸扣开了壁后暗门，今晚地下室若被撞见可躲避一次目击。', '暗门已备好：地下室可规避一次目击'],
+        soundproof: ['basementSoundproof', 5, '地下室石壁隔音垫已检查妥当', '【细节互动 · 地下室】你扣紧了门框边缘的毛毡隔音垫，地下室互动声响增幅减半。', '地下室隔音已加固（互动声响减半）'],
+        scout_rooftop: ['rooftopScouted', 5, '已记住对楼盲区角度（天台暴露 -10%）', '【细节互动 · 天台】你观察了对楼亮灯窗口，锁定了水箱左侧的视线死角（天台暴露 -10%）。', '已锁定对楼盲区（天台暴露 -10%）']
+      };
+      const HOTSPOT_TOGGLE = {
+        dim_study: ['studyDimmed', '【细节互动 · 书房】你将黄铜台灯', '旋暗至最低档，书房暴露风险 -12%。', '重新调亮。', '书房灯光已调暗（暴露 -12%）', '书房灯光已恢复'],
+        dim_pool: ['poolDimmed', '【细节互动 · 泳池】你将池畔暖灯', '调暗至水下微光档，泳池暴露风险 -14%。', '恢复明亮。', '池灯已调暗（暴露 -14%）', '池灯已恢复'],
+        draw_curtain: ['curtainDrawn', '【细节互动 · 露台】你将二楼白色纱帘', '拉合遮挡视线，露台暴露风险 -12%。', '重新拉开通风。', '纱帘已拉合（暴露 -12%）', '纱帘已拉开']
+      };
       function handleHotspotSpecial(action) {
-        if (action === 'pour_wine') {
-          if (state.items.wine >= 2) { showToast('手里已经端着两杯红酒了', 'info'); return; }
+        const take = HOTSPOT_TAKE[action], perk = HOTSPOT_PERK[action], flip = HOTSPOT_TOGGLE[action];
+        if (take) {
+          const [item, cap, full, log, toast] = take, have = state.items[item] || 0;
+          if (have >= cap) { showToast(full, 'info'); return; }
           if (!advanceMinutes(5)) return;
-          state.items.wine += 1;
-          addLog('【细节互动 · ' + ROOMS[state.player.zone].name + '】你斟了一杯红酒，面对面博弈时可递给对方缓和气氛。', 'info');
-          playTone('ok'); showToast('获得随身道具：红酒（互动时可递酒缓和）', 'info');
+          state.items[item] = have + 1;
+          addLog(log(ROOMS[state.player.zone].name), 'info');
+          playTone('ok'); showToast(toast, 'info');
           saveState(); renderUI();
-        } else if (action === 'dim_study') {
-          state.perks.studyDimmed = !state.perks.studyDimmed;
-          addLog('【细节互动 · 书房】你将黄铜台灯' + (state.perks.studyDimmed ? '旋暗至最低档，书房暴露风险 -12%。' : '重新调亮。'), 'info');
-          playTone('ok'); showToast(state.perks.studyDimmed ? '书房灯光已调暗（暴露 -12%）' : '书房灯光已恢复', 'info');
+        } else if (perk) {
+          const [key, minutes, done, log, toast] = perk;
+          if (state.perks[key]) { showToast(done, 'info'); return; }
+          if (!advanceMinutes(minutes)) return;
+          state.perks[key] = true;
+          addLog(log, 'info');
+          playTone('ok'); showToast(toast, 'info');
+          saveState(); renderUI();
+        } else if (flip) {
+          const [key, head, onLog, offLog, onToast, offToast] = flip, on = state.perks[key] = !state.perks[key];
+          addLog(head + (on ? onLog : offLog), 'info');
+          playTone('ok'); showToast(on ? onToast : offToast, 'info');
           saveState(); renderUI();
         } else if (action === 'peek_hall') {
           const locs = state.characters.map(c => c.name + '→' + ROOMS[c.zone].name).join(' · ');
@@ -222,48 +250,6 @@
           addLog('【雨窗倒影】透过高窗反光确认了全宅动向：' + locs + '。', 'info');
           playTone('ok'); showToast('倒影洞察：' + locs, 'info');
           saveState(); renderUI();
-        } else if (action === 'take_record') {
-          if ((state.items.sheetmusic || 0) >= 1) { showToast('手里已经带着一张旧唱片了', 'info'); return; }
-          if (!advanceMinutes(5)) return;
-          state.items.sheetmusic = 1;
-          addLog('【细节互动 · ' + ROOMS[state.player.zone].name + '】你挑了一张慢板唱片，谈话时可用来缓和氛围。', 'info');
-          playTone('ok'); showToast('获得随身道具：旧唱片（互动时可播放）', 'info');
-          saveState(); renderUI();
-        } else if (action === 'take_noisebox') {
-          if ((state.items.noisebox || 0) >= 1) { showToast('手里已经带着一台白噪音器了', 'info'); return; }
-          if (!advanceMinutes(5)) return;
-          state.items.noisebox = 1;
-          addLog('【细节互动 · 书房】你收起了桌角那台旧收音机，谈话时可打开它制造白噪音掩盖声响。', 'info');
-          playTone('ok'); showToast('获得随身道具：白噪音器（互动时降声响）', 'info');
-          saveState(); renderUI();
-        } else if (action === 'hidden_door') {
-          if (state.perks.hiddenDoorReady) { showToast('暗门已虚掩，今晚地下室可规避一次目击', 'info'); return; }
-          if (!advanceMinutes(10)) return;
-          state.perks.hiddenDoorReady = true;
-          addLog('【地下室 · 壁后暗门】你依图纸扣开了壁后暗门，今晚地下室若被撞见可躲避一次目击。', 'info');
-          playTone('ok'); showToast('暗门已备好：地下室可规避一次目击', 'info');
-          saveState(); renderUI();
-        } else if (action === 'soundproof') {
-          if (state.perks.basementSoundproof) { showToast('地下室石壁隔音垫已检查妥当', 'info'); return; }
-          if (!advanceMinutes(5)) return;
-          state.perks.basementSoundproof = true;
-          addLog('【细节互动 · 地下室】你扣紧了门框边缘的毛毡隔音垫，地下室互动声响增幅减半。', 'info');
-          playTone('ok'); showToast('地下室隔音已加固（互动声响减半）', 'info');
-          saveState(); renderUI();
-        } else if (action === 'scout_rooftop') {
-          if (state.perks.rooftopScouted) { showToast('已记住对楼盲区角度（天台暴露 -10%）', 'info'); return; }
-          if (!advanceMinutes(5)) return;
-          state.perks.rooftopScouted = true;
-          addLog('【细节互动 · 天台】你观察了对楼亮灯窗口，锁定了水箱左侧的视线死角（天台暴露 -10%）。', 'info');
-          playTone('ok'); showToast('已锁定对楼盲区（天台暴露 -10%）', 'info');
-          saveState(); renderUI();
-        } else if (action === 'pick_flower') {
-          if ((state.items.flower || 0) >= 2) { showToast('手里已经有一束绣球了', 'info'); return; }
-          if (!advanceMinutes(5)) return;
-          state.items.flower = (state.items.flower || 0) + 1;
-          addLog('【细节互动 · 花园】你在廊下剪了一枝浅蓝绣球，谈话时可送给对方缓和气氛。', 'info');
-          playTone('ok'); showToast('获得随身道具：绣球花束', 'info');
-          saveState(); renderUI();
         } else if (action === 'dim_bar' || action === 'dim_gaming') {
           const on = state.perks[action] = !state.perks[action], name = ROOMS[state.player.zone].name;
           addLog('【细节互动 · ' + name + '】你把灯' + (on ? '调暗了一档，' + name + '暴露风险 -12%。' : '重新调亮。'), 'info');
@@ -271,23 +257,6 @@
           saveState(); renderUI();
         } else if (TOGETHER[action]) {
           doTogether(action);
-        } else if (action === 'dim_pool') {
-          state.perks.poolDimmed = !state.perks.poolDimmed;
-          addLog('【细节互动 · 泳池】你将池畔暖灯' + (state.perks.poolDimmed ? '调暗至水下微光档，泳池暴露风险 -14%。' : '恢复明亮。'), 'info');
-          playTone('ok'); showToast(state.perks.poolDimmed ? '池灯已调暗（暴露 -14%）' : '池灯已恢复', 'info');
-          saveState(); renderUI();
-        } else if (action === 'brew_coffee') {
-          if ((state.items.coffee || 0) >= 2) { showToast('手里已经端着两杯热咖啡了', 'info'); return; }
-          if (!advanceMinutes(5)) return;
-          state.items.coffee = (state.items.coffee || 0) + 1;
-          addLog('【细节互动 · 餐厨】你现磨了一杯手冲热咖啡，面对面互动时可递给对方。', 'info');
-          playTone('ok'); showToast('获得随身道具：热咖啡', 'info');
-          saveState(); renderUI();
-        } else if (action === 'draw_curtain') {
-          state.perks.curtainDrawn = !state.perks.curtainDrawn;
-          addLog('【细节互动 · 露台】你将二楼白色纱帘' + (state.perks.curtainDrawn ? '拉合遮挡视线，露台暴露风险 -12%。' : '重新拉开通风。'), 'info');
-          playTone('ok'); showToast(state.perks.curtainDrawn ? '纱帘已拉合（暴露 -12%）' : '纱帘已拉开', 'info');
-          saveState(); renderUI();
         } else if (action === 'rest_nap') {
           if (!advanceMinutes(30)) return;
           bumpRumor(-6);
