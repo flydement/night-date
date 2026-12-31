@@ -3392,7 +3392,7 @@
       ];
       const ACT_PREF = {
         lin:   { like: ['mouth', 'hand'], ok: ['foot'], cool: ['sex'], no: ['anal'] },
-        shen:  { like: ['hand'], ok: ['mouth'], cool: ['foot'], no: ['anal', 'sex'] },
+        shen:  { like: ['hand'], ok: ['mouth'], cool: ['foot', 'sex', 'anal'], no: [] },
         gu:    { like: ['sex', 'hand'], ok: ['mouth'], cool: ['anal'], no: ['foot'] },
         xu:    { like: ['hand', 'foot'], ok: ['mouth'], cool: ['sex'], no: ['anal'] },
         jiang: { like: ['hand', 'mouth'], ok: ['foot'], cool: ['sex'], no: ['anal'] },
@@ -3480,8 +3480,8 @@
           mouth: { like: '', ok: '她试着回吻，动作生疏，却没有退。', cool: '', no: '' },
           hand:  { like: '她把手指一根根放进你掌心，像终于找到可以抓住的岸。', ok: '', cool: '', no: '' },
           foot:  { like: '', ok: '', cool: '她缩了缩脚趾，声音很小：“……这个，我不太会。”', no: '' },
-          sex:   { like: '', ok: '', cool: '', no: '她抓紧衣襟：“还不到那里。用手，或者停下来，都可以。”' },
-          anal:  { like: '', ok: '', cool: '', no: '她整个人僵住：“不要。我说停，你要听。”' }
+          sex:   { like: '', ok: '她认真地点头：“这次我愿意。任何时候都可以停。”', cool: '她想了一会儿：“我有些紧张，不过这次我自己愿意。我们随时可以停。”', no: '她抓紧衣襟：“还不到那里。用手，或者停下来，都可以。”' },
+          anal:  { like: '', ok: '她点点头：“这次我愿意，不舒服就停。”', cool: '她犹豫了一下：“我有点担心，但这次我愿意。随时可以停。”', no: '她整个人僵住：“不要。我说停，你要听。”' }
         },
         gu: {
           mouth: { like: '', ok: '她摘下眼镜，允许这个吻入账，却仍在核对你的分寸。', cool: '', no: '' },
@@ -7823,6 +7823,8 @@
         $('toneLabel').textContent = state.intenseTone ? '浓郁' : '克制';
         $('immersiveLabel').textContent = state.immersive ? '关' : '开';
         $('menuSummary').textContent = (saveFailed ? '未保存 · ' : '') + dayLabel() + ' · 风声 ' + (state.rumor || 0) + ' · 证物 ' + state.discoveredClues.length + '/' + Object.keys(ROOM_CLUES).length + ' · 委托 ' + (state.questsDone || 0);
+        $('btnMaxRelations').disabled = busy();
+        $('maxRelationsHint').textContent = busy() ? '请先结束当前互动' : '已登场 ' + state.characters.length + ' 人：信任、依赖 100 · 警觉 0；不代替本人同意';
         $('calmLabel').textContent = state.calmMode ? '关' : '开';
         $('momentsLabel').textContent = state.momentsOff ? '关' : '开';
         $('soundLabel').textContent = state.soundEnabled ? '开' : '关';
@@ -8184,6 +8186,19 @@
         saveState();
         renderUI();
         showToast(document.getElementById('saveStatus').textContent, saveFailed ? 'warn' : 'info');
+      });
+
+      // 菜单测试辅助：只改当前已登场角色三项数值，不改变其他关系状态或互动确认。
+      document.getElementById('btnMaxRelations').addEventListener('click', () => {
+        if (busy()) { showToast('请先结束当前互动', 'warn'); return; }
+        checkpoint('一键满额之前');
+        const count = state.characters.length;
+        state.characters.forEach(c => { c.trust = 100; c.dependency = 100; c.alert = 0; });
+        const saved = saveState();
+        renderUI();
+        renderHistory();
+        renderSaveSlots();
+        showToast('已调整 ' + count + ' 人的关系数值' + (saved ? ' · 已保存' : ' · ' + document.getElementById('saveStatus').textContent), saved ? 'info' : 'warn');
       });
 
       function saveCode() { return btoa(unescape(encodeURIComponent(JSON.stringify(state)))); }

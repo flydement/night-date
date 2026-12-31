@@ -377,3 +377,36 @@ test('多人交流只显示旁人，明确提示婉拒邀约后再请离', async
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('菜单一键满额只改变已登场宾客的三项关系值并留存操作前备份', async () => {
+  const { context, page, errors } = await freshPage();
+  const before = await page.evaluate(() => {
+    const t = window.__test, s = t.st();
+    s.characters.forEach((c, i) => { c.trust = 30 + i; c.dependency = 15 + i; c.alert = 60 + i; });
+    t.saveState(); t.renderUI();
+    return { chars: structuredClone(s.characters), minutes: s.minutes, records: structuredClone(s.records), bonds: structuredClone(s.bonds) };
+  });
+  await page.click('#btnOpenSave');
+  await page.click('#btnMaxRelations');
+  const after = await page.evaluate(() => {
+    const t = window.__test, s = t.st();
+    return { chars: structuredClone(s.characters), minutes: s.minutes, records: structuredClone(s.records), bonds: structuredClone(s.bonds),
+      backup: t.readHistory().find(r => r.label === '一键满额之前')?.game.characters,
+      pref: [t.actPrefKind('shen', 'sex'), t.actPrefKind('shen', 'anal'), t.actPrefKind('lin', 'anal')],
+      saved: document.getElementById('saveStatus').textContent };
+  });
+  // 地图朝向动画独立刷新，不是关系值或存档业务变更。
+  const stable = chars => chars.map(({ facing, ...c }) => c);
+  assert.deepEqual(stable(after.chars), stable(before.chars).map(c => ({ ...c, trust: 100, dependency: 100, alert: 0 })));
+  assert.deepEqual(stable(after.backup), stable(before.chars));
+  assert.equal(after.minutes, before.minutes);
+  assert.deepEqual(after.records, before.records);
+  assert.deepEqual(after.bonds, before.bonds);
+  assert.deepEqual(after.pref, ['cool', 'cool', 'no']);
+  assert.match(after.saved, /已保存到本机/);
+  await page.reload();
+  const persisted = await page.evaluate(() => window.__test.st().characters.map(c => [c.trust, c.dependency, c.alert]));
+  assert.deepEqual(persisted, before.chars.map(() => [100, 100, 0]));
+  assert.deepEqual(errors, []);
+  await context.close();
+});

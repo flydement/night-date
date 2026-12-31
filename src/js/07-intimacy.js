@@ -68,7 +68,7 @@
       ];
       const ACT_PREF = {
         lin:   { like: ['mouth', 'hand'], ok: ['foot'], cool: ['sex'], no: ['anal'] },
-        shen:  { like: ['hand'], ok: ['mouth'], cool: ['foot'], no: ['anal', 'sex'] },
+        shen:  { like: ['hand'], ok: ['mouth'], cool: ['foot', 'sex', 'anal'], no: [] },
         gu:    { like: ['sex', 'hand'], ok: ['mouth'], cool: ['anal'], no: ['foot'] },
         xu:    { like: ['hand', 'foot'], ok: ['mouth'], cool: ['sex'], no: ['anal'] },
         jiang: { like: ['hand', 'mouth'], ok: ['foot'], cool: ['sex'], no: ['anal'] },
@@ -156,8 +156,8 @@
           mouth: { like: '', ok: '她试着回吻，动作生疏，却没有退。', cool: '', no: '' },
           hand:  { like: '她把手指一根根放进你掌心，像终于找到可以抓住的岸。', ok: '', cool: '', no: '' },
           foot:  { like: '', ok: '', cool: '她缩了缩脚趾，声音很小：“……这个，我不太会。”', no: '' },
-          sex:   { like: '', ok: '', cool: '', no: '她抓紧衣襟：“还不到那里。用手，或者停下来，都可以。”' },
-          anal:  { like: '', ok: '', cool: '', no: '她整个人僵住：“不要。我说停，你要听。”' }
+          sex:   { like: '', ok: '她认真地点头：“这次我愿意。任何时候都可以停。”', cool: '她想了一会儿：“我有些紧张，不过这次我自己愿意。我们随时可以停。”', no: '她抓紧衣襟：“还不到那里。用手，或者停下来，都可以。”' },
+          anal:  { like: '', ok: '她点点头：“这次我愿意，不舒服就停。”', cool: '她犹豫了一下：“我有点担心，但这次我愿意。随时可以停。”', no: '她整个人僵住：“不要。我说停，你要听。”' }
         },
         gu: {
           mouth: { like: '', ok: '她摘下眼镜，允许这个吻入账，却仍在核对你的分寸。', cool: '', no: '' },

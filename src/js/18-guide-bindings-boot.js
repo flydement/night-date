@@ -184,6 +184,8 @@
         $('toneLabel').textContent = state.intenseTone ? '浓郁' : '克制';
         $('immersiveLabel').textContent = state.immersive ? '关' : '开';
         $('menuSummary').textContent = (saveFailed ? '未保存 · ' : '') + dayLabel() + ' · 风声 ' + (state.rumor || 0) + ' · 证物 ' + state.discoveredClues.length + '/' + Object.keys(ROOM_CLUES).length + ' · 委托 ' + (state.questsDone || 0);
+        $('btnMaxRelations').disabled = busy();
+        $('maxRelationsHint').textContent = busy() ? '请先结束当前互动' : '已登场 ' + state.characters.length + ' 人：信任、依赖 100 · 警觉 0；不代替本人同意';
         $('calmLabel').textContent = state.calmMode ? '关' : '开';
         $('momentsLabel').textContent = state.momentsOff ? '关' : '开';
         $('soundLabel').textContent = state.soundEnabled ? '开' : '关';
@@ -545,6 +547,19 @@
         saveState();
         renderUI();
         showToast(document.getElementById('saveStatus').textContent, saveFailed ? 'warn' : 'info');
+      });
+
+      // 菜单测试辅助：只改当前已登场角色三项数值，不改变其他关系状态或互动确认。
+      document.getElementById('btnMaxRelations').addEventListener('click', () => {
+        if (busy()) { showToast('请先结束当前互动', 'warn'); return; }
+        checkpoint('一键满额之前');
+        const count = state.characters.length;
+        state.characters.forEach(c => { c.trust = 100; c.dependency = 100; c.alert = 0; });
+        const saved = saveState();
+        renderUI();
+        renderHistory();
+        renderSaveSlots();
+        showToast('已调整 ' + count + ' 人的关系数值' + (saved ? ' · 已保存' : ' · ' + document.getElementById('saveStatus').textContent), saved ? 'info' : 'warn');
       });
 
       function saveCode() { return btoa(unescape(encodeURIComponent(JSON.stringify(state)))); }
