@@ -36,8 +36,8 @@
         }).join('');
         const chapters = (alb.chapters || []).slice().sort();
         const plotLine = chapters.length ? chapters.map(x => { const [i, flag] = x.split(':'); return '第 ' + (Number(i) + 2) + ' 天「' + CHAPTERS[i].title + '」：' + (flag === 'keep' ? '收起来' : '摊开'); }).join('<br>') : '尚未发现';
-        box.innerHTML = '<div class="album-box">' + prog.map(bar).join('') +
-          '<div class="album-card full"><b>屋主的线索</b><span>' + plotLine + '</span></div>' + cards + '</div>';
+        setHTML(box, '<div class="album-box">' + prog.map(bar).join('') +
+          '<div class="album-card full"><b>屋主的线索</b><span>' + plotLine + '</span></div>' + cards + '</div>');
         const p = document.getElementById('codexProgress');
         if (p) p.textContent = prog.reduce((a, x) => a + x[1], 0) + ' / ' + prog.reduce((a, x) => a + x[2], 0);
       }

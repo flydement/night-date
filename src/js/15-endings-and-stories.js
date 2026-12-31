@@ -64,7 +64,7 @@
         if (c.restrained) return 'held';
         const crossed = state.records.filter(x => x.type === 'transgression' && x.targetId === c.id).length, debts = openDebts(c.id).length;
         if (c.trust < 15 || debts >= 2 || (crossed && c.trust < 50) || crossed >= 3) return 'hurt';
-        if (c.trust >= 72 && c.dependency >= 55 && c.intimacyCount > 0 && !debts && !crossed) return 'love';
+        if (c.trust >= 72 && c.dependency >= 45 && c.intimacyCount > 0 && !debts && !crossed) return 'love';
         if (c.dependency >= 60 && c.dependency > c.trust) return 'cling';
         const privateCase = Object.entries(state.caseResults || {}).some(([id, result]) => result === 'private' && CASES.find(x => x.id === id)?.contact === c.id);
         if (c.trust >= (privateCase ? 55 : 62) && !debts) return 'trust';

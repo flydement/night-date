@@ -26,7 +26,8 @@ fs.writeFileSync(testFile, source.replace(marker, `      window.__test = {
         GIFT_ITEMS, GIFT_PREF, GIFT_LINE, giveGift, canGift, giftKind, giftHint,
         MORE_ACTS, PACES, TOYS, MORE_PREF, PACE_PREF, TOY_PREF, SOFT_PREF, SOFT_REACT, moreReact, resolveAsk, prefKind, actLabel, startNegotiation, softFit, softShift, applySceneBias,
         renderCodex, codexProgress, loadAlbum, markAlbum, seenFates, markFate, NIGHT_EVENTS,
-        TIPS, GUIDE, renderGuide, markTip
+        TIPS, GUIDE, renderGuide, markTip, setHTML, ROOM_CLUES,
+        warmUp, canWarm, openPrivateTalk, privateTalkOffer, openStory, stepNpcPatrol, playNegMove, willing, MORE_PREF
       };
 ${marker}`));
 

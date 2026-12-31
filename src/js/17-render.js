@@ -103,7 +103,7 @@
           (img ? '<clipPath id="clip_' + id + '"><circle cx="' + p[0] + '" cy="' + p[1] + '" r="26"/></clipPath><image href="' + img + '" x="' + (p[0] - 26) + '" y="' + (p[1] - 26) + '" width="52" height="52" clip-path="url(#clip_' + id + ')"/>' +
             '<text x="' + p[0] + '" y="' + (p[1] + 45) + '" text-anchor="middle" fill="var(--soft)" font-size="13">' + label + '</text>'
             : '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="22" fill="none" stroke="var(--ink)" stroke-opacity=".4"/><text x="' + p[0] + '" y="' + (p[1] + 5) + '" text-anchor="middle" fill="var(--ink)" font-size="14">你</text>') + '</g>';
-        document.getElementById('networkSvg').innerHTML = edges + node(pos.player, '你') + state.characters.map(c => node(pos[c.id], c.name, ASSETS.chars[c.id], c.id)).join('');
+        setHTML(document.getElementById('networkSvg'), edges + node(pos.player, '你') + state.characters.map(c => node(pos[c.id], c.name, ASSETS.chars[c.id], c.id)).join(''));
       }
 
       function openDm(id) {
@@ -178,6 +178,10 @@
         nextUnread.classList.toggle('hidden', !totalUnread);
         nextUnread.textContent = totalUnread + ' 条未读 · 去查看 ›';
         const bar = document.getElementById('dmContactBar');
+        // 联系人栏里有八张立绘，只有人员、当前对象或未读数变化时才重建
+        const barKey = state.activeDmId + '|' + state.characters.map(c => c.id + ':' + state.dmThreads[c.id].unread).join(',');
+        if (bar.__key !== barKey) {
+        bar.__key = barKey;
         bar.innerHTML = '';
         state.characters.forEach(c => {
           const b = document.createElement('button');
@@ -196,6 +200,7 @@
           b.addEventListener('click', () => openDm(c.id));
           bar.appendChild(b);
         });
+        }
 
         const cur = getChar(state.activeDmId);
         bar.classList.toggle('hidden', !!liveChat() && state.chat.id === cur.id);

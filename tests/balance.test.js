@@ -171,3 +171,22 @@ test('第 5 晚之后还有一晚，第 7 天清晨才结算', async () => {
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('调参后的规则：同行结局门槛、陆昭的初始信任与放松下限', async () => {
+  const { context, page, errors } = await freshPage();
+  const r = await page.evaluate(() => {
+    const t = window.__test, s = t.st();
+    const c = s.characters[0];
+    Object.assign(c, { trust: 75, dependency: 46, intimacyCount: 1, restrained: false });
+    s.records = [];
+    const love = t.fateOf(c);
+    c.dependency = 44;
+    const notYet = t.fateOf(c);
+    return { love, notYet, luTrust: t.GUESTS.find(g => g.id === 'lu').trust };
+  });
+  assert.equal(r.love, 'love');
+  assert.notEqual(r.notYet, 'love');
+  assert.equal(r.luTrust, 44);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

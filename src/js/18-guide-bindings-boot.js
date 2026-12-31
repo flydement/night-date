@@ -264,9 +264,13 @@
           pList.appendChild(b);
         });
 
+        $('loopBox').classList.toggle('hidden', !state.dawnEnded); if (state.dawnEnded) $('loopNote').textContent = loopHint();
+        const activeLevs = state.records.filter(x => x.type === 'leverage' && !x.resolved);
+        const kept = state.activeTab === 'network' || state.activeTab === 'archive' ? loadKeep() : null;
+        // 关系与档案只在可见时重建：其余时候只更新标签上的提示，省下手机上的重绘
+        if (state.activeTab === 'network') {
         renderNetworkSvg();
 
-        const activeLevs = state.records.filter(x => x.type === 'leverage' && !x.resolved);
         const shownLevs = state.levFilter === 'mine' ? activeLevs.filter(x => x.holderId === 'player') : activeLevs;
         const levList = $('leverageActionList');
         levList.innerHTML = shownLevs.length ? '' : '<p class="empty">' + (state.levFilter === 'mine' ? '你手里目前没有把柄。' : '还没有人的把柄。') + '</p>';
@@ -305,31 +309,31 @@
           levList.appendChild(row);
         });
 
-        const kept = loadKeep();
-        $('loopBox').classList.toggle('hidden', !state.dawnEnded); if (state.dawnEnded) $('loopNote').textContent = loopHint();
-        $('charDossierList').innerHTML = state.characters.map(c => {
+        setHTML($('charDossierList'), state.characters.map(c => {
           const pr = CHAR_PRIVATE_ROOMS[c.id];
           const mems = (state.memories && state.memories[c.id]) || [];
           const memHtml = mems.length ? '<p class="note" style="margin-top:4px">' + mems.slice(0, 2).map(m => '· ' + m).join('<br>') + '</p>' : '';
           const fresh = freshBoost(c) > 1 ? ' <span class="brass">初来乍到</span>' : '';
           return '<div class="item" style="align-items:flex-start"><button type="button" class="face" data-portrait="' + c.id + '" aria-label="查看' + c.name + '立绘"><img class="face" src="' + ASSETS.chars[c.id] + '" alt="" /></button><div><h3>' + c.name + '<small>' + c.role + ' · ' +
           (c.evolvedTrait ? c.trait + ' → ' + c.evolvedTrait : c.trait) + (pr ? ' · ' + pr.name : '') + fresh + '</small></h3><p>' + c.bio + '</p>' + memHtml + statsHtml(c) + '<p class="note fate-hint" style="margin-top:4px">天亮以前 · ' + fateHint(c) + '</p>' + (bondTier(c.id) ? '<p class="note" style="margin-top:4px">亲近 ' + bondOf(c.id).n + ' 次 · ' + BOND_NAMES[bondTier(c.id)] + '</p>' : '') + (storyOf(c).step ? '<button type="button" class="reread" data-reread="' + c.id + '">' + storyHint(c) + ' · 重读</button>' : '<p class="note" style="margin-top:4px">' + storyHint(c) + '</p>') + '<button type="button" class="reread" data-keep="' + c.id + '">回忆 ' + keepCount(c.id, kept) + ' / ' + KEEP.length + '</button></div></div>';
-        }).join('');
+        }).join(''));
 
+        }
+        renderCases();
+        if (state.activeTab === 'archive') {
         const route = computeRouteEval();
         $('routeBadge').textContent = route.title;
         $('routeDesc').textContent = route.desc;
         $('archiveStats').textContent = '风声 ' + (state.rumor || 0) + ' · 证物 ' + state.discoveredClues.length + '/' + Object.keys(ROOM_CLUES).length + ' · 越界与债务 ' + state.records.filter(x => x.type === 'transgression' || (x.type === 'debt' && !x.resolved)).length + ' · 把柄 ' + activeLevs.length;
-        renderCases();
-        $('cluesFoundList').innerHTML = state.discoveredClues.map(cid => {
+        setHTML($('cluesFoundList'), state.discoveredClues.map(cid => {
           const c = Object.values(ROOM_CLUES).find(x => x.id === cid);
           return c ? '<div class="item"><div><h3>' + c.title + '</h3><p>' + c.desc + '</p><p class="note">' + c.effectText + '</p></div></div>' : '';
-        }).join('') || '<p class="empty">还没有找到证物。</p>';
+        }).join('') || '<p class="empty">还没有找到证物。</p>');
 
-        if (state.activeTab === 'archive') renderCodex();
+        renderCodex();
         const alb = loadAlbum();
         const badgeNames = BADGES.filter(b => (alb.badges || []).includes(b.id)).map(b => b.label);
-        $('albumView').innerHTML = '<div class="album-box">' +
+        setHTML($('albumView'), '<div class="album-box">' +
           '<div class="album-card"><b>证物收集</b><strong>' + alb.clues.length + ' / ' + Object.keys(ROOM_CLUES).length + '</strong></div>' +
           '<div class="album-card"><b>夜末事件</b><strong>' + alb.events.length + ' / ' + NIGHT_EVENTS.length + '</strong></div>' +
           '<div class="album-card"><b>成就徽章</b><strong>' + badgeNames.length + ' / ' + BADGES.length + '</strong></div>' +
@@ -339,11 +343,13 @@
           '<div class="album-card full"><b>已解锁徽章</b><span>' + (badgeNames.length ? badgeNames.join(' · ') : '尚未解锁') + '</span></div>' +
           '<div class="album-card full"><b>过场剪影 · ' + alb.moments.length + ' 幕</b><span>' + (alb.moments.length ? alb.moments.join('、') : '尚未解锁') + '</span></div>' +
           (alb.endings.length ? '<div class="album-card full"><b>已达成终局</b><span>' + alb.endings.join('、') + '</span></div>' : '') +
-          '</div>';
+          '</div>');
 
         renderLogs();
         const typeLabels = { intimacy: '往来', share: '分享', order: '指令', debt: '债务', restraint: '限制', witness: '目击', transgression: '越界', leverage: '把柄' };
-        $('recordsList').innerHTML = state.records.map(x => '<div class="log"><small>第' + x.night + '晚 · ' + (typeLabels[x.type] || x.type) + (x.resolved ? ' · 已结' : '') + '</small>' + x.summary + '</div>').join('');
+        setHTML($('recordsList'), state.records.map(x => '<div class="log"><small>第' + x.night + '晚 · ' + (typeLabels[x.type] || x.type) + (x.resolved ? ' · 已结' : '') + '</small>' + x.summary + '</div>').join(''));
+
+        }
 
         rememberReadingPosition();
         [['tabScene', 'scene'], ['tabMessages', 'messages'], ['tabNetwork', 'network'], ['tabArchive', 'archive']].forEach(([id, k]) => $(id).classList.toggle('hidden', state.activeTab !== k));
