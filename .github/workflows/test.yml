@@ -15,7 +15,7 @@ jobs:
         run: |
           npm install --no-save --no-package-lock --ignore-scripts eslint@9
           ESLINT="$PWD/node_modules/.bin/eslint" node tools/lint.js
-          node tools/check-load-order.js
+          ESLINT_DIR="$PWD/node_modules/eslint" node tools/check-tdz.js
       - name: Install Playwright
         run: |
           npm install --no-save --no-package-lock --ignore-scripts playwright@1
