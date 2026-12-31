@@ -509,6 +509,12 @@
         playTone('ok'); saveState(); renderUI();
       });
       document.getElementById('btnAdvancePhase').addEventListener('click', openNightReport);
+      document.getElementById('btnMomentAdvance').addEventListener('click', () => {
+        if (state.minutes < PHASE_LIMIT || busy() || openingOn || !isOpen('moment')) return;
+        stopFuse();
+        closeSheet('moment');
+        openNightReport();
+      });
       document.getElementById('btnToggleSound').addEventListener('click', () => { state.soundEnabled = !state.soundEnabled; updateRainAcoustics(); saveState(); renderUI(); });
       document.getElementById('btnOpenSave').addEventListener('click', () => openSheet('sheetSave'));
       document.getElementById('btnDisguise').addEventListener('click', () => {

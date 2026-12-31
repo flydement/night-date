@@ -92,3 +92,33 @@ test('走动额度有上限，换时段时清零，旧存档按 0 处理', async
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('私密话题耗尽时间时，可直接换时段，也可先回答再结算', async () => {
+  for (const phase of ['night', 'day']) {
+    const { page, context, errors } = await freshPage();
+    try {
+      await page.evaluate(phase => {
+        const t = window.__test, s = t.st(), c = t.getChar('shen');
+        s.phase = phase;
+        s.minutes = t.PHASE_LIMIT - 15;
+        s.player.zone = c.zone = 'study';
+        s.characters.forEach(o => { if (o !== c) o.zone = 'garden'; });
+        c.trust = 70;
+        s.bonds = { shen: { n: 1 } };
+        s.privateTalks = { shen: { want: true } };
+        t.openPrivateTalk('shen');
+      }, phase);
+      assert.match(await page.textContent('#momentTitle'), /没有录下来的那一段/);
+      if (phase === 'day') await page.locator('#momentChoices button').first().tap();
+      const advance = page.locator('#btnMomentAdvance');
+      assert.equal(await advance.isVisible(), true);
+      await advance.tap({ timeout: 3000 });
+      assert.equal(await page.isVisible('#moment'), false);
+      assert.equal(await page.isVisible('#nightReportModal'), true);
+      assert.equal(await page.evaluate(() => !!window.__test.st().privateTalks.shen.after), phase === 'day');
+      await page.locator('#reportEventChoices button').first().tap({ timeout: 3000 });
+      assert.equal(await page.evaluate(() => window.__test.st().phase), phase === 'night' ? 'day' : 'night');
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  }
+});

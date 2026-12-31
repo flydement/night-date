@@ -351,7 +351,8 @@
       }
       function deepenBond(n, char) {
         const old = bondTier(char.id), b = bondOf(char.id);
-        state.bonds = Object.assign({}, state.bonds, { [char.id]: { n: b.n + (char.bondKey === phaseIndex() ? 0 : recalls(char.id) && !b.n ? 2 : 1), last: { zone: state.player.zone, act: n.act, pace: n.pace || null, toy: n.toy || null, scene: n.scene || null } } });
+        const counted = char.bondKey === phaseIndex() && n.rounds !== 2;
+        state.bonds = Object.assign({}, state.bonds, { [char.id]: { n: b.n + (counted ? 0 : recalls(char.id) && !b.n ? 2 : 1), last: { zone: state.player.zone, act: n.act, pace: n.pace || null, toy: n.toy || null, scene: n.scene || null } } });
         char.bondKey = phaseIndex();
         const now = bondTier(char.id);
         if (now > old) { addLog('【亲近】' + char.name + '和你' + BOND_NAMES[now] + '。', 'info'); addMemory(char.id, '她和你' + BOND_NAMES[now] + '。'); }

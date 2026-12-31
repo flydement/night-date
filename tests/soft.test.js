@@ -13,14 +13,14 @@ async function freshPage() {
   return ctx;
 }
 
-const NEW = { act: ['hands', 'brush', 'lean', 'dance'], pace: ['pause', 'follow'], toy: ['blanket', 'candle', 'music'] };
+const NEW = { act: ['hands', 'brush', 'lean', 'dance'], pace: ['pause', 'follow', 'sync', 'alternate', 'restbeat'], toy: ['blanket', 'candle', 'music', 'earbuds', 'paper', 'handwarmer', 'prism', 'cards'], scene: ['rainwatch', 'lights', 'toast', 'shadows', 'echoes', 'secretword'] };
 
-test('新增 4 个动作、2 种节奏、3 种道具，八人都有明确态度和四种反应', async () => {
+test('动作、节奏、道具和场面，八人都有明确态度和四种反应', async () => {
   const { context, page, errors } = await freshPage();
   const r = await page.evaluate((NEW) => {
     const t = window.__test, bad = [];
     const ids = ['lin', 'shen', 'gu', 'xu', 'jiang', 'su', 'wen', 'lu'];
-    const lists = { act: t.MORE_ACTS, pace: t.PACES, toy: t.TOYS }, tables = { act: t.MORE_PREF, pace: t.PACE_PREF, toy: t.TOY_PREF };
+    const lists = { act: t.MORE_ACTS, pace: t.PACES, toy: t.TOYS, scene: t.SCENES }, tables = { act: t.MORE_PREF, pace: t.PACE_PREF, toy: t.TOY_PREF, scene: t.SCENE_PREF };
     for (const kind of Object.keys(NEW)) for (const id of NEW[kind]) {
       if (!lists[kind].some(x => x.id === id)) bad.push(kind + ':' + id + ':missing');
       for (const c of ids) {
@@ -32,7 +32,7 @@ test('新增 4 个动作、2 种节奏、3 种道具，八人都有明确态度�
     return { bad, acts: t.MORE_ACTS.length, paces: t.PACES.length, toys: t.TOYS.length };
   }, NEW);
   assert.deepEqual(r.bad, []);
-  assert.deepEqual([r.acts, r.paces, r.toys], [8, 5, 7]);
+  assert.deepEqual([r.acts, r.paces, r.toys], [8, 8, 12]);
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -41,7 +41,7 @@ test('每个新选项都有人喜欢，也有人不合，不会全员一样', as
   const { context, page, errors } = await freshPage();
   const r = await page.evaluate((NEW) => {
     const t = window.__test, out = {}, ids = ['lin', 'shen', 'gu', 'xu', 'jiang', 'su', 'wen', 'lu'];
-    const tables = { act: t.MORE_PREF, pace: t.PACE_PREF, toy: t.TOY_PREF };
+    const tables = { act: t.MORE_PREF, pace: t.PACE_PREF, toy: t.TOY_PREF, scene: t.SCENE_PREF };
     for (const kind of Object.keys(NEW)) for (const id of NEW[kind]) {
       const kinds = new Set(ids.map(c => t.prefKind(tables[kind], c, id)));
       out[id] = [...kinds].sort().join(',');
@@ -129,9 +129,9 @@ test('谈话界面里新选项可见，且每类按钮数量正确', async () =>
   });
   assert.equal(r.act.length, 13);
   assert.ok(['牵手', '梳发', '依偎', '慢舞'].every(x => r.act.some(b => b.startsWith(x))));
-  assert.equal(r.pace.length, 5);
+  assert.equal(r.pace.length, 8);
   assert.ok(r.pace.some(b => b.startsWith('停一停')));
-  assert.equal(r.toy.length, 7);
+  assert.equal(r.toy.length, 12);
   assert.ok(['毯子', '烛光', '音乐盒'].every(x => r.toy.some(b => b.startsWith(x))));
   assert.deepEqual(errors, []);
   await context.close();
@@ -199,6 +199,32 @@ test('按钮上会提示这里合适或勉强', async () => {
   assert.match(r.day.candle, /这里勉强/);
   assert.equal(r.day.fit, 'down');
   assert.equal(r.musicNeutral, 'up');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('书房可听雨并降低声响，不能选择泳池回声', async () => {
+  const { context, page, errors } = await freshPage();
+  const result = await page.evaluate(() => {
+    const t = window.__test, s = t.st();
+    s.characters.forEach(c => { c.zone = 'garden'; });
+    Object.assign(t.getChar('lin'), { zone: 'study', trust: 80, alert: 10 });
+    s.player.zone = 'study';
+    t.startNegotiation('lin', [], false, false);
+    const n = s.negotiation;
+    Object.assign(n, { step: 2, compliance: 90, tension: 40, noise: 12, askTab: 'scene' });
+    t.renderUI();
+    const labels = document.querySelector('#negChoicesStack .act-row').textContent;
+    t.playNegMove('scene:echoes');
+    const blocked = !n.scene;
+    t.playNegMove('scene:rainwatch');
+    return { labels, blocked, scene: n.scene, noise: n.noise };
+  });
+  assert.match(result.labels, /听雨/);
+  assert.doesNotMatch(result.labels, /试回声/);
+  assert.ok(result.blocked);
+  assert.equal(result.scene, 'rainwatch');
+  assert.equal(result.noise, 7);
   assert.deepEqual(errors, []);
   await context.close();
 });

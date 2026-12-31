@@ -69,6 +69,9 @@
         document.getElementById('momentChoices').innerHTML = '';
         document.getElementById('btnMomentClose').textContent = '继续';
         document.getElementById('btnMomentClose').classList.remove('hidden');
+        const advance = document.getElementById('btnMomentAdvance');
+        advance.classList.toggle('hidden', state.minutes < PHASE_LIMIT || busy() || openingOn || isOpen('nightReportModal'));
+        advance.textContent = state.phase === 'night' ? '时间已到 · 结束今晚' : '时间已到 · 等到入夜';
         const mb = document.getElementById('btnMomentMore');
         mb.classList.toggle('hidden', !more);
         if (more) { mb.textContent = more.label; mb.onclick = more.run; }

@@ -370,8 +370,8 @@
             // 四类只展开一类；选定后收起，结果留在分类名上
             const scenes = SCENES.filter(sceneAvailable);
             const groups = [
-              { key: 'act', name: '动作', rows: [['动作，先问她', ACTS, 5], ['更多，先问她', MORE_ACTS, 4]] },
-              { key: 'pace', name: '节奏', rows: [['节奏，先问她', PACES, 5]] },
+              { key: 'act', name: '动作', rows: [['互动方式', MORE_ACTS, 4], ['身体部位', ACTS, 5]] },
+              { key: 'pace', name: '节奏', rows: [['节奏，先问她', PACES, 4]] },
               { key: 'toy', name: '道具', rows: [['道具，先问她', TOYS, 4]] },
               ...(scenes.length ? [{ key: 'scene', name: '场面', rows: [['场面，先问她', scenes, scenes.length >= 4 ? 4 : scenes.length]] }] : [])
             ];
@@ -383,13 +383,19 @@
               b.type = 'button'; b.disabled = !!picked;
               b.className = picked ? 'done' + (mood === 'cool' ? ' cool' : '') : g === open ? 'on' : '';
               b.setAttribute('aria-expanded', String(g === open));
-              b.innerHTML = g.name + (picked ? '<small>' + actLabel(picked) + (mood === 'like' ? ' · 合意' : mood === 'cool' ? ' · 勉强' : '') + '</small>' : '<small>' + (g.key === 'act' ? '先问她' : '可选') + '</small>');
+              b.innerHTML = g.name + (picked ? '<small>' + actLabel(picked) + (mood === 'like' ? ' · 合意' : mood === 'cool' ? ' · 勉强' : '') + '</small>' : '<small>' + (g.key === 'act' ? '必选一项' : '可选一项') + '</small>');
               if (!picked) b.addEventListener('click', () => { n.askTab = g.key; saveState(); renderUI(); });
               tabs.appendChild(b);
             });
             stack.appendChild(tabs);
             if (open) open.rows.forEach(([label, items, cols]) => {
               const row = document.createElement('div');
+              if (open.key === 'act') {
+                const heading = document.createElement('div');
+                heading.className = 'note';
+                heading.textContent = label;
+                stack.appendChild(heading);
+              }
               row.className = 'act-row n' + cols;
               row.setAttribute('role', 'group');
               row.setAttribute('aria-label', label);
@@ -436,7 +442,7 @@
         } else {
           if (!n.held && !n.stopped && willing(n)) addChoice('抱着她，先不说话', '10 分钟', '', 'hold');
           if (afterReady(n)) {
-            if (n.tempted && !n.answered) { addChoice('再来一次', '15 分钟 · 接着亲近', '', 'after:again'); addChoice('按住她，只抱着', '+信任', '', 'after:hush'); }
+            if (n.tempted && !n.answered) { addChoice('再来一次', '15 分钟 · 完成后另计一次', '', 'after:again'); addChoice('按住她，只抱着', '+信任', '', 'after:hush'); }
             else {
               if (!n.bath) addChoice('一起去洗', '10 分钟', '', 'after:bath');
               if (!n.shirt) addChoice('拿你的衬衫给她穿', '', '', 'after:shirt');

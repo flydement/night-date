@@ -233,7 +233,7 @@
     #btnMomentMore { margin-bottom: 10px; } #negDialogueText { white-space: pre-line; }
     #moment { --bg: #12110f; --ink: #ebe5da; --soft: #c9c1b3; --line: rgba(235,229,218,.12); position: fixed; z-index: 55; inset: 0; left: 50%; width: 100%; max-width: 448px; transform: translateX(-50%); display: flex; flex-direction: column; background: #12110f; color: #ebe5da; animation: appear .5s ease-out; }
     #momentArt { position: relative; flex: 1; overflow: hidden; } #momentArt svg { display: block; width: 100%; height: 100%; } #momentArt::after { content: ""; position: absolute; inset: 60% 0 0; background: linear-gradient(180deg, rgba(18,17,15,0), #12110f); }
-    #moment > div:last-child { padding: 4px 28px calc(36px + env(safe-area-inset-bottom, 0px)); } #moment h2 { font: 400 calc(26px * var(--fs))/1.4 var(--serif); letter-spacing: .04em; color: #ebe5da; } #moment p { min-height: 48px; margin: 8px 0 24px; color: #c9c1b3; }
+    #moment > div:last-child { overflow-y: auto; max-height: 100%; padding: 4px 28px calc(36px + env(safe-area-inset-bottom, 0px)); } #moment h2 { font: 400 calc(26px * var(--fs))/1.4 var(--serif); letter-spacing: .04em; color: #ebe5da; } #moment p { min-height: 48px; margin: 8px 0 24px; color: #c9c1b3; }
     #momentText { white-space: pre-line; max-height: 42vh; overflow-y: auto; }
     #momentChoices:not(:empty) { border-top: 1px solid var(--line); } #momentChoices .opt { color: #ebe5da; border-color: rgba(235,229,218,.12); } #momentChoices em { color: #cda873; }
     #momentChoices:not(:empty) ~ .btn { margin-top: 0; }

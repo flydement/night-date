@@ -3675,7 +3675,8 @@
       }
       function deepenBond(n, char) {
         const old = bondTier(char.id), b = bondOf(char.id);
-        state.bonds = Object.assign({}, state.bonds, { [char.id]: { n: b.n + (char.bondKey === phaseIndex() ? 0 : recalls(char.id) && !b.n ? 2 : 1), last: { zone: state.player.zone, act: n.act, pace: n.pace || null, toy: n.toy || null, scene: n.scene || null } } });
+        const counted = char.bondKey === phaseIndex() && n.rounds !== 2;
+        state.bonds = Object.assign({}, state.bonds, { [char.id]: { n: b.n + (counted ? 0 : recalls(char.id) && !b.n ? 2 : 1), last: { zone: state.player.zone, act: n.act, pace: n.pace || null, toy: n.toy || null, scene: n.scene || null } } });
         char.bondKey = phaseIndex();
         const now = bondTier(char.id);
         if (now > old) { addLog('【亲近】' + char.name + '和你' + BOND_NAMES[now] + '。', 'info'); addMemory(char.id, '她和你' + BOND_NAMES[now] + '。'); }
@@ -3923,6 +3924,64 @@
         if (fit === 'up') return kind === 'cool' ? 'ok' : kind === 'ok' ? 'like' : kind;
         return kind === 'like' ? 'ok' : kind === 'ok' ? 'cool' : kind;
       }
+
+      // 同一套选择、偏好和回应规则。未列为喜欢、勉强或拒绝的角色默认接受。
+      function addSharedOption(list, prefs, item, likes, cool, refuses, fit, lines) {
+        list.push(item);
+        for (const [id, table] of Object.entries(prefs)) {
+          const kind = refuses.includes(id) ? 'no' : likes.includes(id) ? 'like' : cool.includes(id) ? 'cool' : 'ok';
+          table[kind].push(item.id);
+        }
+        SOFT_ROOM[item.id] = fit;
+        SOFT_REACT[item.id] = {
+          like: name => name + lines[0], ok: name => name + lines[1],
+          cool: name => name + lines[2], no: () => lines[3]
+        };
+      }
+      addSharedOption(PACES, PACE_PREF, { id: 'sync', label: '同拍', hint: '一起数' },
+        ['lin', 'shen', 'wen'], ['su'], [], { up: { zones: ['music', 'gym'] } },
+        ['数到三就笑了。你们连笑声都落在同一拍。', '跟着数了四拍，轻轻点头。', '总要等你半拍，渐渐走了神。', '“我不想跟着数。”']);
+      addSharedOption(PACES, PACE_PREF, { id: 'alternate', label: '轮流', hint: '一人一拍' },
+        ['gu', 'lu', 'su'], ['lin'], ['xu'], { up: { zones: ['gaming', 'living'] } },
+        ['抢先打了两下响指：“这次你来接。”', '学着你的拍子，又还了你一拍。', '接了两回，似乎不太习惯。', '“别让我接拍，我会紧张。”']);
+      addSharedOption(PACES, PACE_PREF, { id: 'restbeat', label: '留白', hint: '静几秒' },
+        ['xu', 'wen', 'jiang'], ['gu', 'lu'], [], { up: { zones: ['study', 'garden'] } },
+        ['在安静里开了口：“刚才那句话，我其实想了很久。”', '静静等了几秒，示意你继续。', '忍不住去看墙上的钟。', '“我不喜欢这样的沉默。”']);
+
+      addSharedOption(TOYS, TOY_PREF, { id: 'earbuds', label: '耳机', hint: '一人一边' },
+        ['shen', 'jiang'], ['lu'], ['gu'], { up: { zones: ['music', 'gaming'] }, down: { zones: ['pool'] } },
+        ['把左耳留给你：“听，左边藏了一段和声。”', '接过一边耳机，把音量调低。', '试戴了一下，没等到副歌就摘了。', '“我不习惯和人共用耳机。”']);
+      addSharedOption(TOYS, TOY_PREF, { id: 'paper', label: '便签', hint: '写句话' },
+        ['lin', 'xu', 'wen'], ['su'], [], { up: { zones: ['study'] }, down: { zones: ['pool'] } },
+        ['折好便签递给你，背面还有一行小字：“明天也见。”', '写了一行，把笔递回来。', '在纸角画了个圈，迟迟没落笔。', '“我不想留下字迹。”']);
+      addSharedOption(TOYS, TOY_PREF, { id: 'handwarmer', label: '暖手袋', hint: '暖手' },
+        ['shen', 'wen'], ['lu'], [], { up: { phase: 'night' }, down: { zones: ['gym'] } },
+        ['把暖手袋往中间挪了挪：“你也冷吧？”', '捧着暖手袋，肩膀慢慢放松。', '嫌有点热，很快就放下了。', '“不用，我不冷。”']);
+      addSharedOption(TOYS, TOY_PREF, { id: 'prism', label: '棱镜', hint: '找光斑' },
+        ['xu', 'gu', 'lin'], ['su'], [], { up: { phase: 'day' }, down: { zones: ['basement'] } },
+        ['转了转棱镜，把一小道彩虹送到你掌心。', '迎着光看了一会儿。', '眯起眼睛，躲开了亮斑。', '“眼睛不舒服，收起来吧。”']);
+      addSharedOption(TOYS, TOY_PREF, { id: 'cards', label: '问答卡', hint: '抽一张' },
+        ['lu', 'su', 'gu'], ['shen'], ['xu'], { up: { zones: ['bar', 'living'] } },
+        ['抽走最上面那张：“如果今晚能重来，你会先找谁？”', '看完题目，挑了个简单的回答。', '翻过一张，又把它扣了回去。', '“别抽了，我不想被提问。”']);
+
+      addSharedOption(SCENES, SCENE_PREF, { id: 'rainwatch', label: '听雨', hint: '声响 −5', noise: -5, rooms: ['study', 'living', 'balcony', 'music'] },
+        ['lin', 'shen', 'wen'], ['su'], [], { up: { phase: 'night' } },
+        ['指着玻璃上并在一起的两滴雨：“看，它们碰到了。”', '安静听着雨打窗沿。', '听了一阵，又看向屋里。', '“今天不想听雨。”']);
+      addSharedOption(SCENES, SCENE_PREF, { id: 'lights', label: '数灯火', hint: '看远处', rooms: ['rooftop', 'balcony', 'garden'] },
+        ['jiang', 'xu'], ['gu'], [], { up: { phase: 'night' }, down: { phase: 'day' } },
+        ['数到第七盏时停了：“以前我家也亮着这样的灯。”', '跟你一起找最远的那盏灯。', '只数了三盏就分了心。', '“我想离边沿远一点。”']);
+      addSharedOption(SCENES, SCENE_PREF, { id: 'toast', label: '碰杯', hint: '声响 +4', noise: 4, rooms: ['bar', 'kitchen', 'living'] },
+        ['gu', 'su', 'lu'], ['lin'], [], { up: { zones: ['bar'] } },
+        ['先举起水杯：“敬今天没说出口的那句话。”', '轻轻碰了下杯沿。', '低头喝水，没接你的祝词。', '“今天就不碰杯了。”']);
+      addSharedOption(SCENES, SCENE_PREF, { id: 'shadows', label: '手影戏', hint: '借灯光', rooms: ['study', 'basement', 'gaming', 'living'] },
+        ['xu', 'jiang'], ['gu'], [], { up: { phase: 'night' } },
+        ['变出一只小狐狸，一口叼走了你的小兔子。', '跟着比了个飞鸟的手势。', '比划两下，笑你孩子气。', '“我不想玩这个。”']);
+      addSharedOption(SCENES, SCENE_PREF, { id: 'echoes', label: '试回声', hint: '声响 +6', noise: 6, rooms: ['pool', 'gym', 'basement', 'music'] },
+        ['shen', 'lu', 'su'], ['wen'], ['lin'], { up: { zones: ['pool', 'music'] } },
+        ['叫了一声你的名字，等回声替她再叫一遍。', '拍了两下手，听声音慢慢散开。', '听见回声就压低了嗓子。', '“这里传声太远了，不要。”']);
+      addSharedOption(SCENES, SCENE_PREF, { id: 'secretword', label: '定暗号', hint: '声响 −3', noise: -3, rooms: Object.keys(ROOMS) },
+        ['lin', 'xu', 'gu'], ['jiang'], [], { up: { privacy: 'private' } },
+        ['轻敲两下：“以后这样，就知道是我了。”', '点点头，把暗号重复了一遍。', '记是记下了，却觉得有点多余。', '“我们直接说就好。”']);
       // ===== 第二周目：带着记忆回来。亲近过的人隐约记得你，被你伤过的人也记得 =====
       // dark 黑暗里认出你；name 你先叫了她；dream 她说起的梦（z 是上次的房间）；real/body/hold 你的回答；after、dm 第一次之后；sore 伤过她；sorry/wait 弥补
       const ECHO = {
@@ -5738,6 +5797,9 @@
         document.getElementById('momentChoices').innerHTML = '';
         document.getElementById('btnMomentClose').textContent = '继续';
         document.getElementById('btnMomentClose').classList.remove('hidden');
+        const advance = document.getElementById('btnMomentAdvance');
+        advance.classList.toggle('hidden', state.minutes < PHASE_LIMIT || busy() || openingOn || isOpen('nightReportModal'));
+        advance.textContent = state.phase === 'night' ? '时间已到 · 结束今晚' : '时间已到 · 等到入夜';
         const mb = document.getElementById('btnMomentMore');
         mb.classList.toggle('hidden', !more);
         if (more) { mb.textContent = more.label; mb.onclick = more.run; }
@@ -7493,8 +7555,8 @@
             // 四类只展开一类；选定后收起，结果留在分类名上
             const scenes = SCENES.filter(sceneAvailable);
             const groups = [
-              { key: 'act', name: '动作', rows: [['动作，先问她', ACTS, 5], ['更多，先问她', MORE_ACTS, 4]] },
-              { key: 'pace', name: '节奏', rows: [['节奏，先问她', PACES, 5]] },
+              { key: 'act', name: '动作', rows: [['互动方式', MORE_ACTS, 4], ['身体部位', ACTS, 5]] },
+              { key: 'pace', name: '节奏', rows: [['节奏，先问她', PACES, 4]] },
               { key: 'toy', name: '道具', rows: [['道具，先问她', TOYS, 4]] },
               ...(scenes.length ? [{ key: 'scene', name: '场面', rows: [['场面，先问她', scenes, scenes.length >= 4 ? 4 : scenes.length]] }] : [])
             ];
@@ -7506,13 +7568,19 @@
               b.type = 'button'; b.disabled = !!picked;
               b.className = picked ? 'done' + (mood === 'cool' ? ' cool' : '') : g === open ? 'on' : '';
               b.setAttribute('aria-expanded', String(g === open));
-              b.innerHTML = g.name + (picked ? '<small>' + actLabel(picked) + (mood === 'like' ? ' · 合意' : mood === 'cool' ? ' · 勉强' : '') + '</small>' : '<small>' + (g.key === 'act' ? '先问她' : '可选') + '</small>');
+              b.innerHTML = g.name + (picked ? '<small>' + actLabel(picked) + (mood === 'like' ? ' · 合意' : mood === 'cool' ? ' · 勉强' : '') + '</small>' : '<small>' + (g.key === 'act' ? '必选一项' : '可选一项') + '</small>');
               if (!picked) b.addEventListener('click', () => { n.askTab = g.key; saveState(); renderUI(); });
               tabs.appendChild(b);
             });
             stack.appendChild(tabs);
             if (open) open.rows.forEach(([label, items, cols]) => {
               const row = document.createElement('div');
+              if (open.key === 'act') {
+                const heading = document.createElement('div');
+                heading.className = 'note';
+                heading.textContent = label;
+                stack.appendChild(heading);
+              }
               row.className = 'act-row n' + cols;
               row.setAttribute('role', 'group');
               row.setAttribute('aria-label', label);
@@ -7559,7 +7627,7 @@
         } else {
           if (!n.held && !n.stopped && willing(n)) addChoice('抱着她，先不说话', '10 分钟', '', 'hold');
           if (afterReady(n)) {
-            if (n.tempted && !n.answered) { addChoice('再来一次', '15 分钟 · 接着亲近', '', 'after:again'); addChoice('按住她，只抱着', '+信任', '', 'after:hush'); }
+            if (n.tempted && !n.answered) { addChoice('再来一次', '15 分钟 · 完成后另计一次', '', 'after:again'); addChoice('按住她，只抱着', '+信任', '', 'after:hush'); }
             else {
               if (!n.bath) addChoice('一起去洗', '10 分钟', '', 'after:bath');
               if (!n.shirt) addChoice('拿你的衬衫给她穿', '', '', 'after:shirt');
@@ -8080,6 +8148,12 @@
         playTone('ok'); saveState(); renderUI();
       });
       document.getElementById('btnAdvancePhase').addEventListener('click', openNightReport);
+      document.getElementById('btnMomentAdvance').addEventListener('click', () => {
+        if (state.minutes < PHASE_LIMIT || busy() || openingOn || !isOpen('moment')) return;
+        stopFuse();
+        closeSheet('moment');
+        openNightReport();
+      });
       document.getElementById('btnToggleSound').addEventListener('click', () => { state.soundEnabled = !state.soundEnabled; updateRainAcoustics(); saveState(); renderUI(); });
       document.getElementById('btnOpenSave').addEventListener('click', () => openSheet('sheetSave'));
       document.getElementById('btnDisguise').addEventListener('click', () => {
