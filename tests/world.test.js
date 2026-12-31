@@ -356,3 +356,80 @@ test('主线后一段会提起上一段的选择', async () => {
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('个人小线第二段：八人都有，开头提起第一段的做法', async () => {
+  const { context, page, errors } = await freshPage();
+  const r = await page.evaluate(() => {
+    const t = window.__test, bad = [];
+    for (const id of Object.keys(t.PERSONAL_SCENES)) {
+      const sc = t.PERSONAL_SCENES_2[id];
+      if (!sc) { bad.push(id + ':missing'); continue; }
+      for (const f of ['title', 'stay', 'promise']) if (!sc[f]) bad.push(id + ':' + f);
+      for (const k of ['ask', 'wait']) if (!sc.recall[k]) bad.push(id + ':recall ' + k);
+      if (!sc.text('甲').includes('甲')) bad.push(id + ':name');
+    }
+    return bad;
+  });
+  assert.deepEqual(r, []);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('第二段要在第一段之后、信任 65、隔一个时段才出现，只出现一次', async () => {
+  const { context, page, errors } = await freshPage();
+  const r = await page.evaluate(() => {
+    const t = window.__test, s = t.st(), out = {};
+    const lin = s.characters.find(c => c.id === 'lin');
+    const setup = patch => {
+      s.characters.forEach(c => { c.zone = 'garden'; c.restrained = false; c.following = false; });
+      Object.assign(lin, { zone: 'study', trust: 70, dependency: 20, alert: 20, gainKey: -1, gained: { trust: 0, dep: 0 }, talks: 0 }, patch || {});
+      s.player.zone = 'study'; s.minutes = 0; s.negotiation = s.share = s.orders = null; s.chance = null;
+    };
+    setup(); s.personalSeen = {}; s.personalSeen2 = {}; s.personalAt = {};
+    out.firstStage = t.personalStage(lin);
+    s.chance = { zone: 'study', charId: 'lin', personal: 1, key: t.phaseIndex() };
+    t.choosePersonal('wait');
+    out.samePhase = t.personalStage(lin);                 // 刚看完第一段，同一时段不出现第二段
+    s.personalAt.lin = t.phaseIndex() - 1;
+    setup({ trust: 60 }); out.lowTrust = t.personalStage(lin);
+    setup(); out.ready = t.personalStage(lin);
+    s.chance = { zone: 'study', charId: 'lin', personal: 2, key: t.phaseIndex() };
+    t.renderUI(); document.getElementById('chanceBar').click();
+    out.title = document.getElementById('momentTitle').textContent;
+    out.recall = document.getElementById('momentText').textContent.startsWith('上次那行小字');
+    out.choices = document.getElementById('momentChoices').children.length;
+    const before = [lin.trust, lin.dependency];
+    document.getElementById('momentChoices').children[1].click();   // promise
+    out.promise = [lin.dependency - before[1] > lin.trust - before[0], s.personalSeen2.lin];
+    out.after = t.personalStage(lin);
+    out.minutes = s.minutes;
+    return out;
+  });
+  assert.equal(r.firstStage, 1);
+  assert.equal(r.samePhase, 0);
+  assert.equal(r.lowTrust, 0);
+  assert.equal(r.ready, 2);
+  assert.equal(r.title, '那扇门');
+  assert.equal(r.recall, true);
+  assert.equal(r.choices, 2);
+  assert.deepEqual(r.promise, [true, 'promise']);
+  assert.equal(r.after, 0);
+  assert.equal(r.minutes, 10);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('旧存档里第一段记成 true 的，读档后仍能正常走到第二段', async () => {
+  const { context, page, errors } = await freshPage();
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('night_date_v1_0') || 'null') || window.__test.st();
+    s.personalSeen = { lin: 'ask' }; delete s.personalSeen2; delete s.personalAt;
+    s.chance = { zone: 'study', charId: 'lin', personal: true, key: 0 };
+    localStorage.setItem('night_date_v1_0', JSON.stringify(s));
+  });
+  await page.reload(); await page.waitForTimeout(600);
+  const r = await page.evaluate(() => { const s = window.__test.st(); return { seen2: s.personalSeen2, at: s.personalAt, bad: !!localStorage.getItem('night_date_v1_0_bad') }; });
+  assert.deepEqual(r, { seen2: {}, at: {}, bad: false });
+  assert.deepEqual(errors, []);
+  await context.close();
+});

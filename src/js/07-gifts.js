@@ -28,8 +28,13 @@
         const p = GIFT_PREF[charId] || { like: [], dislike: [] };
         return p.like.includes(item) ? 'like' : p.dislike.includes(item) ? 'dislike' : 'neutral';
       }
+      // 这一局试出来的优先；没试过的，用图鉴里以前记下的（跨周目保留）
+      function giftMemory(charId, item) {
+        const hit = (loadAlbum().gifts || []).find(x => x.startsWith(charId + ':' + item + ':'));
+        return hit ? hit.split(':')[2] : null;
+      }
       function giftHint(charId, item) {
-        const k = state.giftKnown && state.giftKnown[charId] && state.giftKnown[charId][item];
+        const k = (state.giftKnown && state.giftKnown[charId] && state.giftKnown[charId][item]) || giftMemory(charId, item);
         return k === 'like' ? '她喜欢' : k === 'dislike' ? '她不太喜欢' : k === 'neutral' ? '她觉得还好' : '送给她';
       }
       function canGift(c) {

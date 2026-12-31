@@ -132,3 +132,20 @@ test('四种新礼物都能从房间机会里获得', async () => {
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('图鉴里记下的礼物喜好，新一局直接显示；这一局试出的优先', async () => {
+  const { context, page, errors } = await freshPage();
+  const r = await page.evaluate(() => {
+    const t = window.__test, s = t.st();
+    s.giftKnown = {};
+    const fresh = t.giftHint('gu', 'scarf');
+    t.markAlbum('gifts', 'gu:scarf:dislike');
+    const remembered = t.giftHint('gu', 'scarf');
+    s.giftKnown = { gu: { scarf: 'neutral' } };
+    const thisRun = t.giftHint('gu', 'scarf');
+    return { fresh, remembered, thisRun, memory: t.giftMemory('gu', 'scarf') };
+  });
+  assert.deepEqual(r, { fresh: '送给她', remembered: '她不太喜欢', thisRun: '她觉得还好', memory: 'dislike' });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
