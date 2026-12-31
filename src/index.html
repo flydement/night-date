@@ -51,6 +51,7 @@
         <div id="questActive" class="hidden"><div><span id="questTitle"></span><p id="questText"></p></div><button id="btnQuestCheck" type="button"></button></div>
         <button id="inviteBar" type="button" class="hidden"></button>
         <button id="chanceBar" type="button" class="hidden"></button>
+        <h2 class="sr-only">在场的人</h2>
         <div id="presentCharsList" class="pad"></div>
         <p id="sceneBanter" class="note pad hidden"></p>
         <div class="pad">
@@ -160,6 +161,7 @@
       <button id="btnToggleViewMode" type="button" class="opt"><span>画面</span><em id="viewModeLabel"></em></button>
       <button id="btnToggleTone" type="button" class="opt"><span>氛围强度<small>浓郁模式增强心跳节奏与心理张力反馈</small></span><em id="toneLabel"></em></button>
       <button id="btnToggleImmersive" type="button" class="opt"><span>数值提示<small>关掉后，换时段抉择只显示影响方向，不显示具体数字</small></span><em id="immersiveLabel"></em></button>
+      <button id="btnTextSize" type="button" class="opt"><span>文字大小<small>点一下换一档，所有存档通用</small></span><em id="textSizeLabel"></em></button>
       <button id="btnToggleSound" type="button" class="opt"><span>雨声与音效</span><em id="soundLabel"></em></button>
       <button id="btnToggleMoments" type="button" class="opt"><span>过场画面</span><em id="momentsLabel"></em></button>
       <button id="btnToggleCalm" type="button" class="opt"><span>限时抉择</span><em id="calmLabel"></em></button>
@@ -174,6 +176,8 @@
         <p><b>结局</b>　在档案里点“天亮以后”，看此刻你与每个人会走到哪里。看完仍可继续。</p>
         <p><b>同行与约定</b>　点开一位宾客，“同行”里可以邀她跟随、去她的房间或加入第三个人；“约定”里可以立约、下达指令或拉开距离。</p>
       </details>
+      <h3 class="sub">存档位</h3>
+      <div id="saveSlots"></div>
       <textarea id="saveCodeInput" rows="2" placeholder="存档码" aria-label="存档码"></textarea>
       <div class="two"><button id="btnExportSave" type="button" class="btn line">导出存档</button><button id="btnImportSave" type="button" class="btn line">导入存档</button></div>
       <button id="btnRescueSave" type="button" class="opt hidden"><span>找回之前的进度<small>上次读档失败时另存了一份，现在可以读回</small></span><em id="rescueLabel"></em></button>

@@ -4,28 +4,28 @@
 
       const ASSETS = {
         scenes: {
-          gym:  "@@asset:scenes/gym.jpg@@",
-          gaming:  "@@asset:scenes/gaming.jpg@@",
-          music:  "@@asset:scenes/music.jpg@@",
-          bar:  "@@asset:scenes/bar.jpg@@",
-          rooftop:  "@@asset:scenes/rooftop.jpg@@",
-          basement: "@@asset:scenes/basement.jpg@@",
-          living:   "@@asset:scenes/living.jpg@@",
-          study:    "@@asset:scenes/study.jpg@@",
-          garden:  "@@asset:scenes/garden.jpg@@",
-          pool:  "@@asset:scenes/pool.jpg@@",
-          kitchen:  "@@asset:scenes/kitchen.jpg@@",
-          balcony:  "@@asset:scenes/balcony.jpg@@",
+          gym:  "@@asset:scenes/gym.webp@@",
+          gaming:  "@@asset:scenes/gaming.webp@@",
+          music:  "@@asset:scenes/music.webp@@",
+          bar:  "@@asset:scenes/bar.webp@@",
+          rooftop:  "@@asset:scenes/rooftop.webp@@",
+          basement: "@@asset:scenes/basement.webp@@",
+          living:   "@@asset:scenes/living.webp@@",
+          study:    "@@asset:scenes/study.webp@@",
+          garden:  "@@asset:scenes/garden.webp@@",
+          pool:  "@@asset:scenes/pool.webp@@",
+          kitchen:  "@@asset:scenes/kitchen.webp@@",
+          balcony:  "@@asset:scenes/balcony.webp@@",
         },
         chars: {
-          lin:  "@@asset:chars/lin.jpg@@",
-          shen: "@@asset:chars/shen.jpg@@",
-          gu:   "@@asset:chars/gu.jpg@@",
-          xu:   "@@asset:chars/xu.jpg@@",
-          jiang: "@@asset:chars/jiang.jpg@@",
-          su: "@@asset:chars/su.jpg@@",
-          wen: "@@asset:chars/wen.jpg@@",
-          lu: "@@asset:chars/lu.jpg@@"
+          lin:  "@@asset:chars/lin.webp@@",
+          shen: "@@asset:chars/shen.webp@@",
+          gu:   "@@asset:chars/gu.webp@@",
+          xu:   "@@asset:chars/xu.webp@@",
+          jiang: "@@asset:chars/jiang.webp@@",
+          su: "@@asset:chars/su.webp@@",
+          wen: "@@asset:chars/wen.webp@@",
+          lu: "@@asset:chars/lu.webp@@"
         }
       };
 
@@ -147,7 +147,8 @@
           { x: '28%', y: '52%', label: '铁箍木门', action: 'search' },
           { x: '54%', y: '46%', label: '石壁隔音', action: 'soundproof' },
           { x: '76%', y: '55%', label: '老式配电闸', action: 'blackout' },
-          { x: '18%', y: '36%', label: '壁后暗门', action: 'hidden_door', req: 'hiddenDoor' }
+          { x: '18%', y: '36%', label: '壁后暗门', action: 'hidden_door', req: 'hiddenDoor' },
+          { x: '62%', y: '28%', label: '旧值班室', action: 'duty_room', req: 'dutyRoom' }
         ],
         rooftop: [
           { x: '24%', y: '55%', label: '石柱暗处', action: 'search' },

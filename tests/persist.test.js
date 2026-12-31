@@ -1,7 +1,7 @@
 'use strict';
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { launch, newPage, skipOpening, cleanup } = require('./helpers');
+const { launch, newPage, skipOpening, cleanup, serve } = require('./helpers');
 
 let browser;
 before(async () => { browser = await launch(); });
@@ -22,7 +22,7 @@ const CASES = {
 
 for (const [name, setup] of Object.entries(CASES)) {
   test('刷新后进度保留：' + name, async () => {
-    const { context, page, errors } = await newPage(browser);
+    const { context, page, errors } = await newPage(browser, { url: await serve() });
     await skipOpening(page);
     const before = await page.evaluate((src) => {
       const t = window.__test, s = t.st();

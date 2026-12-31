@@ -340,6 +340,7 @@
           p.stories[id] = { step: picks.length, picks, at: Number.isFinite(told[id]?.at) ? told[id].at : -1 };
         });
         p.rumor = Math.max(0, Math.min(100, Number(p.rumor) || 0));
+        p.dutyRoom = p.dutyRoom === 'open' ? 'open' : null;
         p.questsDone = Number(p.questsDone) || 0;
         p.levFilter = p.levFilter === 'mine' ? 'mine' : 'all';
         p.intenseTone = !!p.intenseTone;
