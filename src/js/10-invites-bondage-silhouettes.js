@@ -283,6 +283,7 @@
           return;
         }
         n[bagKey] = actId; n[bagMood] = kind;
+        if (bagKey === 'pace') markTip('pause');
         if (kind === 'like') {
           gainTrust(char, 6); gainDep(char, 7); n.tension = Math.min(100, n.tension + 12); n.compliance = Math.min(98, n.compliance + 4);
           n.expr = '眼神亮了一下，主动靠近';

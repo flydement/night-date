@@ -410,6 +410,7 @@
         </div>
         <div id="logsList"></div>
         <details><summary>跨晚记录</summary><div id="recordsList"></div></details>
+        <details><summary>图鉴 <small id="codexProgress"></small></summary><div id="codexView"></div></details>
         <details><summary>跨周目图鉴与徽章</summary><div id="albumView"></div></details>
       </section>
     </main>
@@ -1108,6 +1109,7 @@
         p.intenseTone = !!p.intenseTone;
         p.immersive = !!p.immersive;
         p.plot = p.plot && typeof p.plot === 'object' && !Array.isArray(p.plot) ? p.plot : {};
+        p.tipsSeen = p.tipsSeen && typeof p.tipsSeen === 'object' && !Array.isArray(p.tipsSeen) ? p.tipsSeen : {};
         p.personalSeen = p.personalSeen && typeof p.personalSeen === 'object' && !Array.isArray(p.personalSeen) ? p.personalSeen : {};
         p.duoSeen = p.duoSeen && typeof p.duoSeen === 'object' && !Array.isArray(p.duoSeen) ? p.duoSeen : {};
         p.chance = p.chance && ROOM_CHANCES[p.chance.zone] && (!p.chance.personal || PERSONAL_SCENES[p.chance.charId]) && (!p.chance.duo || (Array.isArray(p.chance.duo) && p.chance.duo.length === 2 && DUO_SCENES[pairKey(p.chance.duo[0], p.chance.duo[1])])) ? p.chance : null;
@@ -2479,6 +2481,7 @@
         if (bristle) c.trust = clamp100(c.trust - 2);
         checkEvolution(c);
         if (match) addMemory(c.id, '在' + ROOMS[ch.zone].name + '里，你懂她想怎样被对待');
+        markAlbum('chances', ch.zone);
         addLog('【房间机会 · ' + ROOMS[ch.zone].name + '】' + spec.title + '：' + TONE_NOTE[tone] + '。' + (bristle ? c.name + '被你的靠近惊了一下。' : match ? c.name + '很受用。' : ''), bristle ? 'warn' : 'info');
         state.chance = null;
         playTone(bristle ? 'warn' : 'ok'); saveState(); renderUI();
@@ -2493,6 +2496,7 @@
         if (fx.rumor) bumpRumor(fx.rumor);
         if (fx.all) state.characters.forEach(c => { c.alert = clamp100(c.alert + (fx.all.a || 0)); });
         if (fx.item) state.items[fx.item] = Math.min(2, (state.items[fx.item] || 0) + 1);
+        markAlbum('chances', ch.zone);
         addLog('【房间机会 · ' + ROOMS[ch.zone].name + '】' + spec.title + '。' + opt[3], 'info');
         state.chance = null;
         playTone('ok'); saveState(); renderUI();
@@ -2502,6 +2506,7 @@
       function openChance() {
         const ch = liveChance();
         if (!ch || busy() || outOfTime()) return;
+        markTip('chance');
         const spec = ROOM_CHANCES[ch.zone];
         if (ch.personal) {
           const c = getChar(ch.charId), sc = PERSONAL_SCENES[c.id];
@@ -2591,6 +2596,7 @@
         }
         shiftPair(ia, ib, delta);
         state.duoSeen = Object.assign({}, state.duoSeen, { [pairKey(ia, ib)]: kind });
+        markAlbum('duos', pairKey(ia, ib));
         addLog('【她们之间 · ' + a.name + '与' + b.name + '】' + scene.title + '：' + ({ mediate: '你岔开了话题', listen: '你安静地听', leave: '你退开了' })[kind] + '，她们的关系' + (delta > 0 ? '近了一点' : delta < 0 ? '远了一点' : '没有变化') + '。', 'info');
         state.chance = null;
         playTone('ok'); saveState(); renderUI();
@@ -2639,6 +2645,7 @@
         else { gainTrust(c, 8); gainDep(c, 1); c.alert = clamp100(c.alert - 6); }
         checkEvolution(c);
         state.personalSeen = Object.assign({}, state.personalSeen, { [c.id]: kind });
+        markAlbum('personals', c.id);
         addMemory(c.id, '在' + ROOMS[ch.zone].name + '，你见过她的「' + sc.title + '」');
         addLog('【她的小线 · ' + c.name + '】' + sc.title + '：' + (kind === 'ask' ? '你问了她。' : '你给了她空间。'), 'info');
         state.chance = null;
@@ -3676,12 +3683,14 @@
         const c = getChar(charId);
         if (!canGift(c) || !GIFT_ITEMS[item] || !(state.items[item] > 0) || !advanceMinutes(5)) return;
         state.items[item] -= 1;
+        markTip('gift');
         c.giftKey = phaseIndex();
         const kind = giftKind(charId, item);
         if (kind === 'like') { gainTrust(c, 8); gainDep(c, 4); c.alert = clamp100(c.alert - 5); addMemory(c.id, '你送过她' + GIFT_ITEMS[item] + '，正合她的心意'); }
         else if (kind === 'neutral') { gainTrust(c, 3); gainDep(c, 1); }
         else { c.trust = clamp100(c.trust - 2); c.alert = clamp100(c.alert + 4); }
         checkEvolution(c);
+        markAlbum('gifts', charId + ':' + item + ':' + kind);
         state.giftKnown = Object.assign({}, state.giftKnown);
         state.giftKnown[charId] = Object.assign({}, state.giftKnown[charId], { [item]: kind });
         const line = kind === 'neutral' ? c.name + '收下了' + GIFT_ITEMS[item] + '，笑着说谢谢。' : GIFT_LINE[charId][kind](c.name);
@@ -4393,7 +4402,7 @@
       }
       function startLoop() {
         if (!state.dawnEnded) return;
-        const loop = nextLoop(), touch = state.touchKnown, order = state.orderKnown, keepOn = { soundEnabled: state.soundEnabled, viewMode: state.viewMode, momentsOff: state.momentsOff, calmMode: state.calmMode, intenseTone: state.intenseTone, immersive: state.immersive };
+        const loop = nextLoop(), touch = state.touchKnown, order = state.orderKnown, keepOn = { soundEnabled: state.soundEnabled, viewMode: state.viewMode, momentsOff: state.momentsOff, calmMode: state.calmMode, intenseTone: state.intenseTone, immersive: state.immersive, tipsSeen: state.tipsSeen };
         keepBackup();
         state = Object.assign(createInitialState(), keepOn, { loop, touchKnown: Object.assign({}, touch), orderKnown: Object.assign({}, order) });
         state.characters.forEach(wakeUp);
@@ -5076,6 +5085,7 @@
           return;
         }
         n[bagKey] = actId; n[bagMood] = kind;
+        if (bagKey === 'pace') markTip('pause');
         if (kind === 'like') {
           gainTrust(char, 6); gainDep(char, 7); n.tension = Math.min(100, n.tension + 12); n.compliance = Math.min(98, n.compliance + 4);
           n.expr = '眼神亮了一下，主动靠近';
@@ -5801,6 +5811,49 @@
         saveState(); renderUI();
       }
 
+      // ===== 图鉴：跨周目保留，记下你见过的人、事和她们的喜好 =====
+      // 数据存在 ALBUM_KEY 里（和徽章、结局同一份），重新开始也不会丢。
+      const CODEX_PEOPLE = [
+        ['lin', '林澈', '建筑测绘师'], ['shen', '沈微', '策展助理'], ['gu', '顾言', '财务顾问'], ['xu', '许诺', '独立记者'],
+        ['jiang', '江晚', '钢琴师'], ['su', '苏棠', '侍酒师'], ['wen', '温以宁', '心理咨询师'], ['lu', '陆昭', '安保顾问']
+      ];
+      const codexName = id => (CODEX_PEOPLE.find(p => p[0] === id) || [id, id])[1];
+      function codexProgress() {
+        const alb = loadAlbum(), fates = seenFates();
+        const gifts = new Set((alb.gifts || []).map(x => x.split(':').slice(0, 2).join(':')));
+        return [
+          ['结局', fates.length, 48], ['个人小线', (alb.personals || []).length, 8], ['她们之间', (alb.duos || []).length, 8],
+          ['屋主的线索', new Set((alb.chapters || []).map(x => x.split(':')[0])).size, 5], ['礼物喜好', gifts.size, 64],
+          ['房间机会', (alb.chances || []).length, 12]
+        ];
+      }
+      function renderCodex() {
+        const box = document.getElementById('codexView');
+        if (!box) return;
+        markTip('codex');
+        const alb = loadAlbum(), fates = seenFates(), prog = codexProgress();
+        const bar = ([name, n, total]) => '<div class="album-card"><b>' + name + '</b><strong>' + n + ' / ' + total + '</strong></div>';
+        const giftOf = (id, kind) => (alb.gifts || []).filter(x => x.startsWith(id + ':') && x.endsWith(':' + kind)).map(x => GIFT_ITEMS[x.split(':')[1]]).filter(Boolean);
+        const cards = CODEX_PEOPLE.map(([id, name, role]) => {
+          const seen = fates.filter(k => k.startsWith(id + ':')).map(k => k.split(':')[1]);
+          const like = giftOf(id, 'like'), dislike = giftOf(id, 'dislike'), fine = giftOf(id, 'neutral');
+          const personal = (alb.personals || []).includes(id) ? PERSONAL_SCENES[id].title : '尚未发现';
+          const duos = (alb.duos || []).filter(k => k.split('+').includes(id)).map(k => codexName(k.split('+').find(x => x !== id)));
+          const lines = [
+            '结局 ' + seen.length + ' / 6' + (seen.length ? '：' + seen.map(k => ENDINGS[id][k][0]).join('、') : ''),
+            '喜欢的礼物：' + (like.length ? like.join('、') : '还没送对') + (dislike.length ? ' · 不太喜欢：' + dislike.join('、') : '') + (fine.length ? ' · 一般：' + fine.join('、') : ''),
+            '个人小线：' + personal,
+            '她们之间：' + (duos.length ? duos.join('、') : '尚未发现')
+          ];
+          return '<div class="album-card full"><b>' + name + ' · ' + role + '</b><span>' + lines.join('<br>') + '</span></div>';
+        }).join('');
+        const chapters = (alb.chapters || []).slice().sort();
+        const plotLine = chapters.length ? chapters.map(x => { const [i, flag] = x.split(':'); return '第 ' + (Number(i) + 2) + ' 天「' + CHAPTERS[i].title + '」：' + (flag === 'keep' ? '收起来' : '摊开'); }).join('<br>') : '尚未发现';
+        box.innerHTML = '<div class="album-box">' + prog.map(bar).join('') +
+          '<div class="album-card full"><b>屋主的线索</b><span>' + plotLine + '</span></div>' + cards + '</div>';
+        const p = document.getElementById('codexProgress');
+        if (p) p.textContent = prog.reduce((a, x) => a + x[1], 0) + ' / ' + prog.reduce((a, x) => a + x[2], 0);
+      }
       // ===== 回忆：第一次经历的时刻，原样收起来；重新开始也不会丢 =====
       const KEEP_KEY = 'night_date_keep_v1';
       const KEEP = [
@@ -7025,7 +7078,7 @@
           if (fx.rumor) bumpRumor(fx.rumor);
           if (fx.all) state.characters.forEach(c => { if (fx.all.a) c.alert = clamp100(c.alert + fx.all.a); if (fx.all.t) gainTrust(c, fx.all.t); });
           addLog('【屋主的线索】' + ch.title + '：' + label, 'info');
-          markAlbum('events', 'chapter:' + i);
+          markAlbum('chapters', i + ':' + flag);
           saveState(); renderUI();
           showMoment(artDoor(), ch.title, reply, null, true);
           momentOptions([['继续', '', () => closeSheet('moment')]]);
@@ -7750,13 +7803,29 @@
         { text: '去书房、琴房或地下室，反锁房门，再谈会更安全', done: () => Object.values(state.lockedRooms).some(Boolean) },
         { text: '准备好了，就结束今晚', done: () => state.night > 1 }
       ];
+      // 新手引导结束后的情境提示：每条只在用得上的时候出现一次，用过或点「跳过」就不再出现
+      const TIPS = [
+        { id: 'chance', text: '房间里有一件小事等你。点「去看看」，态度没有对错，只看她习惯怎样被对待', when: () => !!liveChance() && !busy() },
+        { id: 'gift', text: '带着东西时，谈话页可以送礼。每个人喜好不同，送过才知道', when: () => !busy() && Object.keys(GIFT_ITEMS).some(k => (state.items[k] || 0) > 0) && state.characters.some(c => c.zone === state.player.zone && !c.restrained) },
+        { id: 'pause', text: '想先说几句话？节奏里的「停一停」会让气氛放缓，她也更信你', when: () => !!state.negotiation && state.negotiation.step === 2 && !state.negotiation.pace },
+        { id: 'swipe', text: '在手机上，左右滑动可以切换老宅、私信、关系和档案', when: () => state.night >= 2 && !busy() },
+        { id: 'codex', text: '档案里有「图鉴」，记着你见过的人、她们的喜好，和你做过的选择', when: () => state.night >= 2 && !busy() && loadAlbum().gifts && loadAlbum().gifts.length > 0 }
+      ];
+      let guideTip = null;
+      function markTip(id) { if (!state.tipsSeen || !state.tipsSeen[id]) state.tipsSeen = Object.assign({}, state.tipsSeen, { [id]: true }); }
       function renderGuide() {
         if (state.night > 1) state.guideStep = GUIDE.length;
         while ((state.guideStep || 0) < GUIDE.length && GUIDE[state.guideStep || 0].done()) state.guideStep = (state.guideStep || 0) + 1;
         // 她正等着你赴约时，先不插话
         const step = liveInvite() && state.invite.first ? null : GUIDE[state.guideStep || 0];
-        document.getElementById('guide').classList.toggle('hidden', !step);
-        if (step) document.getElementById('guideText').textContent = step.text;
+        guideTip = null;
+        let shown = step;
+        if (!step && state.guideStep >= GUIDE.length && !(liveInvite() && state.invite.first)) {
+          guideTip = TIPS.find(t => !(state.tipsSeen && state.tipsSeen[t.id]) && t.when()) || null;
+          shown = guideTip;
+        }
+        document.getElementById('guide').classList.toggle('hidden', !shown);
+        if (shown) document.getElementById('guideText').textContent = shown.text;
       }
 
       // 每种场面第一次出现时，在选项下方解释一句
@@ -8054,6 +8123,7 @@
           return c ? '<div class="item"><div><h3>' + c.title + '</h3><p>' + c.desc + '</p><p class="note">' + c.effectText + '</p></div></div>' : '';
         }).join('') || '<p class="empty">还没有找到证物。</p>';
 
+        if (state.activeTab === 'archive') renderCodex();
         const alb = loadAlbum();
         const badgeNames = BADGES.filter(b => (alb.badges || []).includes(b.id)).map(b => b.label);
         $('albumView').innerHTML = '<div class="album-box">' +
@@ -8143,7 +8213,7 @@
         openDm(g.dataset.dmJump);
       });
       document.querySelectorAll('.lev-filter-btn').forEach(b => b.addEventListener('click', () => { state.levFilter = b.dataset.levFilter; saveState(); renderUI(); }));
-      document.getElementById('btnGuideSkip').addEventListener('click', () => { state.guideStep = GUIDE.length; saveState(); renderUI(); });
+      document.getElementById('btnGuideSkip').addEventListener('click', () => { if (guideTip) markTip(guideTip.id); else state.guideStep = GUIDE.length; saveState(); renderUI(); });
       document.getElementById('btnMomentClose').addEventListener('click', () => document.getElementById('moment').classList.add('hidden'));
       document.getElementById('btnToggleCalm').addEventListener('click', () => { state.calmMode = !state.calmMode; saveState(); renderUI(); });
       document.getElementById('inviteBar').addEventListener('click', () => { const v = liveInvite(); if (v) { if (state.player.zone === v.zone) meetInvite(); else movePlayerTo(v.zone); return; } const e = liveEnvy(); if (!e) return; const z = getChar(e.id).zone; if (state.player.zone !== z) movePlayerTo(z); if (state.player.zone === z) meetEnvy(); });
@@ -8271,7 +8341,7 @@
           if (Date.now() - st > 600 || Math.abs(dx) < 80 || Math.abs(dy) > 45 || Math.abs(dx) < Math.abs(dy) * 2) return;
           const i = order.indexOf(state.activeTab), next = order[i + (dx < 0 ? 1 : -1)];
           if (!next) return;
-          state.activeTab = next;
+          state.activeTab = next; markTip('swipe');
           if (next === 'messages') { openDm(state.activeDmId); return; }
           saveState(); renderUI();
         }, { passive: true });

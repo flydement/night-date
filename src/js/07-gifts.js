@@ -39,12 +39,14 @@
         const c = getChar(charId);
         if (!canGift(c) || !GIFT_ITEMS[item] || !(state.items[item] > 0) || !advanceMinutes(5)) return;
         state.items[item] -= 1;
+        markTip('gift');
         c.giftKey = phaseIndex();
         const kind = giftKind(charId, item);
         if (kind === 'like') { gainTrust(c, 8); gainDep(c, 4); c.alert = clamp100(c.alert - 5); addMemory(c.id, '你送过她' + GIFT_ITEMS[item] + '，正合她的心意'); }
         else if (kind === 'neutral') { gainTrust(c, 3); gainDep(c, 1); }
         else { c.trust = clamp100(c.trust - 2); c.alert = clamp100(c.alert + 4); }
         checkEvolution(c);
+        markAlbum('gifts', charId + ':' + item + ':' + kind);
         state.giftKnown = Object.assign({}, state.giftKnown);
         state.giftKnown[charId] = Object.assign({}, state.giftKnown[charId], { [item]: kind });
         const line = kind === 'neutral' ? c.name + '收下了' + GIFT_ITEMS[item] + '，笑着说谢谢。' : GIFT_LINE[charId][kind](c.name);

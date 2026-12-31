@@ -164,6 +164,7 @@
         if (bristle) c.trust = clamp100(c.trust - 2);
         checkEvolution(c);
         if (match) addMemory(c.id, '在' + ROOMS[ch.zone].name + '里，你懂她想怎样被对待');
+        markAlbum('chances', ch.zone);
         addLog('【房间机会 · ' + ROOMS[ch.zone].name + '】' + spec.title + '：' + TONE_NOTE[tone] + '。' + (bristle ? c.name + '被你的靠近惊了一下。' : match ? c.name + '很受用。' : ''), bristle ? 'warn' : 'info');
         state.chance = null;
         playTone(bristle ? 'warn' : 'ok'); saveState(); renderUI();
@@ -178,6 +179,7 @@
         if (fx.rumor) bumpRumor(fx.rumor);
         if (fx.all) state.characters.forEach(c => { c.alert = clamp100(c.alert + (fx.all.a || 0)); });
         if (fx.item) state.items[fx.item] = Math.min(2, (state.items[fx.item] || 0) + 1);
+        markAlbum('chances', ch.zone);
         addLog('【房间机会 · ' + ROOMS[ch.zone].name + '】' + spec.title + '。' + opt[3], 'info');
         state.chance = null;
         playTone('ok'); saveState(); renderUI();
@@ -187,6 +189,7 @@
       function openChance() {
         const ch = liveChance();
         if (!ch || busy() || outOfTime()) return;
+        markTip('chance');
         const spec = ROOM_CHANCES[ch.zone];
         if (ch.personal) {
           const c = getChar(ch.charId), sc = PERSONAL_SCENES[c.id];
@@ -276,6 +279,7 @@
         }
         shiftPair(ia, ib, delta);
         state.duoSeen = Object.assign({}, state.duoSeen, { [pairKey(ia, ib)]: kind });
+        markAlbum('duos', pairKey(ia, ib));
         addLog('【她们之间 · ' + a.name + '与' + b.name + '】' + scene.title + '：' + ({ mediate: '你岔开了话题', listen: '你安静地听', leave: '你退开了' })[kind] + '，她们的关系' + (delta > 0 ? '近了一点' : delta < 0 ? '远了一点' : '没有变化') + '。', 'info');
         state.chance = null;
         playTone('ok'); saveState(); renderUI();
@@ -324,6 +328,7 @@
         else { gainTrust(c, 8); gainDep(c, 1); c.alert = clamp100(c.alert - 6); }
         checkEvolution(c);
         state.personalSeen = Object.assign({}, state.personalSeen, { [c.id]: kind });
+        markAlbum('personals', c.id);
         addMemory(c.id, '在' + ROOMS[ch.zone].name + '，你见过她的「' + sc.title + '」');
         addLog('【她的小线 · ' + c.name + '】' + sc.title + '：' + (kind === 'ask' ? '你问了她。' : '你给了她空间。'), 'info');
         state.chance = null;
