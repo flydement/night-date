@@ -297,7 +297,7 @@
         facts.push('接下来：' + nextMod.label + '。' + nextMod.desc);
         document.getElementById('reportBody').innerHTML =
           '<p class="soft" style="margin:8px 0 18px">' + facts.join('<br>') + '</p>' +
-          '<div class="rule" style="padding:16px 0 8px"><h3 class="serif" style="font-size:18px">' + evt.title + '</h3><p style="margin-top:6px">' + evt.text + '</p></div>';
+          '<div class="rule" style="padding:16px 0 8px"><h3 class="serif" style="font-size:calc(18px * var(--fs))">' + evt.title + '</h3><p style="margin-top:6px">' + evt.text + '</p></div>';
 
         const choiceBox = document.getElementById('reportEventChoices');
         choiceBox.innerHTML = '';
