@@ -194,20 +194,51 @@
         lu:    ['use_noise', 'soothe']
       };
 
+      // 谈话中的招式：哪些可以命中偏爱，哪些要消耗道具
+      const NEG_PREF_MOVES = ['soothe', 'whisper', 'offer_wine', 'use_noise', 'play_music', 'offer_coffee', 'give_flower', 'window_breeze', 'touch_hair', 'flash_leverage', 'pressure'];
+      const NEG_MOVE_ITEM = { offer_wine: 'wine', use_noise: 'noisebox', play_music: 'sheetmusic', offer_coffee: 'coffee', give_flower: 'flower' };
+      // 安抚、耳语、施压时各人的反应
+      const NEG_SOOTHE_LINES = {
+        lin:  { expr: '轻轻点了点头，指尖松开毛衣袖口', text: '“你这样放慢节奏，我反而更容易听你的……你说下一步怎么做，我就照做。”' },
+        shen: { expr: '紧绷的肩膀微微塌下，目光柔和了些', text: '“谢谢你没有催我……刚才我一直很怕自己应付不来这种场合。”' },
+        gu:   { expr: '摘下眼镜轻拭镜片，嘴角露出一丝玩味', text: '“懂得留余地的人，往往比咄咄逼人的更难对付。好吧，我听听你的条件。”' },
+        xu:   { expr: '审视地看了你两秒，防备稍降', text: '“你比今晚客厅里那些人沉得住气。只要门外安全，我可以再留一会儿。”' },
+        jiang: { expr: '眼睛亮了一下', text: '“你在照顾我？……我还以为应该是反过来。”' },
+        su:    { expr: '笑着碰了碰你的杯沿', text: '“慢一点也好，好酒都要等。”' },
+        wen:   { expr: '轻轻点头，呼吸放缓', text: '“你先安抚自己，再来安抚我。顺序是对的。”' },
+        lu:    { expr: '绷着的下颌松了些', text: '“……行。这样说话，我听得进去。”' }
+      };
+      const NEG_WHISPER_LINES = {
+        lin:  { expr: '耳尖微红，呼吸明显停顿了一拍', text: '“你靠得这么近说话……我听得见。如果你要我配合，我不会躲开。”' },
+        shen: { expr: '呼吸一滞，下意识攥住你的衣袖边缘', text: '“声音再轻一点……我心跳太快了，别让走廊里的人听见。”' },
+        gu:   { expr: '没有后退半寸，反而迎上你的视线', text: '“贴这么近是在试探我的底线，还是想确认我有没有藏录音设备？”' },
+        xu:   { expr: '迅速侧耳听向门外，指尖微凉', text: '“压低声线倒是个好习惯。你想用这种距离换我哪一条情报？”' },
+        jiang: { expr: '整个人静了下来，只听你说', text: '“再说一遍，好不好？我想记住这个声音。”' },
+        su:    { expr: '侧过脸，故意靠得更近', text: '“说得这么小声，是怕别人听见，还是想让我靠过来？”' },
+        wen:   { expr: '没有躲，睫毛动了一下', text: '“这个距离，我就没办法客观了。你是故意的。”' },
+        lu:    { expr: '身体一僵，却没有退', text: '“靠这么近的人，一般已经被我按在墙上了。你例外。”' }
+      };
+      const NEG_PRESSURE_LINES = {
+        lin:  { expr: '垂下长睫，顺从地让出主导权', text: '“……我知道了，我会按你的要求来。只求你别把测绘图的事告诉别人。”' },
+        shen: { expr: '咬住下唇，眼神里有几分无措', text: '“你明知道我没什么经验，还要这样逼我表态……别闹出动静。”' },
+        gu:   { expr: '镜片后掠过一丝冷意，却未抽身', text: '“你很清楚怎么踩在我的软肋上。可以，但这笔账我会记着。”' },
+        xu:   { expr: '眉心微蹙，声音压得像冰一样冷', text: '“用气势压我没用，但我承认你挑的时机很刁钻。再进一步，看你兜不兜得住。”' },
+        jiang: { expr: '笑容僵了一下，还是点头', text: '“你别生气……我照做就是了。”' },
+        su:    { expr: '笑意淡了下去', text: '“这么说话，酒就不好喝了。我可以让一步，只有一步。”' },
+        wen:   { expr: '平静地看着你加重语气', text: '“你在用力，说明你没有把握。我可以配合，但我会记得。”' },
+        lu:    { expr: '眼神骤然锋利', text: '“你确定要跟我比这个？……这次我让，别有下次。”' }
+      };
+
       function playNegMove(move) {
         const n = state.negotiation;
         if (!n) return;
         if (pendingTerm()) { showToast('请先回应她提出的条件', 'warn'); return; }
         if (n.scare) return;
         const char = getChar(n.targetId);
-        if (['soothe', 'whisper', 'offer_wine', 'use_noise', 'play_music', 'offer_coffee', 'give_flower', 'window_breeze', 'touch_hair', 'flash_leverage', 'pressure'].includes(move)) {
+        if (NEG_PREF_MOVES.includes(move)) {
           n.moves = n.moves || [];
           if (n.moves.includes(n.step + move)) return;
-          const canUse = (move !== 'offer_wine' || (state.items && state.items.wine > 0)) &&
-              (move !== 'use_noise' || (state.items && state.items.noisebox > 0)) &&
-              (move !== 'play_music' || (state.items && state.items.sheetmusic > 0)) &&
-              (move !== 'offer_coffee' || (state.items && state.items.coffee > 0)) &&
-              (move !== 'give_flower' || (state.items && state.items.flower > 0));
+          const need = NEG_MOVE_ITEM[move], canUse = !need || (state.items && state.items[need] > 0);
           if (canUse) {
             n.moves.push(n.step + move);
             if ((CHAR_PREFS[char.id] || []).includes(move)) {
@@ -220,42 +251,11 @@
         const noiseMult = ((state.player.zone === 'basement' && state.perks && state.perks.basementSoundproof) ? 0.5 : 1.0) * (state.modifierId === 'storm' ? 0.65 : 1.0);
         if (state.intenseTone && (move === 'whisper' || move === 'linger')) { n.tension = Math.min(100, n.tension + 4); vibrate([16, 42, 16]); }
 
-        const sootheLines = {
-          lin:  { expr: '轻轻点了点头，指尖松开毛衣袖口', text: '“你这样放慢节奏，我反而更容易听你的……你说下一步怎么做，我就照做。”' },
-          shen: { expr: '紧绷的肩膀微微塌下，目光柔和了些', text: '“谢谢你没有催我……刚才我一直很怕自己应付不来这种场合。”' },
-          gu:   { expr: '摘下眼镜轻拭镜片，嘴角露出一丝玩味', text: '“懂得留余地的人，往往比咄咄逼人的更难对付。好吧，我听听你的条件。”' },
-          xu:   { expr: '审视地看了你两秒，防备稍降', text: '“你比今晚客厅里那些人沉得住气。只要门外安全，我可以再留一会儿。”' },
-          jiang: { expr: '眼睛亮了一下', text: '“你在照顾我？……我还以为应该是反过来。”' },
-          su:    { expr: '笑着碰了碰你的杯沿', text: '“慢一点也好，好酒都要等。”' },
-          wen:   { expr: '轻轻点头，呼吸放缓', text: '“你先安抚自己，再来安抚我。顺序是对的。”' },
-          lu:    { expr: '绷着的下颌松了些', text: '“……行。这样说话，我听得进去。”' }
-        };
-        const whisperLines = {
-          lin:  { expr: '耳尖微红，呼吸明显停顿了一拍', text: '“你靠得这么近说话……我听得见。如果你要我配合，我不会躲开。”' },
-          shen: { expr: '呼吸一滞，下意识攥住你的衣袖边缘', text: '“声音再轻一点……我心跳太快了，别让走廊里的人听见。”' },
-          gu:   { expr: '没有后退半寸，反而迎上你的视线', text: '“贴这么近是在试探我的底线，还是想确认我有没有藏录音设备？”' },
-          xu:   { expr: '迅速侧耳听向门外，指尖微凉', text: '“压低声线倒是个好习惯。你想用这种距离换我哪一条情报？”' },
-          jiang: { expr: '整个人静了下来，只听你说', text: '“再说一遍，好不好？我想记住这个声音。”' },
-          su:    { expr: '侧过脸，故意靠得更近', text: '“说得这么小声，是怕别人听见，还是想让我靠过来？”' },
-          wen:   { expr: '没有躲，睫毛动了一下', text: '“这个距离，我就没办法客观了。你是故意的。”' },
-          lu:    { expr: '身体一僵，却没有退', text: '“靠这么近的人，一般已经被我按在墙上了。你例外。”' }
-        };
-        const pressureLines = {
-          lin:  { expr: '垂下长睫，顺从地让出主导权', text: '“……我知道了，我会按你的要求来。只求你别把测绘图的事告诉别人。”' },
-          shen: { expr: '咬住下唇，眼神里有几分无措', text: '“你明知道我没什么经验，还要这样逼我表态……别闹出动静。”' },
-          gu:   { expr: '镜片后掠过一丝冷意，却未抽身', text: '“你很清楚怎么踩在我的软肋上。可以，但这笔账我会记着。”' },
-          xu:   { expr: '眉心微蹙，声音压得像冰一样冷', text: '“用气势压我没用，但我承认你挑的时机很刁钻。再进一步，看你兜不兜得住。”' },
-          jiang: { expr: '笑容僵了一下，还是点头', text: '“你别生气……我照做就是了。”' },
-          su:    { expr: '笑意淡了下去', text: '“这么说话，酒就不好喝了。我可以让一步，只有一步。”' },
-          wen:   { expr: '平静地看着你加重语气', text: '“你在用力，说明你没有把握。我可以配合，但我会记得。”' },
-          lu:    { expr: '眼神骤然锋利', text: '“你确定要跟我比这个？……这次我让，别有下次。”' }
-        };
-
         if (move === 'soothe') {
           const bonus = (char.id === 'shen' && state.discoveredClues.includes('clue_living')) ? 8 : 0;
           n.compliance = Math.min(98, n.compliance + 16 + bonus); n.tension = Math.max(12, n.tension - 10); n.noise = Math.max(4, n.noise - 8);
           gainTrust(char, 7); gainDep(char, 8);
-          const l = sootheLines[char.id] || sootheLines.lin;
+          const l = NEG_SOOTHE_LINES[char.id] || NEG_SOOTHE_LINES.lin;
           n.expr = l.expr; n.dialogue = l.text;
           addLog('你放缓语调安抚了' + char.name + '。', 'info'); playTone('ok');
         } else if (move === 'whisper') {
@@ -264,7 +264,7 @@
           n.noise = Math.max(4, n.noise - 4);
           gainDep(char, 11);
           if (char.trust < 42) char.alert = Math.min(100, char.alert + 6);
-          const l = whisperLines[char.id] || whisperLines.lin;
+          const l = NEG_WHISPER_LINES[char.id] || NEG_WHISPER_LINES.lin;
           n.expr = l.expr; n.dialogue = l.text;
           addLog('你压低声音贴近' + char.name + '耳侧试探，室内张力骤升。', 'info'); playTone('ok'); vibrate(20);
         } else if (move === 'offer_wine') {
@@ -331,7 +331,7 @@
         } else if (move === 'pressure') {
           n.compliance = Math.min(98, n.compliance + 14); n.tension = Math.min(100, n.tension + 20); n.noise = Math.min(100, Math.round(n.noise + 14 * noiseMult));
           char.alert = Math.min(100, char.alert + 10);
-          const l = pressureLines[char.id] || pressureLines.gu;
+          const l = NEG_PRESSURE_LINES[char.id] || NEG_PRESSURE_LINES.gu;
           n.expr = l.expr; n.dialogue = l.text;
           addLog('步步紧逼试探底线，' + char.name + '在压力下让步。', 'warn'); playTone('warn');
         } else if (move.indexOf('act:') === 0) {
