@@ -23,7 +23,7 @@
     #appShell { position: relative; max-width: 448px; min-height: 100vh; margin: 0 auto; background: var(--bg); color: var(--ink); padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
     #appShell.ready { transition: background .35s ease, color .35s ease; }
     body.is-day { background: #e8e0d3; color-scheme: light; }
-    body.is-day, #appShell.is-day { --bg: #f6f2eb; --raise: #ebe4d8; --line: rgba(45, 38, 28, .12); --ink: #241f19; --soft: #5c5346; --faint: #6f6455; --brass: #7d531d; --rose: #b85349; color: var(--ink); }
+    body.is-day, #appShell.is-day { --bg: #f6f2eb; --raise: #ebe4d8; --line: rgba(45, 38, 28, .12); --ink: #241f19; --soft: #5c5346; --faint: #6f6455; --brass: #7d531d; --rose: #a84339; color: var(--ink); }
     body.is-day .hud, #appShell.is-day .hud { background: linear-gradient(180deg, rgba(246,242,235,.94), rgba(246,242,235,.72) 64%, rgba(246,242,235,0)); text-shadow: 0 1px 4px rgba(255,255,255,.8); color: #241f19; }
     #appShell.is-day .hero::after { background: linear-gradient(180deg, rgba(246,242,235,.52) 0, rgba(246,242,235,0) 28%, rgba(246,242,235,0) 56%, rgba(246,242,235,.86) 84%, var(--bg) 100%); }
     #appShell.is-day .hero > img { filter: brightness(1.06) saturate(1.08); }
