@@ -31,7 +31,7 @@
         if (needStories(() => openLetter(id))) return;
         const [title, intro, ...choices] = window.nightStories.letters[id];
         closeSheet('sheetAction');
-        openingStep(artStory(id, 2), title, intro, choices.map(([label, reply], i) => [
+        openingStep(cinematicArt(state.player.zone, [id], "她的后续", artStory(id, 2)), title, intro, choices.map(([label, reply], i) => [
           label, '15 分钟 · ' + (i ? '依赖上升' : '信任上升') + ' · 改变尾声', () => {
             if (!letterReady(c) || outOfTime()) return;
             checkpoint(title);
@@ -41,7 +41,7 @@
             addMemory(id, title + ' · ' + label);
             addLog('【后续】' + c.name + ' · ' + title + ' · ' + label, 'info');
             saveState(); renderUI();
-            showMoment(artStory(id, 2), title, reply, null, true);
+            showMoment(cinematicArt(state.player.zone, [id], "她的后续", artStory(id, 2)), title, reply, null, true);
           }
         ]));
       }

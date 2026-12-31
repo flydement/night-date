@@ -24,7 +24,7 @@
             if (item) state.items[item] = (state.items[item] || 0) + 1;
             addLog('【' + name + '】' + text, 'info');
             saveState(); renderUI();
-            showMoment(artDoor(), name, text, null, true);
+            showMoment(cinematicArt(zone, [], "探索发现", artDoor()), name, text, null, true);
           }, '5 分钟 · ' + (label || '暗道线索'));
         } else if (entry) box.appendChild(document.createElement('p')).textContent = entry[1];
         if (seen.living && seen.study && ['study', 'garden'].includes(zone)) {

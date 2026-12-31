@@ -173,7 +173,7 @@
         state.chance = null;
         playTone(bristle ? 'warn' : 'ok'); saveState(); renderUI();
         const reply = spec[tone](c.name) + (bristle ? '\n她轻轻后退了半步。“……太快了。”' : '');
-        showMoment(artPair(c.id, match ? 2 : 1), c.name, reply, null, true);
+        showMoment(cinematicArt(ch.zone, [c.id], "房间片刻"), c.name, reply, null, true);
         momentOptions([['收下这一刻', '', () => closeSheet('moment')]]);
       }
       function chooseChanceSolo(index) {
@@ -187,7 +187,7 @@
         addLog('【房间机会 · ' + ROOMS[ch.zone].name + '】' + spec.title + '。' + opt[3], 'info');
         state.chance = null;
         playTone('ok'); saveState(); renderUI();
-        showMoment(`<img src="${ASSETS.scenes[ch.zone]}" alt="" style="width:100%;height:100%;object-fit:cover;filter:brightness(.6)">`, spec.title, opt[3], null, true);
+        showMoment(cinematicArt(ch.zone, [], "独处片刻"), spec.title, opt[3], null, true);
         momentOptions([['收下这一刻', '', () => closeSheet('moment')]]);
       }
       function openChance() {
@@ -197,29 +197,29 @@
         const spec = ROOM_CHANCES[ch.zone];
         if (ch.personal === 2) {
           const c = getChar(ch.charId), sc = PERSONAL_SCENES_2[c.id], prev = state.personalSeen && state.personalSeen[c.id];
-          showMoment(artPair(c.id, 2), sc.title, (sc.recall[prev] ? sc.recall[prev] + '\n\n' : '') + sc.text(c.name), null, true);
+          showMoment(cinematicArt(ch.zone, [c.id], "她的小线"), sc.title, (sc.recall[prev] ? sc.recall[prev] + '\n\n' : '') + sc.text(c.name), null, true);
           momentOptions([['陪她把这件事做完', '信任更多，她放松一些', () => choosePersonal2('stay')], ['说一句你会记得的话', '依赖更多', () => choosePersonal2('promise')]]);
           return;
         }
         if (ch.personal) {
           const c = getChar(ch.charId), sc = PERSONAL_SCENES[c.id];
-          showMoment(artPair(c.id, 1), sc.title, sc.text(c.name), null, true);
+          showMoment(cinematicArt(ch.zone, [c.id], "她的小线"), sc.title, sc.text(c.name), null, true);
           momentOptions([['轻声问她', '靠近她的心事', () => choosePersonal('ask')], ['不问，给她空间', '她按自己的节奏', () => choosePersonal('wait')]]);
           return;
         }
         if (ch.duo) {
           const [ia, ib] = ch.duo, scene = duoScene(ia, ib), a = getChar(ia), b = getChar(ib);
-          showMoment(artPair(ia, 1), scene.title, scene.text(a.name, b.name), null, true);
+          showMoment(cinematicArt(ch.zone, [ia, ib], "她们之间"), scene.title, scene.text(a.name, b.name), null, true);
           momentOptions([['岔开话题', '她们会不会领情，要看她们之间', () => chooseDuo('mediate')], ['站在旁边，安静地听', '信任略升', () => chooseDuo('listen')], ['退开，留给她们', '看她们本来就合不合', () => chooseDuo('leave')]]);
           return;
         }
         if (ch.charId) {
           const c = getChar(ch.charId);
-          showMoment(artPair(c.id, 1), spec.pair.title, spec.pair.text(c.name), null, true);
+          showMoment(cinematicArt(ch.zone, [c.id], "房间片刻"), spec.pair.title, spec.pair.text(c.name), null, true);
           const LABEL = { gentle: '放轻一点，陪着她', bold: '靠近一点，让她知道', honest: '直接说出你想要的' };
           momentOptions(['gentle', 'bold', 'honest'].map(tone => [LABEL[tone], TONE_NOTE[tone], () => chooseChance(tone)]));
         } else {
-          showMoment(`<img src="${ASSETS.scenes[ch.zone]}" alt="" style="width:100%;height:100%;object-fit:cover;filter:brightness(.6)">`, spec.solo.title, spec.solo.text, null, true);
+          showMoment(cinematicArt(ch.zone, [], "独处片刻"), spec.solo.title, spec.solo.text, null, true);
           momentOptions([[spec.solo.a[0], spec.solo.a[1], () => chooseChanceSolo(0)], [spec.solo.b[0], spec.solo.b[1], () => chooseChanceSolo(1)]]);
         }
       }
@@ -293,7 +293,7 @@
         addLog('【她们之间 · ' + a.name + '与' + b.name + '】' + scene.title + '：' + ({ mediate: '你岔开了话题', listen: '你安静地听', leave: '你退开了' })[kind] + '，她们的关系' + (delta > 0 ? '近了一点' : delta < 0 ? '远了一点' : '没有变化') + '。', 'info');
         state.chance = null;
         playTone('ok'); saveState(); renderUI();
-        showMoment(artPair(ia, 2), a.name + ' · ' + b.name, text, null, true);
+        showMoment(cinematicArt(ch.zone, [ia, ib], "她们之间"), a.name + ' · ' + b.name, text, null, true);
         momentOptions([['收下这一刻', '', () => closeSheet('moment')]]);
       }
 
@@ -344,7 +344,7 @@
         addLog('【她的小线 · ' + c.name + '】' + sc.title + '：' + (kind === 'ask' ? '你问了她。' : '你给了她空间。'), 'info');
         state.chance = null;
         playTone('ok'); saveState(); renderUI();
-        showMoment(artPair(c.id, 2), c.name + ' · ' + sc.title, sc[kind], null, true);
+        showMoment(cinematicArt(ch.zone, [c.id], "她的小线"), c.name + ' · ' + sc.title, sc[kind], null, true);
         momentOptions([['收下这一刻', '', () => closeSheet('moment')]]);
       }
 
@@ -403,6 +403,6 @@
         addLog('【她的小线 · ' + c.name + '】' + sc.title + '：' + (kind === 'stay' ? '你陪她把这件事做完了。' : '你说了一句会记得的话。'), 'info');
         state.chance = null;
         playTone('ok'); saveState(); renderUI();
-        showMoment(artPair(c.id, 3), c.name + ' · ' + sc.title, sc[kind], null, true);
+        showMoment(cinematicArt(ch.zone, [c.id], "她的小线"), c.name + ' · ' + sc.title, sc[kind], null, true);
         momentOptions([['收下这一刻', '', () => closeSheet('moment')]]);
       }

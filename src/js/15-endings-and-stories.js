@@ -64,7 +64,7 @@
         if (needStories(() => openStory(charId))) return;
         const s = storyOf(c), k = s.step, ch = window.nightStories.STORIES[charId][k];
         closeSheet('sheetAction');
-        showMoment(artStory(charId, k), c.name + ' · ' + ch.title, storyText(charId, k, s.picks), null, true);
+        showMoment(cinematicArt(state.player.zone, [charId], "她的心事", artStory(charId, k)), c.name + ' · ' + ch.title, storyText(charId, k, s.picks), null, true);
         // 没选之前可以退出，什么都不会发生
         const box = document.getElementById('momentChoices');
         ch.choices.forEach((o, i) => {
@@ -87,14 +87,14 @@
         addLog('【心事】' + c.name + '说起了「' + ch.title + '」。' + (k === 2 ? '她把最后一件心事也交给了你，往后更愿意配合你。' : ''), 'info');
         markAlbum('stories', charId + k);
         saveState(); renderUI();
-        showMoment(artStory(charId, k), k === 2 ? c.name + '不再有事瞒着你' : c.name, ch.choices[i][1], null, true);
+        showMoment(cinematicArt(state.player.zone, [charId], "她的心事", artStory(charId, k)), k === 2 ? c.name + '不再有事瞒着你' : c.name, ch.choices[i][1], null, true);
       }
       function rereadStory(charId, k) {
         const c = getChar(charId), s = storyOf(c);
         if (k >= s.step) return;
         if (needStories(() => rereadStory(charId, k))) return;
         const ch = window.nightStories.STORIES[charId][k];
-        showMoment(artStory(charId, k), c.name + ' · ' + ch.title, storyText(charId, k, s.picks) + '\n\n' + ch.choices[s.picks[k]][1],
+        showMoment(cinematicArt(state.player.zone, [charId], "她的心事", artStory(charId, k)), c.name + ' · ' + ch.title, storyText(charId, k, s.picks) + '\n\n' + ch.choices[s.picks[k]][1],
           k + 1 < s.step ? { label: '下一段', run: () => rereadStory(charId, k + 1) } : null, true);
       }
       // 每人一件旧物，随三段心事慢慢变样

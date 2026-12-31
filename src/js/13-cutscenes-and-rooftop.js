@@ -59,13 +59,44 @@
         });
       }
 
+      // 电影风格仅为普通叙事画面提供场景与现有头像，不替换特殊提示图或改变任何剧情选择。
+      function cinematicArt(zone, ids = [], chapter = '老宅片刻', detail = '') {
+        const room = ROOMS[zone] || ROOMS.living;
+        const bg = room.bgScene || room.id;
+        const key = ASSETS.scenes[bg] ? bg : 'living';
+        const people = [...new Set(ids)].filter(id => Object.hasOwn(ASSETS.chars, id)).slice(0, 2);
+        const day = state.phase === 'day';
+        const portraits = people.map(id => '<figure class="cinema-portrait"><img src="' + ASSETS.chars[id] + '" alt="" decoding="async"></figure>').join('');
+        const rain = !day && ['rain', 'water'].includes(ROOM_FX[key]);
+        const phase = dayLabel() + ' · ' + room.name;
+        return '<div class="cinema-art' + (day ? ' cinema-day' : '') + (rain ? ' cinema-wet' : '') + '" aria-hidden="true">' +
+          '<img class="cinema-bg" src="' + ASSETS.scenes[key] + '" alt="" decoding="async">' +
+          '<div class="cinema-shade"></div><div class="cinema-weather"></div>' +
+          '<div class="cinema-kicker"><span>夜约</span><i></i><span>' + chapter + '</span></div>' +
+          (people.length ? '<div class="cinema-cast' + (people.length > 1 ? ' cinema-duo' : '') + '">' + portraits + '</div>' : '') +
+          (detail ? '<div class="cinema-detail">' + detail + '</div>' : '') +
+          '<div class="cinema-location"><i></i>' + phase + '</div></div>';
+      }
+
       function showMoment(art, title, text, more, always) {
         if (!always) markAlbum('moments', title);
         if (state.momentsOff && !always) { showToast(title, 'info'); return; }
         trackReading(title, text, more);
-        document.getElementById('momentArt').innerHTML = art;
+        const artBox = document.getElementById('momentArt');
+        artBox.innerHTML = art;
+        document.getElementById('moment').classList.toggle('cinema-moment', !!artBox.querySelector('.cinema-art'));
+        // 切换分镜时还原文字阅读位置；按钮不延迟出现，不限制玩家操作。
+        artBox.nextElementSibling.scrollTop = 0;
+        document.getElementById('momentText').scrollTop = 0;
         document.getElementById('momentTitle').textContent = title;
-        document.getElementById('momentText').textContent = text;
+        const copy = document.getElementById('momentText');
+        copy.textContent = '';
+        if (artBox.querySelector('.cinema-art')) {
+          const line = document.createElement('span');
+          line.className = 'cinema-copy';
+          line.textContent = text;
+          copy.appendChild(line);
+        } else copy.textContent = text;
         document.getElementById('momentChoices').innerHTML = '';
         document.getElementById('btnMomentClose').textContent = '继续';
         document.getElementById('btnMomentClose').classList.remove('hidden');

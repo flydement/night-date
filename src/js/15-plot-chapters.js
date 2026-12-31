@@ -42,7 +42,7 @@
         state.plot = state.plot || {};
         if (!ch || state.plot[i] !== undefined) return;
         const prev = i > 0 ? state.plot[i - 1] : null, recall = prev && CHAPTER_RECALL[i] ? CHAPTER_RECALL[i][prev] : '';
-        openingStep(artDoor(), ch.title, (recall ? recall + '\n\n' : '') + ch.text, ch.opts.map(([label, note, fx, flag, reply]) => [label, note, () => {
+        openingStep(cinematicArt(state.player.zone, [], "屋主的线索", artDoor()), ch.title, (recall ? recall + '\n\n' : '') + ch.text, ch.opts.map(([label, note, fx, flag, reply]) => [label, note, () => {
           checkpoint(ch.title, 'chapter');
           state.plot[i] = flag;
           if (fx.rumor) bumpRumor(fx.rumor);
@@ -50,7 +50,7 @@
           addLog('【屋主的线索】' + ch.title + '：' + label, 'info');
           markAlbum('chapters', i + ':' + flag);
           saveState(); renderUI();
-          showMoment(artDoor(), ch.title, reply, null, true);
+          showMoment(cinematicArt(state.player.zone, [], "屋主的线索", artDoor()), ch.title, reply, null, true);
           momentOptions([['继续', '', () => closeSheet('moment')]]);
         }]));
       }

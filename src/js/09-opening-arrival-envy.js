@@ -176,7 +176,7 @@
         const id = state.arrival, L = ARRIVAL[id];
         if (!L || !getChar(id)) return;
         openingOn = true;
-        openingStep(artPair(id, 1), L.title, L.open + (recalls(id) ? '\n\n' + ECHO[id].dark : ''), [...(recalls(id) ? [['先叫出她的名字', '她等这一声很久了', () => arrivalPick(id, 'first', -1)]] : []), ...L.first.map((x, k) => [x[0], x[1], () => arrivalPick(id, 'first', k)]), ['改天再认识她', '下一晚还会来找你', deferArrival], ['跳过她的登场', '本局不再重现', skipArrival]]);
+        openingStep(cinematicArt(getChar(id).zone, [id], "初次见面"), L.title, L.open + (recalls(id) ? '\n\n' + ECHO[id].dark : ''), [...(recalls(id) ? [['先叫出她的名字', '她等这一声很久了', () => arrivalPick(id, 'first', -1)]] : []), ...L.first.map((x, k) => [x[0], x[1], () => arrivalPick(id, 'first', k)]), ['改天再认识她', '下一晚还会来找你', deferArrival], ['跳过她的登场', '本局不再重现', skipArrival]]);
       }
       function arrivalPick(id, part, k) {
         const c = getChar(id), L = ARRIVAL[id], x = k < 0 ? ['', '', ECHO[id].name, 8, 8] : L[part][k];
@@ -189,7 +189,7 @@
         gainTrust(c, x[3]); gainDep(c, x[4]); c.alert = Math.min(c.alert, 40);
         playTone('beat'); vibrate([20, 60, 20]);
         if (part === 'second') keepsake(id, 'meet', ['pair', 2], L.turn + '\n\n' + x[2]);
-        openingStep(artPair(id, part === 'first' ? 1 : 2), c.name, x[2], [['继续', '', part === 'first' ? () => openingStep(artPair(id, 2), c.name, L.turn, L.second.map((y, j) => [y[0], y[1], () => arrivalPick(id, 'second', j)])) : () => inviteFirst(id, L.title, L.lure, L.note, c.name + '约你去' + ROOMS[L.zone].name + '。')]]);
+        openingStep(cinematicArt(c.zone, [id], "初次见面"), c.name, x[2], [['继续', '', part === 'first' ? () => openingStep(cinematicArt(c.zone, [id], "初次见面"), c.name, L.turn, L.second.map((y, j) => [y[0], y[1], () => arrivalPick(id, 'second', j)])) : () => inviteFirst(id, L.title, L.lure, L.note, c.name + '约你去' + ROOMS[L.zone].name + '。')]]);
       }
 
       // ===== 她们之间的醋意：赌气、当面撩你、干脆提出三个人 =====

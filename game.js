@@ -2040,7 +2040,7 @@
         state.chance = null;
         playTone(bristle ? 'warn' : 'ok'); saveState(); renderUI();
         const reply = spec[tone](c.name) + (bristle ? '\n她轻轻后退了半步。“……太快了。”' : '');
-        showMoment(artPair(c.id, match ? 2 : 1), c.name, reply, null, true);
+        showMoment(cinematicArt(ch.zone, [c.id], "房间片刻"), c.name, reply, null, true);
         momentOptions([['收下这一刻', '', () => closeSheet('moment')]]);
       }
       function chooseChanceSolo(index) {
@@ -2054,7 +2054,7 @@
         addLog('【房间机会 · ' + ROOMS[ch.zone].name + '】' + spec.title + '。' + opt[3], 'info');
         state.chance = null;
         playTone('ok'); saveState(); renderUI();
-        showMoment(`<img src="${ASSETS.scenes[ch.zone]}" alt="" style="width:100%;height:100%;object-fit:cover;filter:brightness(.6)">`, spec.title, opt[3], null, true);
+        showMoment(cinematicArt(ch.zone, [], "独处片刻"), spec.title, opt[3], null, true);
         momentOptions([['收下这一刻', '', () => closeSheet('moment')]]);
       }
       function openChance() {
@@ -2064,29 +2064,29 @@
         const spec = ROOM_CHANCES[ch.zone];
         if (ch.personal === 2) {
           const c = getChar(ch.charId), sc = PERSONAL_SCENES_2[c.id], prev = state.personalSeen && state.personalSeen[c.id];
-          showMoment(artPair(c.id, 2), sc.title, (sc.recall[prev] ? sc.recall[prev] + '\n\n' : '') + sc.text(c.name), null, true);
+          showMoment(cinematicArt(ch.zone, [c.id], "她的小线"), sc.title, (sc.recall[prev] ? sc.recall[prev] + '\n\n' : '') + sc.text(c.name), null, true);
           momentOptions([['陪她把这件事做完', '信任更多，她放松一些', () => choosePersonal2('stay')], ['说一句你会记得的话', '依赖更多', () => choosePersonal2('promise')]]);
           return;
         }
         if (ch.personal) {
           const c = getChar(ch.charId), sc = PERSONAL_SCENES[c.id];
-          showMoment(artPair(c.id, 1), sc.title, sc.text(c.name), null, true);
+          showMoment(cinematicArt(ch.zone, [c.id], "她的小线"), sc.title, sc.text(c.name), null, true);
           momentOptions([['轻声问她', '靠近她的心事', () => choosePersonal('ask')], ['不问，给她空间', '她按自己的节奏', () => choosePersonal('wait')]]);
           return;
         }
         if (ch.duo) {
           const [ia, ib] = ch.duo, scene = duoScene(ia, ib), a = getChar(ia), b = getChar(ib);
-          showMoment(artPair(ia, 1), scene.title, scene.text(a.name, b.name), null, true);
+          showMoment(cinematicArt(ch.zone, [ia, ib], "她们之间"), scene.title, scene.text(a.name, b.name), null, true);
           momentOptions([['岔开话题', '她们会不会领情，要看她们之间', () => chooseDuo('mediate')], ['站在旁边，安静地听', '信任略升', () => chooseDuo('listen')], ['退开，留给她们', '看她们本来就合不合', () => chooseDuo('leave')]]);
           return;
         }
         if (ch.charId) {
           const c = getChar(ch.charId);
-          showMoment(artPair(c.id, 1), spec.pair.title, spec.pair.text(c.name), null, true);
+          showMoment(cinematicArt(ch.zone, [c.id], "房间片刻"), spec.pair.title, spec.pair.text(c.name), null, true);
           const LABEL = { gentle: '放轻一点，陪着她', bold: '靠近一点，让她知道', honest: '直接说出你想要的' };
           momentOptions(['gentle', 'bold', 'honest'].map(tone => [LABEL[tone], TONE_NOTE[tone], () => chooseChance(tone)]));
         } else {
-          showMoment(`<img src="${ASSETS.scenes[ch.zone]}" alt="" style="width:100%;height:100%;object-fit:cover;filter:brightness(.6)">`, spec.solo.title, spec.solo.text, null, true);
+          showMoment(cinematicArt(ch.zone, [], "独处片刻"), spec.solo.title, spec.solo.text, null, true);
           momentOptions([[spec.solo.a[0], spec.solo.a[1], () => chooseChanceSolo(0)], [spec.solo.b[0], spec.solo.b[1], () => chooseChanceSolo(1)]]);
         }
       }
@@ -2160,7 +2160,7 @@
         addLog('【她们之间 · ' + a.name + '与' + b.name + '】' + scene.title + '：' + ({ mediate: '你岔开了话题', listen: '你安静地听', leave: '你退开了' })[kind] + '，她们的关系' + (delta > 0 ? '近了一点' : delta < 0 ? '远了一点' : '没有变化') + '。', 'info');
         state.chance = null;
         playTone('ok'); saveState(); renderUI();
-        showMoment(artPair(ia, 2), a.name + ' · ' + b.name, text, null, true);
+        showMoment(cinematicArt(ch.zone, [ia, ib], "她们之间"), a.name + ' · ' + b.name, text, null, true);
         momentOptions([['收下这一刻', '', () => closeSheet('moment')]]);
       }
 
@@ -2211,7 +2211,7 @@
         addLog('【她的小线 · ' + c.name + '】' + sc.title + '：' + (kind === 'ask' ? '你问了她。' : '你给了她空间。'), 'info');
         state.chance = null;
         playTone('ok'); saveState(); renderUI();
-        showMoment(artPair(c.id, 2), c.name + ' · ' + sc.title, sc[kind], null, true);
+        showMoment(cinematicArt(ch.zone, [c.id], "她的小线"), c.name + ' · ' + sc.title, sc[kind], null, true);
         momentOptions([['收下这一刻', '', () => closeSheet('moment')]]);
       }
 
@@ -2270,7 +2270,7 @@
         addLog('【她的小线 · ' + c.name + '】' + sc.title + '：' + (kind === 'stay' ? '你陪她把这件事做完了。' : '你说了一句会记得的话。'), 'info');
         state.chance = null;
         playTone('ok'); saveState(); renderUI();
-        showMoment(artPair(c.id, 3), c.name + ' · ' + sc.title, sc[kind], null, true);
+        showMoment(cinematicArt(ch.zone, [c.id], "她的小线"), c.name + ' · ' + sc.title, sc[kind], null, true);
         momentOptions([['收下这一刻', '', () => closeSheet('moment')]]);
       }
       // ===== 随行：路上只有你们两个。转角 → 别人的门口 → 她提议改去别处 =====
@@ -4300,7 +4300,7 @@
         const id = state.arrival, L = ARRIVAL[id];
         if (!L || !getChar(id)) return;
         openingOn = true;
-        openingStep(artPair(id, 1), L.title, L.open + (recalls(id) ? '\n\n' + ECHO[id].dark : ''), [...(recalls(id) ? [['先叫出她的名字', '她等这一声很久了', () => arrivalPick(id, 'first', -1)]] : []), ...L.first.map((x, k) => [x[0], x[1], () => arrivalPick(id, 'first', k)]), ['改天再认识她', '下一晚还会来找你', deferArrival], ['跳过她的登场', '本局不再重现', skipArrival]]);
+        openingStep(cinematicArt(getChar(id).zone, [id], "初次见面"), L.title, L.open + (recalls(id) ? '\n\n' + ECHO[id].dark : ''), [...(recalls(id) ? [['先叫出她的名字', '她等这一声很久了', () => arrivalPick(id, 'first', -1)]] : []), ...L.first.map((x, k) => [x[0], x[1], () => arrivalPick(id, 'first', k)]), ['改天再认识她', '下一晚还会来找你', deferArrival], ['跳过她的登场', '本局不再重现', skipArrival]]);
       }
       function arrivalPick(id, part, k) {
         const c = getChar(id), L = ARRIVAL[id], x = k < 0 ? ['', '', ECHO[id].name, 8, 8] : L[part][k];
@@ -4313,7 +4313,7 @@
         gainTrust(c, x[3]); gainDep(c, x[4]); c.alert = Math.min(c.alert, 40);
         playTone('beat'); vibrate([20, 60, 20]);
         if (part === 'second') keepsake(id, 'meet', ['pair', 2], L.turn + '\n\n' + x[2]);
-        openingStep(artPair(id, part === 'first' ? 1 : 2), c.name, x[2], [['继续', '', part === 'first' ? () => openingStep(artPair(id, 2), c.name, L.turn, L.second.map((y, j) => [y[0], y[1], () => arrivalPick(id, 'second', j)])) : () => inviteFirst(id, L.title, L.lure, L.note, c.name + '约你去' + ROOMS[L.zone].name + '。')]]);
+        openingStep(cinematicArt(c.zone, [id], "初次见面"), c.name, x[2], [['继续', '', part === 'first' ? () => openingStep(cinematicArt(c.zone, [id], "初次见面"), c.name, L.turn, L.second.map((y, j) => [y[0], y[1], () => arrivalPick(id, 'second', j)])) : () => inviteFirst(id, L.title, L.lure, L.note, c.name + '约你去' + ROOMS[L.zone].name + '。')]]);
       }
 
       // ===== 她们之间的醋意：赌气、当面撩你、干脆提出三个人 =====
@@ -5787,13 +5787,44 @@
         });
       }
 
+      // 电影风格仅为普通叙事画面提供场景与现有头像，不替换特殊提示图或改变任何剧情选择。
+      function cinematicArt(zone, ids = [], chapter = '老宅片刻', detail = '') {
+        const room = ROOMS[zone] || ROOMS.living;
+        const bg = room.bgScene || room.id;
+        const key = ASSETS.scenes[bg] ? bg : 'living';
+        const people = [...new Set(ids)].filter(id => Object.hasOwn(ASSETS.chars, id)).slice(0, 2);
+        const day = state.phase === 'day';
+        const portraits = people.map(id => '<figure class="cinema-portrait"><img src="' + ASSETS.chars[id] + '" alt="" decoding="async"></figure>').join('');
+        const rain = !day && ['rain', 'water'].includes(ROOM_FX[key]);
+        const phase = dayLabel() + ' · ' + room.name;
+        return '<div class="cinema-art' + (day ? ' cinema-day' : '') + (rain ? ' cinema-wet' : '') + '" aria-hidden="true">' +
+          '<img class="cinema-bg" src="' + ASSETS.scenes[key] + '" alt="" decoding="async">' +
+          '<div class="cinema-shade"></div><div class="cinema-weather"></div>' +
+          '<div class="cinema-kicker"><span>夜约</span><i></i><span>' + chapter + '</span></div>' +
+          (people.length ? '<div class="cinema-cast' + (people.length > 1 ? ' cinema-duo' : '') + '">' + portraits + '</div>' : '') +
+          (detail ? '<div class="cinema-detail">' + detail + '</div>' : '') +
+          '<div class="cinema-location"><i></i>' + phase + '</div></div>';
+      }
+
       function showMoment(art, title, text, more, always) {
         if (!always) markAlbum('moments', title);
         if (state.momentsOff && !always) { showToast(title, 'info'); return; }
         trackReading(title, text, more);
-        document.getElementById('momentArt').innerHTML = art;
+        const artBox = document.getElementById('momentArt');
+        artBox.innerHTML = art;
+        document.getElementById('moment').classList.toggle('cinema-moment', !!artBox.querySelector('.cinema-art'));
+        // 切换分镜时还原文字阅读位置；按钮不延迟出现，不限制玩家操作。
+        artBox.nextElementSibling.scrollTop = 0;
+        document.getElementById('momentText').scrollTop = 0;
         document.getElementById('momentTitle').textContent = title;
-        document.getElementById('momentText').textContent = text;
+        const copy = document.getElementById('momentText');
+        copy.textContent = '';
+        if (artBox.querySelector('.cinema-art')) {
+          const line = document.createElement('span');
+          line.className = 'cinema-copy';
+          line.textContent = text;
+          copy.appendChild(line);
+        } else copy.textContent = text;
         document.getElementById('momentChoices').innerHTML = '';
         document.getElementById('btnMomentClose').textContent = '继续';
         document.getElementById('btnMomentClose').classList.remove('hidden');
@@ -6455,7 +6486,7 @@
         if (needStories(() => openStory(charId))) return;
         const s = storyOf(c), k = s.step, ch = window.nightStories.STORIES[charId][k];
         closeSheet('sheetAction');
-        showMoment(artStory(charId, k), c.name + ' · ' + ch.title, storyText(charId, k, s.picks), null, true);
+        showMoment(cinematicArt(state.player.zone, [charId], "她的心事", artStory(charId, k)), c.name + ' · ' + ch.title, storyText(charId, k, s.picks), null, true);
         // 没选之前可以退出，什么都不会发生
         const box = document.getElementById('momentChoices');
         ch.choices.forEach((o, i) => {
@@ -6478,14 +6509,14 @@
         addLog('【心事】' + c.name + '说起了「' + ch.title + '」。' + (k === 2 ? '她把最后一件心事也交给了你，往后更愿意配合你。' : ''), 'info');
         markAlbum('stories', charId + k);
         saveState(); renderUI();
-        showMoment(artStory(charId, k), k === 2 ? c.name + '不再有事瞒着你' : c.name, ch.choices[i][1], null, true);
+        showMoment(cinematicArt(state.player.zone, [charId], "她的心事", artStory(charId, k)), k === 2 ? c.name + '不再有事瞒着你' : c.name, ch.choices[i][1], null, true);
       }
       function rereadStory(charId, k) {
         const c = getChar(charId), s = storyOf(c);
         if (k >= s.step) return;
         if (needStories(() => rereadStory(charId, k))) return;
         const ch = window.nightStories.STORIES[charId][k];
-        showMoment(artStory(charId, k), c.name + ' · ' + ch.title, storyText(charId, k, s.picks) + '\n\n' + ch.choices[s.picks[k]][1],
+        showMoment(cinematicArt(state.player.zone, [charId], "她的心事", artStory(charId, k)), c.name + ' · ' + ch.title, storyText(charId, k, s.picks) + '\n\n' + ch.choices[s.picks[k]][1],
           k + 1 < s.step ? { label: '下一段', run: () => rereadStory(charId, k + 1) } : null, true);
       }
       // 每人一件旧物，随三段心事慢慢变样
@@ -6752,7 +6783,7 @@
         state.plot = state.plot || {};
         if (!ch || state.plot[i] !== undefined) return;
         const prev = i > 0 ? state.plot[i - 1] : null, recall = prev && CHAPTER_RECALL[i] ? CHAPTER_RECALL[i][prev] : '';
-        openingStep(artDoor(), ch.title, (recall ? recall + '\n\n' : '') + ch.text, ch.opts.map(([label, note, fx, flag, reply]) => [label, note, () => {
+        openingStep(cinematicArt(state.player.zone, [], "屋主的线索", artDoor()), ch.title, (recall ? recall + '\n\n' : '') + ch.text, ch.opts.map(([label, note, fx, flag, reply]) => [label, note, () => {
           checkpoint(ch.title, 'chapter');
           state.plot[i] = flag;
           if (fx.rumor) bumpRumor(fx.rumor);
@@ -6760,7 +6791,7 @@
           addLog('【屋主的线索】' + ch.title + '：' + label, 'info');
           markAlbum('chapters', i + ':' + flag);
           saveState(); renderUI();
-          showMoment(artDoor(), ch.title, reply, null, true);
+          showMoment(cinematicArt(state.player.zone, [], "屋主的线索", artDoor()), ch.title, reply, null, true);
           momentOptions([['继续', '', () => closeSheet('moment')]]);
         }]));
       }
@@ -6805,7 +6836,7 @@
         if (needStories(() => openLetter(id))) return;
         const [title, intro, ...choices] = window.nightStories.letters[id];
         closeSheet('sheetAction');
-        openingStep(artStory(id, 2), title, intro, choices.map(([label, reply], i) => [
+        openingStep(cinematicArt(state.player.zone, [id], "她的后续", artStory(id, 2)), title, intro, choices.map(([label, reply], i) => [
           label, '15 分钟 · ' + (i ? '依赖上升' : '信任上升') + ' · 改变尾声', () => {
             if (!letterReady(c) || outOfTime()) return;
             checkpoint(title);
@@ -6815,7 +6846,7 @@
             addMemory(id, title + ' · ' + label);
             addLog('【后续】' + c.name + ' · ' + title + ' · ' + label, 'info');
             saveState(); renderUI();
-            showMoment(artStory(id, 2), title, reply, null, true);
+            showMoment(cinematicArt(state.player.zone, [id], "她的后续", artStory(id, 2)), title, reply, null, true);
           }
         ]));
       }
@@ -8611,7 +8642,7 @@
             if (item) state.items[item] = (state.items[item] || 0) + 1;
             addLog('【' + name + '】' + text, 'info');
             saveState(); renderUI();
-            showMoment(artDoor(), name, text, null, true);
+            showMoment(cinematicArt(zone, [], "探索发现", artDoor()), name, text, null, true);
           }, '5 分钟 · ' + (label || '暗道线索'));
         } else if (entry) box.appendChild(document.createElement('p')).textContent = entry[1];
         if (seen.living && seen.study && ['study', 'garden'].includes(zone)) {
