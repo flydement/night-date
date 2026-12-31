@@ -231,12 +231,12 @@
         const $ = id => document.getElementById(id);
         const hsLayer = $('hotspotLayer');
         hsLayer.innerHTML = '';
-        if (!talking) (ROOM_HOTSPOTS[r.id] || []).filter(hs => !hs.req || (hs.req === 'hiddenDoor' && state.perks && state.perks.hiddenDoorUnlocked) || (hs.req === 'hasHidden' && state.hiddenCache && state.hiddenCache[r.id] > 0)).forEach(hs => {
+        if (!talking) (ROOM_HOTSPOTS[r.id] || []).filter(hs => !hs.req || (hs.req === 'hiddenDoor' && state.perks && state.perks.hiddenDoorUnlocked) || (hs.req === 'hasHidden' && state.hiddenCache && state.hiddenCache[r.id] > 0) || (hs.req === 'dutyRoom' && dutyRoomFound())).forEach(hs => {
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.style.left = hs.x; btn.style.top = hs.y;
           const isDone = (hs.action === 'search' && ROOM_CLUES[r.id] && state.discoveredClues.includes(ROOM_CLUES[r.id].id)) ||
-            (hs.action === 'explore_private' && (state.exploredRooms || []).includes(r.id));
+            (hs.action === 'explore_private' && (state.exploredRooms || []).includes(r.id)) || (hs.action === 'duty_room' && state.dutyRoom === 'open');
           btn.className = 'spot' + (isDone ? ' done' : '');
           btn.textContent = hs.label;
           btn.addEventListener('click', () => {

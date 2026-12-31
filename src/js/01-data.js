@@ -147,7 +147,8 @@
           { x: '28%', y: '52%', label: '铁箍木门', action: 'search' },
           { x: '54%', y: '46%', label: '石壁隔音', action: 'soundproof' },
           { x: '76%', y: '55%', label: '老式配电闸', action: 'blackout' },
-          { x: '18%', y: '36%', label: '壁后暗门', action: 'hidden_door', req: 'hiddenDoor' }
+          { x: '18%', y: '36%', label: '壁后暗门', action: 'hidden_door', req: 'hiddenDoor' },
+          { x: '62%', y: '28%', label: '旧值班室', action: 'duty_room', req: 'dutyRoom' }
         ],
         rooftop: [
           { x: '24%', y: '55%', label: '石柱暗处', action: 'search' },

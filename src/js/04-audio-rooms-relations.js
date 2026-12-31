@@ -255,6 +255,8 @@
           addLog('【细节互动 · ' + name + '】你把灯' + (on ? '调暗了一档，' + name + '暴露风险 -12%。' : '重新调亮。'), 'info');
           playTone('ok'); showToast(name + (on ? '灯光已调暗（暴露 -12%）' : '灯光已恢复'), 'info');
           saveState(); renderUI();
+        } else if (action === 'duty_room') {
+          openDutyRoom();
         } else if (TOGETHER[action]) {
           doTogether(action);
         } else if (action === 'rest_nap') {
