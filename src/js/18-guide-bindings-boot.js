@@ -169,25 +169,17 @@
       let renderedTab;
       const tabOffsets = new Map();
       let wasTalking = false;
-      function renderUI() {
-        const focusPath = captureFocusPath();
-        const r = ROOMS[state.player.zone];
-        const n = state.negotiation;
+      // ===== renderUI 的各个部分：每块只管一片界面 =====
+      // 随身物品与已布置的房间状态，按显示顺序排列
+      const HELD_ITEMS = [['wine', '红酒'], ['coffee', '咖啡'], ['flower', '花束'], ['noisebox', '白噪音器'], ['sheetmusic', '旧唱片'], ['book', '旧书'], ['tea', '热茶'], ['scarf', '围巾'], ['shell', '贝壳']];
+      const PERK_NOTES = [['studyDimmed', '书房已调暗'], ['dim_bar', () => ROOMS.bar.name + '已调暗'], ['dim_gaming', () => ROOMS.gaming.name + '已调暗'], ['poolDimmed', '池灯已调暗'], ['curtainDrawn', '露台已拉帘'], ['basementSoundproof', '地下室已隔音'], ['hiddenDoorReady', '暗门庇护就绪'], ['rooftopScouted', '已知天台盲区']];
+      function renderHud() {
         const $ = id => document.getElementById(id);
-        if (renderedGame !== state) {
-          renderedGame = state;
-          renderedTab = null;
-          tabOffsets.clear();
-          logSearch.value = '';
-          logsList.scrollTop = 0;
-          dmDivertOpen = false;
-        }
-        if (renderedTab) tabOffsets.set(renderedTab, window.scrollY);
-        const isDayPhase = state.phase === 'day';
-        $('appShell').classList.toggle('is-day', isDayPhase);
-        document.body.classList.toggle('is-day', isDayPhase);
-        $('hudClockBadge').textContent = dayLabel() + ' ' + formatClock(state.minutes);
-        $('hudModifierBadge').textContent = getMod().label;
+        const clockText = dayLabel() + ' ' + formatClock(state.minutes), modText = getMod().label;
+        $('hudClockBadge').textContent = clockText;
+        $('hudClockBadge').setAttribute('aria-label', clockText + '，查看剩余行动时间');
+        $('hudModifierBadge').textContent = modText;
+        $('hudModifierBadge').setAttribute('aria-label', modText + '，查看今夜天气');
         $('viewModeLabel').textContent = state.viewMode === 'cinematic' ? '实景' : '平面图';
         $('toneLabel').textContent = state.intenseTone ? '浓郁' : '克制';
         $('immersiveLabel').textContent = state.immersive ? '关' : '开';
@@ -196,28 +188,10 @@
         $('momentsLabel').textContent = state.momentsOff ? '关' : '开';
         $('soundLabel').textContent = state.soundEnabled ? '开' : '关';
         $('btnTogglePausePatrol').textContent = state.patrolPaused ? '恢复走动' : '暂停走动';
-        renderQuest();
-
-        // 谈话时只留人物、台词与选项
-        const s = state.share, o = state.orders, talking = !!(n || s || o);
-        $('appShell').classList.toggle('talking', talking && state.activeTab === 'scene');
-        if (talking && !wasTalking) { state.activeTab = 'scene'; $('appShell').classList.add('talking'); tabOffsets.set('scene', 0); window.scrollTo(0, 0); }
-        wasTalking = talking;
-        const showMap = state.viewMode === 'map' && !talking;
-        const wasMapHidden = $('canvasStageBox').classList.contains('hidden');
-        $('cinematicStageBox').classList.toggle('hidden', showMap);
-        $('canvasStageBox').classList.toggle('hidden', !showMap);
-        if (showMap && wasMapHidden) setTimeout(resizeCanvas, 20);
-        const bgKey = r.bgScene || r.id;
-        $('cinematicStageBox').classList.toggle('talk', !!(n || o));
-        $('cinematicStageBox').classList.toggle('day-src', !talking && ['garden', 'pool', 'kitchen', 'balcony'].includes(bgKey));
-        $('cinematicStageBox').classList.toggle('dark', !talking && state.modifierId === 'blackout');
-        $('cinematicStageBox').dataset.fx = ROOM_FX[r.id] || '';
-        const moodChar = n ? getChar(n.targetId) : null;
-        $('cinematicStageBox').dataset.mood = moodChar ? (moodChar.alert >= 65 ? 'tense' : moodChar.trust >= 70 ? 'warm' : '') : '';
-        const src = n || o ? ASSETS.chars[n ? n.targetId : o.id] : ASSETS.scenes[bgKey];
-        if ($('sceneBgImg').getAttribute('src') !== src) $('sceneBgImg').src = src;
-
+      }
+      function renderCaption(r, talking) {
+        const $ = id => document.getElementById(id);
+        const s = state.share, o = state.orders, n = state.negotiation;
         const exp = computeExposure(r.id);
         if (s) {
           $('sceneZoneName').textContent = getChar(s.a).name + '与' + getChar(s.b).name;
@@ -252,15 +226,17 @@
           $('sceneExposurePct').textContent = (state.lockedRooms[r.id] ? '已反锁 · ' : '') + '暴露 ' + exp + '%';
         }
         $('sceneExposurePct').className = !talking && exp >= 65 ? 'rose' : '';
-
+      }
+      function renderHotspots(r, talking) {
+        const $ = id => document.getElementById(id);
         const hsLayer = $('hotspotLayer');
         hsLayer.innerHTML = '';
-        if (!talking) (ROOM_HOTSPOTS[r.id] || []).filter(hs => !hs.req || (hs.req === 'hiddenDoor' && state.perks && state.perks.hiddenDoorUnlocked) || (hs.req === 'hasHidden' && state.hiddenCache && state.hiddenCache[r.id] > 0)).forEach(hs => {
+        if (!talking) (ROOM_HOTSPOTS[r.id] || []).filter(hs => !hs.req || (hs.req === 'hiddenDoor' && state.perks && state.perks.hiddenDoorUnlocked) || (hs.req === 'hasHidden' && state.hiddenCache && state.hiddenCache[r.id] > 0) || (hs.req === 'dutyRoom' && dutyRoomFound())).forEach(hs => {
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.style.left = hs.x; btn.style.top = hs.y;
           const isDone = (hs.action === 'search' && ROOM_CLUES[r.id] && state.discoveredClues.includes(ROOM_CLUES[r.id].id)) ||
-            (hs.action === 'explore_private' && (state.exploredRooms || []).includes(r.id));
+            (hs.action === 'explore_private' && (state.exploredRooms || []).includes(r.id)) || (hs.action === 'duty_room' && state.dutyRoom === 'open');
           btn.className = 'spot' + (isDone ? ' done' : '');
           btn.textContent = hs.label;
           btn.addEventListener('click', () => {
@@ -271,7 +247,9 @@
           });
           hsLayer.appendChild(btn);
         });
-
+      }
+      function renderRoomPills(r) {
+        const $ = id => document.getElementById(id);
         const pillsEl = $('quickRoomPills');
         pillsEl.innerHTML = '';
         PUBLIC_ROOM_IDS.forEach(zid => {
@@ -296,41 +274,19 @@
           b.addEventListener('click', () => { homeFold = null; movePlayerTo(zid); });
           privEl.appendChild(b);
         });
-
-        const lockBtn = $('btnToggleDoorLock');
-        lockBtn.classList.toggle('hidden', !r.lockable);
-        lockBtn.textContent = state.lockedRooms[r.id] ? '解除反锁' : '反锁房门';
-        $('btnAdvancePhase').textContent = state.phase === 'night' ? '结束今晚' : '等到入夜';
-
-        const held = [];
-        if (state.items && state.items.wine > 0) held.push('红酒 ' + state.items.wine);
-        if (state.items && state.items.coffee > 0) held.push('咖啡 ' + state.items.coffee);
-        if (state.items && state.items.flower > 0) held.push('花束 ' + state.items.flower);
-        if (state.items && state.items.noisebox > 0) held.push('白噪音器 ' + state.items.noisebox);
-        if (state.items && state.items.sheetmusic > 0) held.push('旧唱片 ' + state.items.sheetmusic);
-        [['book', '旧书'], ['tea', '热茶'], ['scarf', '围巾'], ['shell', '贝壳']].forEach(([k, name]) => { if (state.items && state.items[k] > 0) held.push(name + ' ' + state.items[k]); });
+      }
+      function renderHeldItems() {
+        const $ = id => document.getElementById(id);
+        const items = state.items || {}, perks = state.perks || {};
+        const held = HELD_ITEMS.filter(([k]) => items[k] > 0).map(([k, name]) => name + ' ' + items[k]);
         const totalHid = state.records.filter(x => x.type === 'leverage' && !x.resolved && x.hiddenIn).length;
         if (totalHid > 0) held.push('已藏隐私 ' + totalHid);
-        if (state.perks && state.perks.studyDimmed) held.push('书房已调暗');
-        ['bar', 'gaming'].forEach(z => { if (state.perks && state.perks['dim_' + z]) held.push(ROOMS[z].name + '已调暗'); });
-        if (state.perks && state.perks.poolDimmed) held.push('池灯已调暗');
-        if (state.perks && state.perks.curtainDrawn) held.push('露台已拉帘');
-        if (state.perks && state.perks.basementSoundproof) held.push('地下室已隔音');
-        if (state.perks && state.perks.hiddenDoorReady) held.push('暗门庇护就绪');
-        if (state.perks && state.perks.rooftopScouted) held.push('已知天台盲区');
+        PERK_NOTES.forEach(([k, note]) => { if (perks[k]) held.push(typeof note === 'function' ? note() : note); });
         $('activeItemsBar').classList.toggle('hidden', !held.length);
         $('activeItemsBar').innerHTML = held.join(' · ');
-
-        $('negotiationPanel').classList.toggle('hidden', !talking);
-        if (n) renderNegotiation();
-        else if (talking) { if (s) renderShare(); else renderOrders(); $('btnNegQuickLock').classList.toggle('hidden', !(r.lockable && !state.lockedRooms[r.id])); }
-
-        if (!(state.negotiation && state.negotiation.scare)) $('appShell').classList.remove('tense');
-        if (!busy()) setHero('');
-        renderGuide();
-        renderTalkTip();
-        renderInvite();
-        renderChance();
+      }
+      function renderPresentChars(r, talking) {
+        const $ = id => document.getElementById(id);
         const pList = $('presentCharsList');
         const present = state.characters.filter(c => c.zone === r.id);
         pList.innerHTML = present.length ? '' : '<p class="empty">这里没有别人。可以查看画面中的物件，或在私信里约人过来。</p>';
@@ -350,6 +306,70 @@
           b.addEventListener('click', () => openActionSheet(c.id));
           pList.appendChild(b);
         });
+      }
+
+      function renderUI() {
+        const focusPath = captureFocusPath();
+        const r = ROOMS[state.player.zone];
+        const n = state.negotiation;
+        const $ = id => document.getElementById(id);
+        if (renderedGame !== state) {
+          renderedGame = state;
+          renderedTab = null;
+          tabOffsets.clear();
+          logSearch.value = '';
+          logsList.scrollTop = 0;
+          dmDivertOpen = false;
+        }
+        if (renderedTab) tabOffsets.set(renderedTab, window.scrollY);
+        const isDayPhase = state.phase === 'day';
+        $('appShell').classList.toggle('is-day', isDayPhase);
+        document.body.classList.toggle('is-day', isDayPhase);
+        renderHud();
+        renderQuest();
+
+        // 谈话时只留人物、台词与选项
+        const s = state.share, o = state.orders, talking = !!(n || s || o);
+        $('appShell').classList.toggle('talking', talking && state.activeTab === 'scene');
+        if (talking && !wasTalking) { state.activeTab = 'scene'; $('appShell').classList.add('talking'); tabOffsets.set('scene', 0); window.scrollTo(0, 0); }
+        wasTalking = talking;
+        const showMap = state.viewMode === 'map' && !talking;
+        const wasMapHidden = $('canvasStageBox').classList.contains('hidden');
+        $('cinematicStageBox').classList.toggle('hidden', showMap);
+        $('canvasStageBox').classList.toggle('hidden', !showMap);
+        if (showMap && wasMapHidden) setTimeout(resizeCanvas, 20);
+        const bgKey = r.bgScene || r.id;
+        $('cinematicStageBox').classList.toggle('talk', !!(n || o));
+        $('cinematicStageBox').classList.toggle('day-src', !talking && ['garden', 'pool', 'kitchen', 'balcony'].includes(bgKey));
+        $('cinematicStageBox').classList.toggle('dark', !talking && state.modifierId === 'blackout');
+        $('cinematicStageBox').dataset.fx = ROOM_FX[r.id] || '';
+        const moodChar = n ? getChar(n.targetId) : null;
+        $('cinematicStageBox').dataset.mood = moodChar ? (moodChar.alert >= 65 ? 'tense' : moodChar.trust >= 70 ? 'warm' : '') : '';
+        const src = n || o ? ASSETS.chars[n ? n.targetId : o.id] : ASSETS.scenes[bgKey];
+        if ($('sceneBgImg').getAttribute('src') !== src) $('sceneBgImg').src = src;
+
+        renderCaption(r, talking);
+        renderHotspots(r, talking);
+        renderRoomPills(r);
+
+        const lockBtn = $('btnToggleDoorLock');
+        lockBtn.classList.toggle('hidden', !r.lockable);
+        lockBtn.textContent = state.lockedRooms[r.id] ? '解除反锁' : '反锁房门';
+        $('btnAdvancePhase').textContent = state.phase === 'night' ? '结束今晚' : '等到入夜';
+
+        renderHeldItems();
+
+        $('negotiationPanel').classList.toggle('hidden', !talking);
+        if (n) renderNegotiation();
+        else if (talking) { if (s) renderShare(); else renderOrders(); $('btnNegQuickLock').classList.toggle('hidden', !(r.lockable && !state.lockedRooms[r.id])); }
+
+        if (!(state.negotiation && state.negotiation.scare)) $('appShell').classList.remove('tense');
+        if (!busy()) setHero('');
+        renderGuide();
+        renderTalkTip();
+        renderInvite();
+        renderChance();
+        renderPresentChars(r, talking);
 
         $('loopBox').classList.toggle('hidden', !state.dawnEnded); if (state.dawnEnded) $('loopNote').textContent = loopHint();
         // 关系与档案只在可见时重建：其余时候只更新标签上的提示，省下手机上的重绘

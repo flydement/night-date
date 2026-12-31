@@ -194,89 +194,72 @@
         lu:    ['use_noise', 'soothe']
       };
 
-      function playNegMove(move) {
-        const n = state.negotiation;
-        if (!n) return;
-        if (pendingTerm()) { showToast('请先回应她提出的条件', 'warn'); return; }
-        if (n.scare) return;
-        const char = getChar(n.targetId);
-        if (['soothe', 'whisper', 'offer_wine', 'use_noise', 'play_music', 'offer_coffee', 'give_flower', 'window_breeze', 'touch_hair', 'flash_leverage', 'pressure'].includes(move)) {
-          n.moves = n.moves || [];
-          if (n.moves.includes(n.step + move)) return;
-          const canUse = (move !== 'offer_wine' || (state.items && state.items.wine > 0)) &&
-              (move !== 'use_noise' || (state.items && state.items.noisebox > 0)) &&
-              (move !== 'play_music' || (state.items && state.items.sheetmusic > 0)) &&
-              (move !== 'offer_coffee' || (state.items && state.items.coffee > 0)) &&
-              (move !== 'give_flower' || (state.items && state.items.flower > 0));
-          if (canUse) {
-            n.moves.push(n.step + move);
-            if ((CHAR_PREFS[char.id] || []).includes(move)) {
-              n.compliance = Math.min(98, n.compliance + 4);
-              gainTrust(char, 3);
-              showToast('契合' + char.name + '的偏好（配合+4 信任+3）', 'info');
-            }
-          }
-        }
-        const noiseMult = ((state.player.zone === 'basement' && state.perks && state.perks.basementSoundproof) ? 0.5 : 1.0) * (state.modifierId === 'storm' ? 0.65 : 1.0);
-        if (state.intenseTone && (move === 'whisper' || move === 'linger')) { n.tension = Math.min(100, n.tension + 4); vibrate([16, 42, 16]); }
+      // 谈话中的招式：哪些可以命中偏爱，哪些要消耗道具
+      const NEG_PREF_MOVES = ['soothe', 'whisper', 'offer_wine', 'use_noise', 'play_music', 'offer_coffee', 'give_flower', 'window_breeze', 'touch_hair', 'flash_leverage', 'pressure'];
+      const NEG_MOVE_ITEM = { offer_wine: 'wine', use_noise: 'noisebox', play_music: 'sheetmusic', offer_coffee: 'coffee', give_flower: 'flower' };
+      // 安抚、耳语、施压时各人的反应
+      const NEG_SOOTHE_LINES = {
+        lin:  { expr: '轻轻点了点头，指尖松开毛衣袖口', text: '“你这样放慢节奏，我反而更容易听你的……你说下一步怎么做，我就照做。”' },
+        shen: { expr: '紧绷的肩膀微微塌下，目光柔和了些', text: '“谢谢你没有催我……刚才我一直很怕自己应付不来这种场合。”' },
+        gu:   { expr: '摘下眼镜轻拭镜片，嘴角露出一丝玩味', text: '“懂得留余地的人，往往比咄咄逼人的更难对付。好吧，我听听你的条件。”' },
+        xu:   { expr: '审视地看了你两秒，防备稍降', text: '“你比今晚客厅里那些人沉得住气。只要门外安全，我可以再留一会儿。”' },
+        jiang: { expr: '眼睛亮了一下', text: '“你在照顾我？……我还以为应该是反过来。”' },
+        su:    { expr: '笑着碰了碰你的杯沿', text: '“慢一点也好，好酒都要等。”' },
+        wen:   { expr: '轻轻点头，呼吸放缓', text: '“你先安抚自己，再来安抚我。顺序是对的。”' },
+        lu:    { expr: '绷着的下颌松了些', text: '“……行。这样说话，我听得进去。”' }
+      };
+      const NEG_WHISPER_LINES = {
+        lin:  { expr: '耳尖微红，呼吸明显停顿了一拍', text: '“你靠得这么近说话……我听得见。如果你要我配合，我不会躲开。”' },
+        shen: { expr: '呼吸一滞，下意识攥住你的衣袖边缘', text: '“声音再轻一点……我心跳太快了，别让走廊里的人听见。”' },
+        gu:   { expr: '没有后退半寸，反而迎上你的视线', text: '“贴这么近是在试探我的底线，还是想确认我有没有藏录音设备？”' },
+        xu:   { expr: '迅速侧耳听向门外，指尖微凉', text: '“压低声线倒是个好习惯。你想用这种距离换我哪一条情报？”' },
+        jiang: { expr: '整个人静了下来，只听你说', text: '“再说一遍，好不好？我想记住这个声音。”' },
+        su:    { expr: '侧过脸，故意靠得更近', text: '“说得这么小声，是怕别人听见，还是想让我靠过来？”' },
+        wen:   { expr: '没有躲，睫毛动了一下', text: '“这个距离，我就没办法客观了。你是故意的。”' },
+        lu:    { expr: '身体一僵，却没有退', text: '“靠这么近的人，一般已经被我按在墙上了。你例外。”' }
+      };
+      const NEG_PRESSURE_LINES = {
+        lin:  { expr: '垂下长睫，顺从地让出主导权', text: '“……我知道了，我会按你的要求来。只求你别把测绘图的事告诉别人。”' },
+        shen: { expr: '咬住下唇，眼神里有几分无措', text: '“你明知道我没什么经验，还要这样逼我表态……别闹出动静。”' },
+        gu:   { expr: '镜片后掠过一丝冷意，却未抽身', text: '“你很清楚怎么踩在我的软肋上。可以，但这笔账我会记着。”' },
+        xu:   { expr: '眉心微蹙，声音压得像冰一样冷', text: '“用气势压我没用，但我承认你挑的时机很刁钻。再进一步，看你兜不兜得住。”' },
+        jiang: { expr: '笑容僵了一下，还是点头', text: '“你别生气……我照做就是了。”' },
+        su:    { expr: '笑意淡了下去', text: '“这么说话，酒就不好喝了。我可以让一步，只有一步。”' },
+        wen:   { expr: '平静地看着你加重语气', text: '“你在用力，说明你没有把握。我可以配合，但我会记得。”' },
+        lu:    { expr: '眼神骤然锋利', text: '“你确定要跟我比这个？……这次我让，别有下次。”' }
+      };
 
-        const sootheLines = {
-          lin:  { expr: '轻轻点了点头，指尖松开毛衣袖口', text: '“你这样放慢节奏，我反而更容易听你的……你说下一步怎么做，我就照做。”' },
-          shen: { expr: '紧绷的肩膀微微塌下，目光柔和了些', text: '“谢谢你没有催我……刚才我一直很怕自己应付不来这种场合。”' },
-          gu:   { expr: '摘下眼镜轻拭镜片，嘴角露出一丝玩味', text: '“懂得留余地的人，往往比咄咄逼人的更难对付。好吧，我听听你的条件。”' },
-          xu:   { expr: '审视地看了你两秒，防备稍降', text: '“你比今晚客厅里那些人沉得住气。只要门外安全，我可以再留一会儿。”' },
-          jiang: { expr: '眼睛亮了一下', text: '“你在照顾我？……我还以为应该是反过来。”' },
-          su:    { expr: '笑着碰了碰你的杯沿', text: '“慢一点也好，好酒都要等。”' },
-          wen:   { expr: '轻轻点头，呼吸放缓', text: '“你先安抚自己，再来安抚我。顺序是对的。”' },
-          lu:    { expr: '绷着的下颌松了些', text: '“……行。这样说话，我听得进去。”' }
-        };
-        const whisperLines = {
-          lin:  { expr: '耳尖微红，呼吸明显停顿了一拍', text: '“你靠得这么近说话……我听得见。如果你要我配合，我不会躲开。”' },
-          shen: { expr: '呼吸一滞，下意识攥住你的衣袖边缘', text: '“声音再轻一点……我心跳太快了，别让走廊里的人听见。”' },
-          gu:   { expr: '没有后退半寸，反而迎上你的视线', text: '“贴这么近是在试探我的底线，还是想确认我有没有藏录音设备？”' },
-          xu:   { expr: '迅速侧耳听向门外，指尖微凉', text: '“压低声线倒是个好习惯。你想用这种距离换我哪一条情报？”' },
-          jiang: { expr: '整个人静了下来，只听你说', text: '“再说一遍，好不好？我想记住这个声音。”' },
-          su:    { expr: '侧过脸，故意靠得更近', text: '“说得这么小声，是怕别人听见，还是想让我靠过来？”' },
-          wen:   { expr: '没有躲，睫毛动了一下', text: '“这个距离，我就没办法客观了。你是故意的。”' },
-          lu:    { expr: '身体一僵，却没有退', text: '“靠这么近的人，一般已经被我按在墙上了。你例外。”' }
-        };
-        const pressureLines = {
-          lin:  { expr: '垂下长睫，顺从地让出主导权', text: '“……我知道了，我会按你的要求来。只求你别把测绘图的事告诉别人。”' },
-          shen: { expr: '咬住下唇，眼神里有几分无措', text: '“你明知道我没什么经验，还要这样逼我表态……别闹出动静。”' },
-          gu:   { expr: '镜片后掠过一丝冷意，却未抽身', text: '“你很清楚怎么踩在我的软肋上。可以，但这笔账我会记着。”' },
-          xu:   { expr: '眉心微蹙，声音压得像冰一样冷', text: '“用气势压我没用，但我承认你挑的时机很刁钻。再进一步，看你兜不兜得住。”' },
-          jiang: { expr: '笑容僵了一下，还是点头', text: '“你别生气……我照做就是了。”' },
-          su:    { expr: '笑意淡了下去', text: '“这么说话，酒就不好喝了。我可以让一步，只有一步。”' },
-          wen:   { expr: '平静地看着你加重语气', text: '“你在用力，说明你没有把握。我可以配合，但我会记得。”' },
-          lu:    { expr: '眼神骤然锋利', text: '“你确定要跟我比这个？……这次我让，别有下次。”' }
-        };
-
-        if (move === 'soothe') {
+      // 谈话里每种招式的处理；返回 false 表示这一步没有生效，不存档也不重画
+      const NEG_MOVES = {
+        'soothe'(n, char, move, noiseMult) {
           const bonus = (char.id === 'shen' && state.discoveredClues.includes('clue_living')) ? 8 : 0;
           n.compliance = Math.min(98, n.compliance + 16 + bonus); n.tension = Math.max(12, n.tension - 10); n.noise = Math.max(4, n.noise - 8);
           gainTrust(char, 7); gainDep(char, 8);
-          const l = sootheLines[char.id] || sootheLines.lin;
+          const l = NEG_SOOTHE_LINES[char.id] || NEG_SOOTHE_LINES.lin;
           n.expr = l.expr; n.dialogue = l.text;
           addLog('你放缓语调安抚了' + char.name + '。', 'info'); playTone('ok');
-        } else if (move === 'whisper') {
+        },
+        'whisper'(n, char, move, noiseMult) {
           n.compliance = Math.min(98, n.compliance + (char.trust >= 45 ? 15 : 8));
           n.tension = Math.min(100, n.tension + 16);
           n.noise = Math.max(4, n.noise - 4);
           gainDep(char, 11);
           if (char.trust < 42) char.alert = Math.min(100, char.alert + 6);
-          const l = whisperLines[char.id] || whisperLines.lin;
+          const l = NEG_WHISPER_LINES[char.id] || NEG_WHISPER_LINES.lin;
           n.expr = l.expr; n.dialogue = l.text;
           addLog('你压低声音贴近' + char.name + '耳侧试探，室内张力骤升。', 'info'); playTone('ok'); vibrate(20);
-        } else if (move === 'offer_wine') {
-          if (!state.items || state.items.wine <= 0) { showToast('当前没有红酒，可在客厅「醒酒器」斟酒', 'warn'); return; }
+        },
+        'offer_wine'(n, char, move, noiseMult) {
+          if (!state.items || state.items.wine <= 0) { showToast('当前没有红酒，可在客厅「醒酒器」斟酒', 'warn'); return false; }
           state.items.wine -= 1;
           n.compliance = Math.min(98, n.compliance + 18); n.tension = Math.max(15, n.tension - 6); n.noise = Math.max(4, n.noise - 10);
           gainTrust(char, 10); char.alert = Math.max(0, char.alert - 12);
           n.expr = '接过酒杯轻抿一口，指尖温度回暖';
           n.dialogue = '“这种雨夜喝一点正好压压惊……你倒是比我想象的细心。”';
           addLog('【道具互动】你向' + char.name + '递上红酒，她的警觉明显下降。', 'info'); playTone('ok');
-        } else if (move === 'offer_coffee') {
-          if (!state.items || state.items.coffee <= 0) { showToast('当前没有咖啡，可在餐厨「现磨咖啡」', 'warn'); return; }
+        },
+        'offer_coffee'(n, char, move, noiseMult) {
+          if (!state.items || state.items.coffee <= 0) { showToast('当前没有咖啡，可在餐厨「现磨咖啡」', 'warn'); return false; }
           state.items.coffee -= 1;
           n.compliance = Math.min(98, n.compliance + 15); n.tension = Math.max(10, n.tension - 8); n.noise = Math.max(4, n.noise - 6);
           gainTrust(char, 9); char.alert = Math.max(0, char.alert - 10);
@@ -284,79 +267,91 @@
           n.dialogue = '“刚好有点凉，谢谢。和你待着比我想象的轻松。”';
           addLog('【道具互动】你向' + char.name + '递上一杯热咖啡。', 'info'); playTone('ok');
           checkQuest('coffee', char.id);
-        } else if (move === 'give_flower') {
-          if (!state.items || state.items.flower <= 0) { showToast('当前没有花束，可在花园「修剪绣球」', 'warn'); return; }
+        },
+        'give_flower'(n, char, move, noiseMult) {
+          if (!state.items || state.items.flower <= 0) { showToast('当前没有花束，可在花园「修剪绣球」', 'warn'); return false; }
           state.items.flower -= 1;
           n.compliance = Math.min(98, n.compliance + 14); n.tension = Math.min(100, n.tension + 8);
           gainTrust(char, 8); gainDep(char, 10);
           n.expr = '低头轻嗅花瓣，唇角忍不住上扬';
           n.dialogue = '“刚剪的？……你连这种小事都记得。”';
           addLog('【道具互动】你将绣球花束递给' + char.name + '，她的依赖明显提升。', 'info'); playTone('ok');
-        } else if (move === 'use_noise') {
-          if (!state.items || state.items.noisebox <= 0) return;
+        },
+        'use_noise'(n, char, move, noiseMult) {
+          if (!state.items || state.items.noisebox <= 0) return false;
           state.items.noisebox -= 1;
           n.noise = Math.max(2, n.noise - 24);
           char.alert = Math.max(0, char.alert - 8);
           n.expr = '听着细微的白噪音，微微松了口气';
           n.dialogue = '“……这个声音刚好能盖住我们说话。你准备得挺周到。”';
           addLog('【道具互动】你打开了白噪音器，房间声响骤降。', 'info'); playTone('ok');
-        } else if (move === 'play_music') {
-          if (!state.items || state.items.sheetmusic <= 0) return;
+        },
+        'play_music'(n, char, move, noiseMult) {
+          if (!state.items || state.items.sheetmusic <= 0) return false;
           state.items.sheetmusic -= 1;
           n.compliance = Math.min(98, n.compliance + 14); n.tension = Math.min(100, n.tension + 14);
           gainDep(char, 8); char.alert = Math.max(0, char.alert - 6);
           n.expr = '跟着旋律放慢了呼吸';
           n.dialogue = '“这首旧曲子很久没听到了……别关，再放一会儿吧。”';
           addLog('【道具互动】你放起旧唱片，室内氛围迅速升温。', 'info'); playTone('ok');
-        } else if (move === 'window_breeze') {
+        },
+        'window_breeze'(n, char, move, noiseMult) {
           n.compliance = Math.min(98, n.compliance + 11); n.tension = Math.max(12, n.tension - 8); n.noise = Math.max(4, n.noise - 5);
           gainTrust(char, 6); char.alert = Math.max(0, char.alert - 6);
           n.expr = '并肩望向窗外，肩线放松了些';
           n.dialogue = '“站在这里吹会儿风，脑子清醒多了。你不用急着说什么。”';
           addLog('你邀' + char.name + '走到窗边透气，气氛柔和下来。', 'info'); playTone('ok');
-        } else if (move === 'touch_hair') {
+        },
+        'touch_hair'(n, char, move, noiseMult) {
           const ok = char.trust >= 48 || char.dependency >= 40;
           if (ok) { n.compliance = Math.min(98, n.compliance + 13); n.tension = Math.min(100, n.tension + 15); gainDep(char, 9); n.expr = '没有躲开，耳尖微红'; n.dialogue = '“……别碰太久。”她嘴上这么说，却往你这边偏了一点。'; }
           else { n.compliance = Math.max(8, n.compliance - 6); char.alert = clamp100(char.alert + 8); n.expr = '略微偏头避开，神色警惕'; n.dialogue = '“我们还没熟到可以这样。”'; }
           addLog(ok ? '你替' + char.name + '拂开耳边碎发，她没有躲开。' : '你试图整理' + char.name + '的发丝，但她退开了半步。', ok ? 'info' : 'warn'); playTone(ok ? 'ok' : 'warn');
-        } else if (move === 'flash_leverage') {
+        },
+        'flash_leverage'(n, char, move, noiseMult) {
           const levs = getPlayerLeverages(char.id);
-          if (levs.length === 0) { showToast('你目前没有掌握她的把柄', 'warn'); return; }
+          if (levs.length === 0) { showToast('你目前没有掌握她的把柄', 'warn'); return false; }
           n.compliance = Math.min(98, n.compliance + 26); n.tension = Math.min(100, n.tension + 22);
           char.alert = Math.min(100, char.alert + 8);
           n.expr = '瞳孔骤然一缩，呼吸停滞半秒';
           n.dialogue = '“你连这件事都查到了……别在这里说出口，我配合你就是了。”';
           addLog('【亮牌施压】你低声点出「' + levs[0].summary.slice(0, 18) + '…」，' + char.name + '被迫妥协。', 'warn');
           playTone('warn'); vibrate(35);
-        } else if (move === 'pressure') {
+        },
+        'pressure'(n, char, move, noiseMult) {
           n.compliance = Math.min(98, n.compliance + 14); n.tension = Math.min(100, n.tension + 20); n.noise = Math.min(100, Math.round(n.noise + 14 * noiseMult));
           char.alert = Math.min(100, char.alert + 10);
-          const l = pressureLines[char.id] || pressureLines.gu;
+          const l = NEG_PRESSURE_LINES[char.id] || NEG_PRESSURE_LINES.gu;
           n.expr = l.expr; n.dialogue = l.text;
           addLog('步步紧逼试探底线，' + char.name + '在压力下让步。', 'warn'); playTone('warn');
-        } else if (move.indexOf('act:') === 0) {
+        },
+        'act:'(n, char, move, noiseMult) {
           const actId = move.slice(4);
-          if (n.step !== 2 || !willing(n) || n.compliance < 55 || n.act || !(ACTS.some(x => x.id === actId) || MORE_ACTS.some(x => x.id === actId))) return;
+          if (n.step !== 2 || !willing(n) || n.compliance < 55 || n.act || !(ACTS.some(x => x.id === actId) || MORE_ACTS.some(x => x.id === actId))) return false;
           resolveAsk(n, char, actId, applySceneBias(loosen(char.id, actPrefKind(char.id, actId)), actId), 'actTried', 'act', 'actMood');
-        } else if (move.indexOf('pace:') === 0) {
+        },
+        'pace:'(n, char, move, noiseMult) {
           const actId = move.slice(5);
-          if (n.step !== 2 || !willing(n) || n.compliance < 55 || n.pace || !PACES.some(x => x.id === actId)) return;
+          if (n.step !== 2 || !willing(n) || n.compliance < 55 || n.pace || !PACES.some(x => x.id === actId)) return false;
           resolveAsk(n, char, actId, applySceneBias(loosen(char.id, prefKind(PACE_PREF, char.id, actId)), actId), 'paceTried', 'pace', 'paceMood');
-        } else if (move.indexOf('toy:') === 0) {
+        },
+        'toy:'(n, char, move, noiseMult) {
           const actId = move.slice(4);
-          if (n.step !== 2 || !willing(n) || n.compliance < 55 || n.toy || !TOYS.some(x => x.id === actId)) return;
+          if (n.step !== 2 || !willing(n) || n.compliance < 55 || n.toy || !TOYS.some(x => x.id === actId)) return false;
           resolveAsk(n, char, actId, applySceneBias(loosen(char.id, prefKind(TOY_PREF, char.id, actId)), actId), 'toyTried', 'toy', 'toyMood');
-        } else if (move.indexOf('scene:') === 0) {
+        },
+        'scene:'(n, char, move, noiseMult) {
           const actId = move.slice(6);
           const scene = SCENES.find(x => x.id === actId);
-          if (n.step !== 2 || !willing(n) || n.compliance < 55 || n.scene || !scene || !sceneAvailable(scene)) return;
+          if (n.step !== 2 || !willing(n) || n.compliance < 55 || n.scene || !scene || !sceneAvailable(scene)) return false;
           resolveAsk(n, char, actId, applySceneBias(prefKind(SCENE_PREF, char.id, actId), actId), 'sceneTried', 'scene', 'sceneMood');
           if (n.scene === 'expose') n.noise = Math.min(100, n.noise + 10);
           if (n.scene === actId && scene.noise) n.noise = Math.max(0, Math.min(100, n.noise + scene.noise));
           if (n.scene === actId && SCENE_AFTER[actId] && n.sceneMood !== 'cool') showMoment(artRoomScene(state.player.zone, char.id), char.name + ' · ' + scene.label, moreReact(char, actId, n.sceneMood));
-        } else if (move === 'advance') {
-          if (n.compliance < 55 && n.step < 2) { showToast('当前配合度不足 55%，请先用安抚、耳语、递酒或亮牌提升配合度', 'warn'); playTone('warn'); return; }
-          if (n.step === 2 && willing(n) && n.compliance >= 55 && !n.act) { showToast('先选她愿意的方式，或就此停下', 'warn'); playTone('warn'); return; }
+        },
+        'advance'(n, char, move, noiseMult) {
+          if (n.compliance < 55 && n.step < 2) { showToast('当前配合度不足 55%，请先用安抚、耳语、递酒或亮牌提升配合度', 'warn'); playTone('warn'); return false; }
+          if (n.step === 2 && willing(n) && n.compliance >= 55 && !n.act) { showToast('先选她愿意的方式，或就此停下', 'warn'); playTone('warn'); return false; }
           n.step += 1; n.noise = Math.min(100, Math.round(n.noise + (state.player.zone === 'basement' ? 6 : 16) * noiseMult));
           const pack = getDialoguePack(char, n.step, state.player.zone);
           n.expr = pack.expr; n.dialogue = pack.text;
@@ -382,40 +377,49 @@
           } else if (n.step === 3 && willing(n) && n.act && n.actMood === 'cool') {
             n.dialogue = '她整理衣袖，语气淡了些。“下次，先问我想要哪一种。”\n' + pack.text;
           }
-        } else if (move === 'her_way') {
-          if (n.step !== 1 || !n.invited || n.herWay || !willing(n)) return;
+        },
+        'her_way'(n, char, move, noiseMult) {
+          if (n.step !== 1 || !n.invited || n.herWay || !willing(n)) return false;
           n.herWay = true; n.dialogue = INVITE[char.id].lead; n.expr = '目光一刻也没有离开你';
           n.tension = Math.min(100, n.tension + 18); gainDep(char, 5); gainTrust(char, 2); playTone('beat'); vibrate([20, 60, 20]);
-        } else if (move === 'wish') {
-          if (n.step !== 2 || !n.wish || n.act || !willing(n) || n.compliance < 55) return;
+        },
+        'wish'(n, char, move, noiseMult) {
+          if (n.step !== 2 || !n.wish || n.act || !willing(n) || n.compliance < 55) return false;
           resolveAsk(n, char, n.wish, 'like', 'actTried', 'act', 'actMood');
           gainTrust(char, 3); gainDep(char, 3); n.expr = '得偿所愿，笑意藏也藏不住';
-        } else if (move.indexOf('play:') === 0) {
+        },
+        'play:'(n, char, move, noiseMult) {
           doSceneStep(n, char, move.slice(5));
-        } else if (move.indexOf('touch:') === 0) {
+        },
+        'touch:'(n, char, move, noiseMult) {
           doTouch(n, char, move.slice(6));
-        } else if (move.indexOf('lead:') === 0) {
+        },
+        'lead:'(n, char, move, noiseMult) {
           const who = move.slice(5);
-          if (n.step !== 2 || n.lead || !n.act || !willing(n) || n.compliance < 55 || !LEAD_LINE[char.id][who]) return;
+          if (n.step !== 2 || n.lead || !n.act || !willing(n) || n.compliance < 55 || !LEAD_LINE[char.id][who]) return false;
           const like = LEAD_LIKE[char.id] === who;
           n.lead = who; n.dialogue = LEAD_LINE[char.id][who]; n.expr = like ? '眼神暗下来，不再等了' : '有些意外，却没有拒绝';
           n.tension = Math.min(100, n.tension + (like ? 18 : 10)); gainDep(char, like ? 7 : 4); if (like) gainTrust(char, 3);
           playTone('beat'); vibrate([20, 60, 20]);
-        } else if (move === 'hold') {
-          if (n.step !== 4 || n.held || n.stopped || !willing(n) || !advanceMinutes(10)) return;
+        },
+        'hold'(n, char, move, noiseMult) {
+          if (n.step !== 4 || n.held || n.stopped || !willing(n) || !advanceMinutes(10)) return false;
           n.held = true; n.dialogue = n.envy ? ENVY[char.id].after : PILLOW[char.id]; n.expr = '眼睛半闭着，不想动';
           gainTrust(char, 4); gainDep(char, 5); char.alert = clamp100(char.alert - 8); playTone('ok');
-        } else if (move.indexOf('after:') === 0) {
+        },
+        'after:'(n, char, move, noiseMult) {
           afterMove(n, char, move.slice(6));
-        } else if (move === 'linger') {
+        },
+        'linger'(n, char, move, noiseMult) {
           n.linger = n.linger || 0;
-          if (n.step !== 2 || n.linger >= 3 || !willing(n) || n.compliance < 55) return;
+          if (n.step !== 2 || n.linger >= 3 || !willing(n) || n.compliance < 55) return false;
           n.dialogue = heatOf(char.id).linger[n.linger]; n.expr = ['视线落在你的唇上', '呼吸越来越乱', '指尖收紧，不肯松开'][n.linger];
           n.linger += 1; n.tension = Math.min(100, n.tension + 14); n.noise = Math.min(100, Math.round(n.noise + 12 * noiseMult));
           gainDep(char, 7); gainTrust(char, 3); checkEvolution(char);
           playTone('beat'); vibrate([20, 60, 20]);
           maybeScare();
-        } else if (move === 'violate') {
+        },
+        'violate'(n, char, move, noiseMult) {
           const cid = n.conditions.find(x => !n.violated.includes(x));
           char.trust = Math.max(0, char.trust - 18); char.alert = Math.min(100, char.alert + 18);
           n.crossed = true;
@@ -431,12 +435,14 @@
           n.step = 3; const pack = getDialoguePack(char, 3, state.player.zone);
           n.expr = '目光骤冷，沉默记账'; n.dialogue = pack.text;
           playTone('danger'); vibrate([50, 30, 50]);
-        } else if (move === 'stop') {
+        },
+        'stop'(n, char, move, noiseMult) {
           n.step = 3; n.stopped = true; n.expr = '长舒一口气，目光柔和';
           n.dialogue = '“谢谢你停在这里……至少我知道你还会顾及我的界限。”';
           gainTrust(char, 10);
           addLog('主动在越线前止步，' + char.name + '信任度提升。', 'info'); playTone('ok');
-        } else if (move === 'finish_warm' || move === 'finish_cold') {
+        },
+        'finish_warm'(n, char, move, noiseMult) {
           if (!n.stopped) char.intimacyCount += 1;
           if (move === 'finish_warm') { gainTrust(char, 8); gainDep(char, 14); if (willing(n) && !n.crossed && char.bondKey !== phaseIndex()) char.alert = Math.max(Math.min(char.alert, 20), char.alert - 8); }
           else { gainDep(char, 6); char.alert = Math.min(100, char.alert + 8); }
@@ -455,7 +461,33 @@
           if (n.crossed) bumpRumor(12, '越界违约');
           evaluateBadges();
           state.negotiation = null; showToast('已归档至跨晚档案', 'info'); playTone('ok');
+        },
+      };
+      NEG_MOVES['finish_cold'] = NEG_MOVES['finish_warm'];
+      function playNegMove(move) {
+        const n = state.negotiation;
+        if (!n) return;
+        if (pendingTerm()) { showToast('请先回应她提出的条件', 'warn'); return; }
+        if (n.scare) return;
+        const char = getChar(n.targetId);
+        if (NEG_PREF_MOVES.includes(move)) {
+          n.moves = n.moves || [];
+          if (n.moves.includes(n.step + move)) return;
+          const need = NEG_MOVE_ITEM[move], canUse = !need || (state.items && state.items[need] > 0);
+          if (canUse) {
+            n.moves.push(n.step + move);
+            if ((CHAR_PREFS[char.id] || []).includes(move)) {
+              n.compliance = Math.min(98, n.compliance + 4);
+              gainTrust(char, 3);
+              showToast('契合' + char.name + '的偏好（配合+4 信任+3）', 'info');
+            }
+          }
         }
+        const noiseMult = ((state.player.zone === 'basement' && state.perks && state.perks.basementSoundproof) ? 0.5 : 1.0) * (state.modifierId === 'storm' ? 0.65 : 1.0);
+        if (state.intenseTone && (move === 'whisper' || move === 'linger')) { n.tension = Math.min(100, n.tension + 4); vibrate([16, 42, 16]); }
+
+        const colon = move.indexOf(':'), handler = NEG_MOVES[colon > 0 ? move.slice(0, colon + 1) : move];
+        if (handler && handler(n, char, move, noiseMult) === false) return;
         saveState(); renderUI();
       }
 

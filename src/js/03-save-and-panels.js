@@ -89,6 +89,7 @@
       const BADGES = [
         { id: 'first_clue', label: '初探端倪', test: () => state.discoveredClues.length >= 1 },
         { id: 'all_cases', label: '雨夜拼图', test: () => CASES.every(entry => state.caseResults?.[entry.id]) },
+        { id: 'duty_room', label: '旧值班室', test: () => state.dutyRoom === 'open' },
         { id: 'all_clues', label: '蛛丝马迹', test: () => state.discoveredClues.length >= Object.keys(ROOM_CLUES).length },
         { id: 'all_guests', label: '八人齐聚', test: () => state.characters.length >= 8 },
         { id: 'clean_run', label: '克制守界', test: () => state.records.filter(r => r.type === 'intimacy').length >= 2 && !state.records.some(r => r.type === 'transgression' || (r.type === 'debt' && !r.resolved)) },

@@ -1,14 +1,14 @@
 'use strict';
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { launch, newPage, skipOpening, cleanup, testFile } = require('./helpers');
+const { launch, newPage, skipOpening, cleanup, serve } = require('./helpers');
 
 let browser;
 before(async () => { browser = await launch(); });
 after(async () => { if (browser) await browser.close(); cleanup(); });
 
 async function freshPage(options) {
-  const ctx = await newPage(browser, options);
+  const ctx = await newPage(browser, { url: await serve(), ...options });
   await skipOpening(ctx.page);
   return ctx;
 }
@@ -40,7 +40,7 @@ test('本地坏档会另存并恢复到可玩状态', async () => {
     localStorage.setItem('night_date_mvp_age_ok_v1', '1');
     localStorage.setItem('night_date_v1_0', JSON.stringify({ player: { zone: 'nowhere' }, characters: [{ id: 'zzz' }], dmThreads: {} }));
   });
-  await page.goto('file://' + testFile);
+  await page.goto(await serve());
   await page.waitForTimeout(600);
   const title = await page.textContent('h1');
   const backup = await page.evaluate(() => !!localStorage.getItem('night_date_v1_0_bad'));

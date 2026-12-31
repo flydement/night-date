@@ -2,7 +2,7 @@
 const fs = require('node:fs');
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { launch, newPage, skipOpening, cleanup } = require('./helpers');
+const { launch, newPage, skipOpening, cleanup, serve } = require('./helpers');
 
 let browser;
 before(async () => { browser = await launch(); });
@@ -23,7 +23,7 @@ const CASES = {
 
 for (const [name, setup] of Object.entries(CASES)) {
   test('刷新后进度保留：' + name, async () => {
-    const { context, page, errors } = await newPage(browser);
+    const { context, page, errors } = await newPage(browser, { url: await serve() });
     await skipOpening(page);
     const before = await page.evaluate((src) => {
       const t = window.__test, s = t.st();
@@ -63,8 +63,7 @@ test('读档失败另存的进度，菜单里可以找回；当前进度留作�
     sessionStorage.seeded = 1;
     localStorage.setItem('night_date_mvp_age_ok_v1', '1');
   });
-  const { testFile } = require('./helpers');
-  await page.goto('file://' + testFile); await page.waitForTimeout(500);
+  await page.goto(await serve()); await page.waitForTimeout(500);
   // 造一份「被旧版本误判为坏档」的正常进度
   await page.evaluate(() => {
     const s = JSON.parse(JSON.stringify(window.__test.st()));
@@ -85,14 +84,13 @@ test('真正损坏的另存不会出现找回按钮', async () => {
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.addInitScript(() => { localStorage.setItem('night_date_mvp_age_ok_v1', '1'); localStorage.setItem('night_date_v1_0_bad', '{not json'); });
-  const { testFile } = require('./helpers');
-  await page.goto('file://' + testFile); await page.waitForTimeout(500);
+  await page.goto(await serve()); await page.waitForTimeout(500);
   assert.equal(await page.evaluate(() => document.getElementById('btnRescueSave').classList.contains('hidden')), true);
   await context.close();
 });
 
 test('本机空间不足时可临时保存、下载文件，并在新的浏览器环境导入', async () => {
-  const { context, page, errors } = await newPage(browser);
+  const { context, page, errors } = await newPage(browser, { url: await serve() });
   await skipOpening(page);
   await page.addInitScript(() => {
     const set = Storage.prototype.setItem;
@@ -115,7 +113,7 @@ test('本机空间不足时可临时保存、下载文件，并在新的浏览�
   assert.match(download.suggestedFilename(), /^night-date-.*\.txt$/);
   const data = fs.readFileSync(await download.path());
   assert.equal(JSON.parse(Buffer.from(data.toString(), 'base64').toString()).minutes, 135);
-  const fresh = await newPage(browser);
+  const fresh = await newPage(browser, { url: await serve() });
   await skipOpening(fresh.page);
   await fresh.page.click('#btnOpenSave');
   await fresh.page.setInputFiles('#saveFile', { name: download.suggestedFilename(), mimeType: 'text/plain', buffer: data });
