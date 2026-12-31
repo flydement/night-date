@@ -399,11 +399,39 @@
 .interaction-duo .interaction-person img { mask-image: none; object-position: center 12%; }
 .hero.portrait-scene[data-mood=tense] .interaction-person img { filter: saturate(.78) brightness(.86); }
 .hero.portrait-scene[data-mood=warm] .interaction-person img { filter: saturate(1.04) brightness(1.02); }
-/* 私密段落采用房间氛围和身份徽记，不绘制动作。 */
-.hero.portrait-fade > img { filter: brightness(.42) saturate(.65) !important; }
-.hero.portrait-fade .interaction-photos { inset: 26% 0 14%; align-items: center; }
-.hero.portrait-fade .interaction-person { width: clamp(54px, 18vw, 76px); height: clamp(54px, 18vw, 76px); border-radius: 50%; border: 1px solid rgba(205,168,115,.67); box-shadow: 0 4px 18px rgba(0,0,0,.45); background: #182330; }
-.hero.portrait-fade .interaction-person img { mask-image: none; animation: none; object-fit: cover; object-position: 50% 15%; transform: scale(1.25); filter: none; }
-.low-power #interactionCast *, .low-power #interactionCast *::before, .low-power #interactionCast *::after { animation: none !important; transition: none !important; }
-@media (prefers-reduced-motion: reduce) { #interactionCast * { animation: none !important; transition: none !important; } }
+/* 淡出与结算采用连续的环境运镜和光影；不再悬浮小圆头像。 */
+.hero.portrait-fade > img, .hero.portrait-outro > img {
+  filter: brightness(.7) saturate(.82) !important;
+  transform-origin: 46% 38%;
+  animation: interaction-drift 11s ease-in-out infinite alternate;
+}
+#appShell.is-day .hero.portrait-fade > img, #appShell.is-day .hero.portrait-outro > img { filter: brightness(.9) saturate(.9) !important; }
+.hero.portrait-fade #heroFx, .hero.portrait-outro #heroFx { opacity: .82; }
+.interaction-atmosphere { position: absolute; inset: 0; overflow: hidden; }
+.interaction-atmosphere i { position: absolute; inset: -20%; opacity: .55; }
+.interaction-atmosphere i:first-child {
+  background: radial-gradient(ellipse at 25% 34%, rgba(244,197,131,.22), transparent 46%), radial-gradient(ellipse at 80% 58%, rgba(140,186,218,.18), transparent 47%);
+  animation: interaction-glow 7s ease-in-out infinite alternate;
+}
+.interaction-atmosphere i:last-child {
+  background: linear-gradient(116deg, transparent 28%, rgba(223,214,187,.12) 46%, transparent 65%);
+  animation: interaction-reflection 9s ease-in-out infinite alternate;
+}
+.hero.portrait-outro .interaction-photos:not(.interaction-duo) { inset: 9% 0 7% 0; }
+.hero.portrait-outro .interaction-photos:not(.interaction-duo) .interaction-person {
+  width: min(83%, 350px); margin-left: auto;
+  mask-image: linear-gradient(90deg, transparent, #000 18%, #000 90%, transparent 100%);
+}
+.hero.portrait-outro .interaction-person img {
+  animation: interaction-portrait-drift 10s ease-in-out infinite alternate;
+  mask-image: linear-gradient(180deg, transparent 0%, #000 7%, #000 73%, transparent 100%);
+}
+.hero.portrait-outro .interaction-duo .interaction-person img { mask-image: none; }
+@keyframes interaction-drift { from { transform: scale(1.045) translate3d(-1%, -.5%, 0); } to { transform: scale(1.14) translate3d(2%, 1%, 0); } }
+@keyframes interaction-glow { from { transform: translate3d(-5%, -2%, 0); opacity: .48; } to { transform: translate3d(6%, 3%, 0); opacity: .92; } }
+@keyframes interaction-reflection { from { transform: translate3d(-22%, 0, 0); opacity: .2; } to { transform: translate3d(22%, 0, 0); opacity: .65; } }
+@keyframes interaction-portrait-drift { from { transform: scale(1.025); } to { transform: scale(1.10) translate3d(-1%, .5%, 0); } }
+.low-power #interactionCast *, .low-power #interactionCast *::before, .low-power #interactionCast *::after,
+.low-power .hero.portrait-fade > img, .low-power .hero.portrait-outro > img { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) { #interactionCast *, .hero.portrait-fade > img, .hero.portrait-outro > img { animation: none !important; transition: none !important; } }
 @media (max-height: 560px) { .hero.portrait-scene { height: min(270px, 60dvh); } }

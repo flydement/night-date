@@ -192,20 +192,22 @@
         $('btnTogglePausePatrol').textContent = state.patrolPaused ? '恢复走动' : '暂停走动';
       }
       // 面对面叙事：以当前房间实景和现有肖像呈现人物身份，
-      // 私密段落只显示环境淡出和中性头像。状态、台词、确认和结算由原流程负责。
+      // 淡出只保留会动的环境；结算恢复大幅肖像与缓慢运镜，不叠加具体身体动作。
       function renderInteractionCast(room, n, s, o) {
         const cast = document.getElementById('interactionCast');
         const stage = document.getElementById('cinematicStageBox');
         const ids = o || n?.scare ? [] : n ? [n.targetId] : s ? [s.a, s.b] : [];
         const people = [...new Set(ids)].filter(id => Object.hasOwn(ASSETS.chars, id) && getChar(id));
         const blocked = n && (n.forced || n.crossed || n.stopped) || s && (s.crossed || s.stopped) || people.some(id => getChar(id).restrained);
-        const privateFrame = n && (n.step === 2 || n.step === 3) || s?.stage === 'during';
-        const mode = !people.length || blocked ? '' : privateFrame ? 'fade' : 'dialogue';
+        const privateFrame = n?.step === 2 || s?.stage === 'during';
+        const closingFrame = n?.step === 3 || s?.stage === 'after';
+        const mode = !people.length || blocked ? '' : privateFrame ? 'fade' : closingFrame ? 'outro' : 'dialogue';
         stage.classList.toggle('portrait-scene', !!mode);
         stage.classList.toggle('portrait-fade', mode === 'fade');
+        stage.classList.toggle('portrait-outro', mode === 'outro');
         cast.classList.toggle('hidden', !mode);
         if (!mode) {
-          if (cast.dataset.key) { cast.dataset.key = ''; cast.replaceChildren(); }
+          if (cast.dataset.key) { cast.dataset.key = ''; cast.dataset.shot = ''; cast.replaceChildren(); }
           return false;
         }
         const key = [room.id, state.phase, mode, ...people].join(':');
@@ -216,7 +218,14 @@
           cast.replaceChildren();
           const title = cast.appendChild(document.createElement('div'));
           title.className = 'interaction-kicker';
-          title.textContent = room.name + ' · ' + (mode === 'fade' ? '镜头淡出' : '面对面');
+          title.textContent = room.name + ' · ' + (mode === 'fade' ? '流动光影' : mode === 'outro' ? '余韵' : '面对面');
+          if (mode !== 'dialogue') {
+            const atmosphere = cast.appendChild(document.createElement('div'));
+            atmosphere.className = 'interaction-atmosphere';
+            atmosphere.appendChild(document.createElement('i'));
+            atmosphere.appendChild(document.createElement('i'));
+          }
+          if (mode === 'fade') return true;
           const photos = cast.appendChild(document.createElement('div'));
           photos.className = 'interaction-photos' + (people.length > 1 ? ' interaction-duo' : '');
           for (const id of people) {
