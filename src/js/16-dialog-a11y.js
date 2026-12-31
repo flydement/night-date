@@ -50,6 +50,14 @@
         syncDialogs();
       }
 
+      // 大段 HTML 内容没变就不重写：关系图和档案里内嵌了立绘，重新解析很贵，也会打断焦点和滚动
+      function setHTML(el, html) {
+        if (!el) return;
+        if (el.__html === html) return;
+        el.innerHTML = html;
+        el.__html = html;
+      }
+
       // renderUI() 会重建一部分按钮。键盘操作后把焦点还给同一位置，避免每次回到 body。
       function captureFocusPath() {
         const el = document.activeElement;

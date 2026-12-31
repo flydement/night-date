@@ -205,7 +205,7 @@
           arrive: '苏棠提着两瓶没有酒标的红酒上了天台，回头朝你笑：“下雨才好喝。”', dm: '天台风大，酒正好。你要是怕被看见，就当我没说。' },
         { night: 4, id: 'wen', short: '温', name: '温以宁', age: 36, role: '心理咨询师', trait: '洞察人心', traitKey: 'observer', bio: '36岁，女性。话少，听得多，很快看出每个人在回避什么；她正把这里的宾客写进一份未获同意的记录。', zone: 'study', trust: 42, dependency: 10, alert: 44, patrolCd: 8,
           arrive: '温以宁在书房坐下，翻开一本空白笔记。她看你的那一眼，像是已经读过几页。', dm: '我是温以宁。你今晚停顿了三次才做决定，不用紧张，我只是习惯留意。' },
-        { night: 5, id: 'lu', short: '陆', name: '陆昭', age: 34, role: '安保顾问', trait: '不受支配', traitKey: 'dominant', bio: '34岁，女性。前击剑运动员，习惯由自己掌控局面；受屋主委托，正在暗中记录这里每晚发生的事。', zone: 'living', trust: 36, dependency: 6, alert: 58, patrolCd: 5,
+        { night: 5, id: 'lu', short: '陆', name: '陆昭', age: 34, role: '安保顾问', trait: '不受支配', traitKey: 'dominant', bio: '34岁，女性。前击剑运动员，习惯由自己掌控局面；受屋主委托，正在暗中记录这里每晚发生的事。', zone: 'living', trust: 44, dependency: 6, alert: 58, patrolCd: 5,
           arrive: '陆昭检查完最后一扇窗，才摘下手套与你握手。“从今晚起，我负责这里的门。”', dm: '陆昭。门锁我都看过了。有事直说，别绕弯子。' }
       ];
 

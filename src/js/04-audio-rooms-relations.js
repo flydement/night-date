@@ -573,7 +573,7 @@
       };
       // 走动只跟着游戏时间走：每次推进时间会累积「走动额度」，真实时间流逝不会让她们自己换房间。
       // 额度在没有弹层、没有受惊时才结算，结算后清零；每人一次结算最多走一步。
-      const PATROL_PER_MINUTE = 0.6, PATROL_DEBT_MAX = 40;
+      const PATROL_PER_MINUTE = 0.35, PATROL_DEBT_MAX = 40;
       function stepNpcPatrol(dt) {
         tickScare(dt);
         if (state.patrolPaused || anyLayer() || (state.negotiation && state.negotiation.scare)) return;
@@ -678,7 +678,8 @@
       function gainAlert(c, n) { c.alert = clamp100(c.alert + slower(c.alert, n)); }
 
       // 每过一个时段，没有债务的人会慢慢放松；信任越高，能放松到越低
-      const CALM = { lin: 20, shen: 48, gu: 55, xu: 68 };
+      // 陆昭初始警觉最高，又最晚到；信任她以后让她能放松到和许诺差不多的程度
+      const CALM = { lin: 20, shen: 48, gu: 55, xu: 68, lu: 46 };
       function settleAlert() {
         state.characters.forEach(c => {
           if (openDebts(c.id).length) return;
