@@ -2,6 +2,7 @@
       // 前面的文件只做声明和事件绑定；读档、规范化存档、开场都在这里，确保用到的内容表都已存在。
       // tools/check-tdz.js 会检查：这一行之前执行的代码不能读 state。
       state = loadState();
+      if (saveFailed) setSaveStatus('session');
 
       let ageOk = false;
       try { ageOk = localStorage.getItem(AGE_KEY) === '1'; } catch (e) {}

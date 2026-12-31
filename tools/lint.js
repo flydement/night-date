@@ -13,7 +13,7 @@ const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'night-date-lint-'));
 fs.writeFileSync(path.join(dir, 'game.js'), scripts.join('\n').replace(/data:image\/[a-z]+;base64,[A-Za-z0-9+/=]+/g, 'IMG'));
 fs.writeFileSync(path.join(dir, 'eslint.config.js'), `module.exports = [{ files: ['game.js'], languageOptions: { ecmaVersion: 2023, sourceType: 'script', globals: {
-  window:'readonly',document:'readonly',localStorage:'readonly',navigator:'readonly',location:'readonly',history:'readonly',setTimeout:'readonly',clearTimeout:'readonly',setInterval:'readonly',clearInterval:'readonly',
+  window:'readonly',document:'readonly',sessionStorage:'readonly',Blob:'readonly',localStorage:'readonly',navigator:'readonly',location:'readonly',history:'readonly',setTimeout:'readonly',clearTimeout:'readonly',setInterval:'readonly',clearInterval:'readonly',
   requestAnimationFrame:'readonly',cancelAnimationFrame:'readonly',AudioContext:'readonly',webkitAudioContext:'readonly',MutationObserver:'readonly',KeyboardEvent:'readonly',DOMException:'readonly',
   console:'readonly',URL:'readonly',Event:'readonly',Image:'readonly',escape:'readonly',unescape:'readonly',btoa:'readonly',atob:'readonly' } },
   rules: { 'no-undef':'error','no-unreachable':'error','no-dupe-keys':'error','no-redeclare':'error','no-const-assign':'error','no-dupe-else-if':'error','no-self-assign':'error','no-unsafe-negation':'error','no-func-assign':'error' } }];\n`);

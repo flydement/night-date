@@ -1,4 +1,5 @@
 'use strict';
+const fs = require('node:fs');
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { launch, newPage, skipOpening, cleanup } = require('./helpers');
@@ -87,5 +88,41 @@ test('真正损坏的另存不会出现找回按钮', async () => {
   const { testFile } = require('./helpers');
   await page.goto('file://' + testFile); await page.waitForTimeout(500);
   assert.equal(await page.evaluate(() => document.getElementById('btnRescueSave').classList.contains('hidden')), true);
+  await context.close();
+});
+
+test('本机空间不足时可临时保存、下载文件，并在新的浏览器环境导入', async () => {
+  const { context, page, errors } = await newPage(browser);
+  await skipOpening(page);
+  await page.addInitScript(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (this === localStorage && key.startsWith('night_date_v1_0')) throw new DOMException('full', 'QuotaExceededError');
+      return set.call(this, key, value);
+    };
+  });
+  await page.reload();
+  await page.evaluate(() => { window.__test.st().minutes = 135; });
+  await page.click('#btnOpenSave');
+  await page.click('#btnSaveNow');
+  assert.match(await page.textContent('#saveStatus'), /临时保存/);
+  await page.reload();
+  assert.equal(await page.evaluate(() => window.__test.st().minutes), 135);
+  await page.click('#btnOpenSave');
+  const downloading = page.waitForEvent('download');
+  await page.click('#btnExportSave');
+  const download = await downloading;
+  assert.match(download.suggestedFilename(), /^night-date-.*\.txt$/);
+  const data = fs.readFileSync(await download.path());
+  assert.equal(JSON.parse(Buffer.from(data.toString(), 'base64').toString()).minutes, 135);
+  const fresh = await newPage(browser);
+  await skipOpening(fresh.page);
+  await fresh.page.click('#btnOpenSave');
+  await fresh.page.setInputFiles('#saveFile', { name: download.suggestedFilename(), mimeType: 'text/plain', buffer: data });
+  await fresh.page.waitForFunction(() => window.__test.st().minutes === 135);
+  await fresh.page.reload();
+  assert.equal(await fresh.page.evaluate(() => window.__test.st().minutes), 135);
+  assert.deepEqual([...errors, ...fresh.errors], []);
+  await fresh.context.close();
   await context.close();
 });

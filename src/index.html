@@ -46,7 +46,7 @@
         <div id="quickRoomPills" class="rooms"></div>
         <div class="fold"><button id="btnFoldRooms" type="button" aria-controls="privateRoomPills"></button><button id="btnFoldQuest" type="button" aria-controls="questOffers"></button></div>
         <div id="privateRoomPills" class="priv-rooms hidden" aria-label="私人房间"></div>
-        <div id="questOffers" class="pad hidden"><div id="questOptions"></div><p class="note">完成后，委托人信任 +10、警觉 -10，宅内风声 -8。</p></div>
+        <div id="questOffers" class="pad hidden"><div id="questOptions"></div><p class="note">每时段限接一项。耗时含路程，收益按当前状态估算。</p></div>
         <div id="guide" class="guide hidden"><span id="guideText"></span><button id="btnGuideSkip" type="button">跳过</button></div>
         <div id="questActive" class="hidden"><div><span id="questTitle"></span><p id="questText"></p></div><button id="btnQuestCheck" type="button"></button></div>
         <button id="inviteBar" type="button" class="hidden"></button>
@@ -157,6 +157,14 @@
   <div id="sheetSave" class="veil hidden">
     <div class="sheet">
       <div class="top"><div><h2>菜单</h2><p id="menuSummary" class="note" style="margin-top:2px"></p></div><button data-close-sheet="sheetSave" type="button">关闭</button></div>
+      <button id="btnSaveNow" type="button" class="opt"><span>保存进度<small id="saveStatus" role="status">行动后自动保存，也可点此立即保存</small></span></button>
+      <div class="two"><button id="btnExportSave" type="button" class="btn line">导出存档</button><button id="btnImportFile" type="button" class="btn line">从文件导入</button></div>
+      <input id="saveFile" type="file" accept=".txt,text/plain" hidden />
+      <details>
+        <summary>使用存档码</summary>
+        <textarea id="saveCodeInput" rows="2" placeholder="粘贴存档码" aria-label="存档码"></textarea>
+        <div class="two"><button id="btnShowCode" type="button" class="btn line">生成存档码</button><button id="btnImportSave" type="button" class="btn line">导入存档码</button></div>
+      </details>
       <button id="btnToggleViewMode" type="button" class="opt"><span>画面</span><em id="viewModeLabel"></em></button>
       <button id="btnToggleTone" type="button" class="opt"><span>氛围强度<small>浓郁模式增强心跳节奏与心理张力反馈</small></span><em id="toneLabel"></em></button>
       <button id="btnToggleImmersive" type="button" class="opt"><span>数值提示<small>关掉后，换时段抉择只显示影响方向，不显示具体数字</small></span><em id="immersiveLabel"></em></button>
@@ -174,8 +182,6 @@
         <p><b>结局</b>　在档案里点“天亮以后”，看此刻你与每个人会走到哪里。看完仍可继续。</p>
         <p><b>同行与约定</b>　点开一位宾客，“同行”里可以邀她跟随、去她的房间或加入第三个人；“约定”里可以立约、下达指令或拉开距离。</p>
       </details>
-      <textarea id="saveCodeInput" rows="2" placeholder="存档码" aria-label="存档码"></textarea>
-      <div class="two"><button id="btnExportSave" type="button" class="btn line">导出存档</button><button id="btnImportSave" type="button" class="btn line">导入存档</button></div>
       <button id="btnRescueSave" type="button" class="opt hidden"><span>找回之前的进度<small>上次读档失败时另存了一份，现在可以读回</small></span><em id="rescueLabel"></em></button>
       <button id="btnRestoreSave" type="button" class="opt hidden"><span>换回上一份进度<small>导入或重新开始之前的存档</small></span></button>
       <div id="loopBox" class="acts hidden"><div><button id="btnLoop" type="button" class="rose hold-btn"><div class="hold-fill"></div><span>长按，带着记忆回到第一晚</span></button><p id="loopNote" class="note"></p></div></div>

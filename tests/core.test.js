@@ -258,3 +258,58 @@ test('数值提示关闭后，事件选项只保留方向，实际文字不变',
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('委托预览不消耗涨幅，按实际额度和剩余时间提示', async () => {
+  const { context, page, errors } = await freshPage();
+  const result = await page.evaluate(() => {
+    const t = window.__test, s = t.st(), c = t.getChar('shen');
+    Object.assign(c, { trust: 30, dependency: 20, alert: 3, gainKey: t.phaseIndex(), gained: { trust: 15, dep: 20 }, zone: 'study' });
+    s.rumor = 2;
+    s.minutes = t.PHASE_LIMIT - 5;
+    const q = { kind: 'coffee', charId: c.id, label: '咖啡', zone: 'kitchen' };
+    const estimate = t.questEstimate(q);
+    s.items.coffee = 1;
+    const ready = t.questEstimate(q);
+    const before = JSON.stringify(c);
+    const preview = t.questRewardText(q);
+    s.immersive = true;
+    const hidden = t.questRewardText(q);
+    const unchanged = before === JSON.stringify(c);
+    s.quest = q;
+    t.checkQuest(q.kind, c.id);
+    return { estimate, ready, preview, hidden, unchanged, after: [c.trust, c.dependency, c.alert, s.rumor] };
+  });
+  assert.equal(result.estimate, '约 20 分钟 · 仅剩 5 分钟');
+  assert.equal(result.ready, '约 10 分钟 · 仅剩 5 分钟');
+  assert.equal(result.preview, '信任+1 · 警觉-3 · 风声-2');
+  assert.equal(result.hidden, '信任↑ · 警觉↓ · 风声↓');
+  assert.equal(result.unchanged, true);
+  assert.deepEqual(result.after, [31, 20, 0, 0]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('从委托栏前往未锁房间并反锁，刷新后只结算一次', async () => {
+  const { context, page, errors } = await freshPage();
+  await page.evaluate(() => {
+    const t = window.__test, s = t.st();
+    s.patrolPaused = true;
+    s.lockedRooms.study = true;
+    t.renderUI();
+  });
+  await page.click('#btnFoldQuest');
+  await page.click('[data-quest="lock"]');
+  assert.match(await page.textContent('#questText'), /约 10 分钟/);
+  await page.click('#btnQuestCheck');
+  assert.equal(await page.textContent('#btnQuestCheck'), '反锁房门 · 5 分钟');
+  await page.click('#btnQuestCheck');
+  await page.reload();
+  const result = await page.evaluate(() => {
+    const t = window.__test, s = t.st();
+    t.checkQuest('lock');
+    return [s.player.zone !== 'study', s.lockedRooms[s.player.zone], s.quest.done, s.questsDone, s.minutes];
+  });
+  assert.deepEqual(result, [true, true, true, 1, 10]);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

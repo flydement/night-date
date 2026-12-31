@@ -8,11 +8,49 @@
         return validShape(p) && !/[<>]/.test(JSON.stringify(p));
       }
 
+      // 临时副本只在本地版本未变化时有效，避免旧标签页遮住更新的存档。
+      function readProgress(key) {
+        let local = null;
+        try { local = localStorage.getItem(key); } catch (e) {}
+        try {
+          const temp = JSON.parse(sessionStorage.getItem(key));
+          if (temp && temp.base === local && typeof temp.raw === 'string') {
+            if (key === STORAGE_KEY) saveFailed = true;
+            return temp.raw;
+          }
+          if (temp) sessionStorage.removeItem(key);
+        } catch (e) {}
+        return local;
+      }
+
+      function writeProgress(key, raw) {
+        try {
+          localStorage.setItem(key, raw);
+          try { sessionStorage.removeItem(key); } catch (e) {}
+          return 'local';
+        } catch (e) {
+          let base = null;
+          try { base = localStorage.getItem(key); } catch (err) {}
+          try {
+            sessionStorage.setItem(key, JSON.stringify({ base, raw }));
+            return 'session';
+          } catch (err) { return 'failed'; }
+        }
+      }
+
+      function setSaveStatus(mode) {
+        saveFailed = mode !== 'local';
+        document.getElementById('saveStatus').textContent = mode === 'local'
+          ? '已保存到本机 · ' + dayLabel() + ' ' + formatClock(state.minutes)
+          : mode === 'session' ? '仅当前标签页临时保存，关闭前请导出存档'
+          : '未保存，请立即导出存档';
+      }
+
       // 本地存档损坏时从头开始，原存档另存一份，不直接覆盖
       function loadState() {
         let raw = null;
         try {
-          raw = localStorage.getItem(STORAGE_KEY);
+          raw = readProgress(STORAGE_KEY);
           if (raw) {
             const p = JSON.parse(raw);
             if (p && p.player && Array.isArray(p.characters) && p.dmThreads) {
@@ -27,16 +65,13 @@
 
       let saveFailed = false, lastSaveWarn = 0;
       function saveState() {
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-          saveFailed = false;
-          return true;
-        } catch (e) {
-          saveFailed = true;
-          const now = Date.now();
-          if (now - lastSaveWarn > 30000) { lastSaveWarn = now; showToast('进度无法写入浏览器存储。请打开菜单，用「导出存档」留一份存档码。', 'danger'); }
-          return false;
+        const mode = writeProgress(STORAGE_KEY, JSON.stringify(state));
+        setSaveStatus(mode);
+        if (saveFailed && Date.now() - lastSaveWarn > 30000) {
+          lastSaveWarn = Date.now();
+          showToast('无法写入本机存储。' + document.getElementById('saveStatus').textContent, 'danger');
         }
+        return !saveFailed;
       }
       function loadAlbum() {
         try {
@@ -202,6 +237,33 @@
         lu: '每晚巡完最后一扇门，我都在门外站一会儿。只有那几分钟不用替谁守着什么。'
       };
 
+      const QUEST_REWARDS = {
+        clue: { trust: 6, dep: 0, alert: -6, rumor: -12, text: '线索对上了，风声也低了些' },
+        coffee: { trust: 10, dep: 4, alert: -8, rumor: -6, text: '她喝到了还热着的咖啡' },
+        visit: { trust: 12, dep: 2, alert: -10, rumor: -6, text: '她把话说完，松了一口气' },
+        lock: { trust: 8, dep: 6, alert: -8, rumor: -6, text: '门锁上以后，她安心了些' }
+      };
+
+      function applyQuestGains(c, reward) {
+        gainTrust(c, reward.trust);
+        gainDep(c, reward.dep);
+        c.alert = Math.max(0, c.alert + reward.alert);
+      }
+
+      // 预览沿用结算逻辑，复制涨幅计数，避免查看列表消耗本时段额度。
+      function questRewardText(q) {
+        const c = getChar(q.charId), reward = QUEST_REWARDS[q.kind];
+        const preview = { ...c, gained: { ...c.gained } };
+        applyQuestGains(preview, reward);
+        const changes = [
+          ['信任', preview.trust - c.trust], ['依赖', preview.dependency - c.dependency],
+          ['警觉', preview.alert - c.alert], ['风声', -Math.min(state.rumor || 0, -reward.rumor)]
+        ];
+        return changes.filter(([, n]) => n).map(([name, n]) =>
+          name + (state.immersive ? (n > 0 ? '↑' : '↓') : (n > 0 ? '+' : '') + n)
+        ).join(' · ') || '计入完成次数';
+      }
+
       function questNeed(c) {
         return (100 - c.trust) * 0.5 + c.alert * 0.4 + (c.craving ? 30 : 0) + openDebts(c.id).length * 15 + (c.neglect || 0) * 10;
       }
@@ -224,8 +286,29 @@
 
       function questZone(q) {
         if (q.kind === 'visit' || (q.kind === 'coffee' && state.items.coffee)) return getChar(q.charId).zone;
-        if (q.kind === 'lock' && ROOMS[state.player.zone].lockable) return state.player.zone;
+        if (q.kind === 'lock') {
+          if (ROOMS[state.player.zone].lockable) return state.player.zone;
+          if (state.lockedRooms[q.zone || 'study']) {
+            const free = Object.values(ROOMS).find(r => r.lockable && !r.isPersonal && !state.lockedRooms[r.id]);
+            if (free) return free.id;
+          }
+          return q.zone || 'study';
+        }
         return q.zone;
+      }
+
+      function questEstimate(q) {
+        const zone = questZone(q);
+        let minutes = state.player.zone === zone ? 0 : 5;
+        if (q.kind === 'coffee' && !state.items.coffee) {
+          const c = getChar(q.charId);
+          minutes += 5;
+          if (!c.following && c.zone !== zone) minutes += 5;
+        }
+        if (q.kind === 'lock' && state.lockedRooms[zone]) minutes += 5;
+        minutes += q.kind === 'clue' ? 15 : q.kind === 'visit' ? 10 : 5;
+        const left = Math.max(0, PHASE_LIMIT - state.minutes);
+        return '约 ' + minutes + ' 分钟' + (minutes > left ? ' · 仅剩 ' + left + ' 分钟' : '');
       }
 
       // 首页的两个折叠入口，同时只展开一个
@@ -255,7 +338,11 @@
             button.type = 'button';
             button.dataset.quest = task.kind;
             button.className = 'opt';
-            button.innerHTML = '<span>' + task.label + '<small>' + getChar(task.charId).name + '的委托</small></span><em>接下</em>';
+            const title = button.appendChild(document.createElement('span'));
+            title.textContent = task.label;
+            title.appendChild(document.createElement('small')).textContent = getChar(task.charId).name + ' · ' + questEstimate(task);
+            title.appendChild(document.createElement('small')).textContent = questRewardText(task);
+            button.appendChild(document.createElement('em')).textContent = '接下';
             button.onclick = () => {
               if (state.quest || busy() || outOfTime()) return;
               state.quest = task;
@@ -277,8 +364,9 @@
           deliver ? '咖啡已备好，面对面递给' + c.name :
           q.kind === 'coffee' ? '在餐厨点「现磨咖啡」' :
           q.kind === 'lock' ? '找一间能反锁的屋子，把门锁上' : '调查' + ROOMS[zone].name + '证物';
-        text.textContent = q.done ? (q.kind === 'visit' ? '“' + CONFIDENCES[c.id] + '”' : q.label + ' · 下个时段可再接取') : hint + (here ? ' · 已到达' : '');
+        text.textContent = q.done ? (q.kind === 'visit' ? '“' + CONFIDENCES[c.id] + '”' : q.label + ' · 下个时段可再接取') : hint + ' · ' + questEstimate(q);
         const local = {
+          lock: state.lockedRooms[zone] ? '先解锁 · 5 分钟' : '反锁房门 · 5 分钟',
           clue: '搜查证物 · 15 分钟',
           visit: '坐下来听她说 · 10 分钟',
           coffee: deliver ? '递上咖啡 · 5 分钟' : '现磨咖啡 · 5 分钟'
@@ -298,20 +386,16 @@
         q.done = true;
         state.questsDone = (state.questsDone || 0) + 1;
         const c = getChar(q.charId);
-        const reward = {
-          clue: { trust: 6, dep: 0, alert: -6, rumor: -12, text: '线索对上了，风声也低了些' },
-          coffee: { trust: 10, dep: 4, alert: -8, rumor: -6, text: '她喝到了还热着的咖啡' },
-          visit: { trust: 12, dep: 2, alert: -10, rumor: -6, text: '她把话说完，松了一口气' },
-          lock: { trust: 8, dep: 6, alert: -8, rumor: -6, text: '门锁上以后，她安心了些' }
-        }[q.kind];
+        const reward = QUEST_REWARDS[kind];
+        const result = questRewardText(q);
         if (c) {
-          gainTrust(c, reward.trust); gainDep(c, reward.dep); c.alert = Math.max(0, c.alert + reward.alert);
+          applyQuestGains(c, reward);
           addMemory(c.id, '替她完成了「' + q.label + '」');
           pushIncomingDm(c.id, '谢谢你记得这件事。今晚有你在，我安心多了。');
         }
         bumpRumor(reward.rumor);
-        addLog('【委托完成】完成了「' + q.label + '」：' + reward.text + '。', 'info');
-        showToast('委托完成！风声 ' + reward.rumor, 'info');
+        addLog('【委托完成】完成了「' + q.label + '」：' + reward.text + '。' + result, 'info');
+        showToast('委托完成 · ' + result, 'info');
         evaluateBadges();
       }
       function pairKey(a, b) { return [a, b].sort().join('+'); }

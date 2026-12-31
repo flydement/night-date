@@ -404,6 +404,7 @@
         if (!q || q.done || busy()) return;
         const zone = questZone(q);
         if (zone !== state.player.zone) return movePlayerTo(zone);
+        if (q.kind === 'lock') return toggleDoorLock();
         if (q.kind === 'clue') return searchCurrentRoom();
         if (q.kind === 'coffee' && !state.items.coffee) return handleHotspotSpecial('brew_coffee');
         if (q.kind !== 'visit' && q.kind !== 'coffee') return;
@@ -448,7 +449,7 @@
         playTone('ok'); showToast('已顺手反锁' + ROOMS[z].name + '房门', 'info');
         saveState(); renderUI();
       });
-      document.getElementById('btnToggleDoorLock').addEventListener('click', () => {
+      function toggleDoorLock() {
         const z = state.player.zone;
         if (!ROOMS[z].lockable) return;
         if (!advanceMinutes(5)) return;
@@ -456,7 +457,8 @@
         addLog(ROOMS[z].name + (state.lockedRooms[z] ? '已反锁，可阻挡常规巡逻推门。' : '已解除反锁。'), 'info');
         if (state.lockedRooms[z]) checkQuest('lock');
         playTone('ok'); saveState(); renderUI();
-      });
+      }
+      document.getElementById('btnToggleDoorLock').addEventListener('click', toggleDoorLock);
       document.getElementById('btnFoldRooms').addEventListener('click', () => toggleFold('rooms'));
       document.getElementById('btnFoldQuest').addEventListener('click', () => toggleFold('quest'));
       document.getElementById('btnListenStep').addEventListener('click', () => {
@@ -501,27 +503,59 @@
       }));
       document.querySelectorAll('.log-filter-btn').forEach(b => b.addEventListener('click', () => { state.logFilter = b.dataset.logFilter; logsList.scrollTop = 0; saveState(); renderLogs(); }));
 
+      document.getElementById('btnSaveNow').addEventListener('click', () => {
+        saveState();
+        renderUI();
+        showToast(document.getElementById('saveStatus').textContent, saveFailed ? 'warn' : 'info');
+      });
+
+      function saveCode() { return btoa(unescape(encodeURIComponent(JSON.stringify(state)))); }
+      document.getElementById('btnShowCode').addEventListener('click', () => {
+        const input = document.getElementById('saveCodeInput');
+        input.value = saveCode();
+        input.select();
+      });
       document.getElementById('btnExportSave').addEventListener('click', () => {
-        const enc = btoa(unescape(encodeURIComponent(JSON.stringify(state))));
-        const inp = document.getElementById('saveCodeInput');
-        inp.value = enc; inp.select();
-        try {
-          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(enc).catch(() => document.execCommand('copy'));
-          else document.execCommand('copy');
-          showToast('存档码已复制', 'info');
-        } catch (e) { showToast('存档码已生成', 'info'); }
+        const link = document.createElement('a');
+        const stamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
+        link.download = 'night-date-' + stamp + '.txt';
+        link.href = URL.createObjectURL(new Blob([saveCode()], { type: 'text/plain' }));
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+        showToast('已请求下载，请检查下载列表。若未下载，可展开「使用存档码」。', 'info');
       });
 
       // 导入与重新开始都会先留一份旧进度，可以换回来
       const BACKUP_KEY = STORAGE_KEY + '_prev';
-      function readBackup() { try { return localStorage.getItem(BACKUP_KEY); } catch (e) { return null; } }
+      function readBackup() { return readProgress(BACKUP_KEY); }
       function showBackup() { document.getElementById('btnRestoreSave').classList.toggle('hidden', !readBackup()); }
-      function keepBackup() { try { localStorage.setItem(BACKUP_KEY, JSON.stringify(state)); showBackup(); return true; } catch (e) { showBackup(); showToast('旧进度留底失败：浏览器存储不可用或已满。', 'warn'); return false; } }
+      function keepBackup() {
+        const mode = writeProgress(BACKUP_KEY, JSON.stringify(state));
+        showBackup();
+        if (mode === 'session') showToast('上一份进度仅保留在当前标签页，请及时导出。', 'warn');
+        if (mode === 'failed') showToast('无法备份当前进度，请先导出存档。', 'warn');
+        return mode !== 'failed';
+      }
+
+      function replaceProgress(next, message, restoreRaw = null) {
+        if (!keepBackup() && !window.confirm('当前进度无法备份。继续将替换当前进度，确定继续吗？')) return false;
+        state = next;
+        const saved = saveState();
+        // 换回旧档时，若本机写入失败，保留原来的持久备份。
+        if (!saved && restoreRaw) writeProgress(BACKUP_KEY, restoreRaw);
+        renderUI();
+        closeSheet('sheetSave');
+        showToast(saved ? message + dayLabel() + '的进度' : document.getElementById('saveStatus').textContent, saved ? 'info' : 'warn');
+        return saved;
+      }
       document.getElementById('btnRestoreSave').addEventListener('click', () => {
         try {
-          const old = normalizeState(JSON.parse(readBackup()));
+          const raw = readBackup();
+          const old = normalizeState(JSON.parse(raw));
           if (!validSave(old)) throw new Error('bad');
-          keepBackup(); state = old; saveState(); renderUI(); closeSheet('sheetSave'); showToast('已换回' + dayLabel() + '的进度', 'info');
+          replaceProgress(old, '已换回', raw);
         } catch (e) { showToast('旧进度无法读取', 'danger'); }
       });
       showBackup();
@@ -547,25 +581,34 @@
       document.getElementById('btnRescueSave').addEventListener('click', () => {
         const found = rescuable();
         if (!found) { showRescue(); showToast('那份进度已经读不回来了', 'danger'); return; }
-        keepBackup(); state = found; saveState();
+        if (!replaceProgress(found, '已找回')) return;
         try { localStorage.removeItem(BAD_KEY); } catch (e) {}
-        showRescue(); renderUI(); closeSheet('sheetSave');
-        showToast('已找回' + dayLabel() + '的进度；刚才的进度留在「换回上一份进度」里', 'info');
+        showRescue();
       });
       if (showRescue()) setTimeout(() => showToast('之前的进度可以找回：打开菜单，点「找回之前的进度」', 'warn'), 1200);
 
-      document.getElementById('btnImportSave').addEventListener('click', () => {
-        const raw = document.getElementById('saveCodeInput').value.trim();
+      function importSave(raw) {
         if (!raw) { showToast('请先粘贴存档码', 'warn'); return; }
         try {
           const dec = JSON.parse(decodeURIComponent(escape(atob(raw))));
           if (!dec || !dec.player || !Array.isArray(dec.characters) || !dec.dmThreads) throw new Error('bad');
           const next = normalizeState(dec);
           if (!validSave(next)) throw new Error('bad');
-          keepBackup(); state = next; saveState(); renderUI(); closeSheet('sheetSave'); showToast('导入成功', 'info');
+          replaceProgress(next, '已导入');
         } catch (e) { showToast('存档码无效', 'danger'); }
+      }
+      document.getElementById('btnImportSave').addEventListener('click', () => {
+        importSave(document.getElementById('saveCodeInput').value.trim());
       });
-
+      const saveFile = document.getElementById('saveFile');
+      document.getElementById('btnImportFile').addEventListener('click', () => saveFile.click());
+      saveFile.addEventListener('change', async () => {
+        const file = saveFile.files[0];
+        if (!file) return;
+        saveFile.value = '';
+        try { importSave((await file.text()).trim()); }
+        catch (e) { showToast('文件读取失败，请选择导出的存档文件', 'danger'); }
+      });
 
       document.getElementById('chanceBar').addEventListener('click', openChance);
       // 左右滑动切换底部页面：只在页面内容区、没有弹层、没有横向滚动时生效
@@ -593,5 +636,6 @@
       bindHoldButton(document.getElementById('btnLoopEnd'), startLoop);
       bindHoldButton(document.getElementById('btnLoop'), startLoop);
       bindHoldButton(document.getElementById('btnResetGame'), () => {
-        keepBackup(); state = createInitialState(); saveState(); renderUI(); closeSheet('sheetSave'); showToast('已重置到第 1 晚 21:00', 'info'); startOpening();
+        if (!keepBackup()) return;
+        state = createInitialState(); saveState(); renderUI(); closeSheet('sheetSave'); showToast('已重置到第 1 晚 21:00', 'info'); startOpening();
       });
