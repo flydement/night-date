@@ -336,7 +336,7 @@
         state.afterglow = [];
         settleAlert();
         const endedPhase = phaseIndex();
-        state.phase = nextPhase; state.night = nextNight; state.minutes = 0; state.modifierId = nextMod.id;
+        state.phase = nextPhase; state.night = nextNight; state.minutes = 0; state.patrolDebt = 0; state.modifierId = nextMod.id;
         state.lockedRooms = { study: false, basement: false, balcony: false };
         if (nextPhase === 'day') {
           state.characters.filter(c => c.restrained).forEach(c => {

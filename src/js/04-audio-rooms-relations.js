@@ -571,9 +571,15 @@
         wen: ['“你看起来在等人。”', '“不用起身，我自己找地方坐。”'],
         lu: ['“例行看看。……好吧，也不全是例行。”', '“门没锁。下次记得。”']
       };
+      // 走动只跟着游戏时间走：每次推进时间会累积「走动额度」，真实时间流逝不会让她们自己换房间。
+      // 额度在没有弹层、没有受惊时才结算，结算后清零；每人一次结算最多走一步。
+      const PATROL_PER_MINUTE = 0.6, PATROL_DEBT_MAX = 40;
       function stepNpcPatrol(dt) {
         tickScare(dt);
         if (state.patrolPaused || anyLayer() || (state.negotiation && state.negotiation.scare)) return;
+        dt = state.patrolDebt || 0;
+        if (dt <= 0) return;
+        state.patrolDebt = 0;
         // 人多时各自走动更慢，谈话期间更慢，免得房间里总有人进出
         const speedMult = getMod().patrolSpeed * Math.min(1, 4 / state.characters.length) * (busy() ? 0.35 : 1);
         const zoneIds = PUBLIC_ROOM_IDS;

@@ -345,6 +345,7 @@
         p.immersive = !!p.immersive;
         p.plot = p.plot && typeof p.plot === 'object' && !Array.isArray(p.plot) ? p.plot : {};
         p.tipsSeen = p.tipsSeen && typeof p.tipsSeen === 'object' && !Array.isArray(p.tipsSeen) ? p.tipsSeen : {};
+        p.patrolDebt = Number.isFinite(p.patrolDebt) ? Math.max(0, Math.min(40, p.patrolDebt)) : 0;
         p.personalSeen = p.personalSeen && typeof p.personalSeen === 'object' && !Array.isArray(p.personalSeen) ? p.personalSeen : {};
         p.duoSeen = p.duoSeen && typeof p.duoSeen === 'object' && !Array.isArray(p.duoSeen) ? p.duoSeen : {};
         p.chance = p.chance && ROOM_CHANCES[p.chance.zone] && (!p.chance.personal || PERSONAL_SCENES[p.chance.charId]) && (!p.chance.duo || (Array.isArray(p.chance.duo) && p.chance.duo.length === 2 && DUO_SCENES[pairKey(p.chance.duo[0], p.chance.duo[1])])) ? p.chance : null;
