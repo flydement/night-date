@@ -92,6 +92,7 @@ src/
   index.html    页面骨架，@@css@@ 与 @@js@@ 处填入样式和脚本
   style.css     全部样式
   js/           按文件名顺序拼接，合起来是同一个函数体，共享作用域，单个文件不能独立运行
+                最后一个文件 99-boot.js 负责读档和开场；其余文件只做声明与事件绑定，加载时不能读 state
   assets/       场景图（scenes/）与立绘（chars/），脚本里写作 "@@asset:scenes/living.jpg@@"
 build.js        拼回单文件
 ```
@@ -109,7 +110,7 @@ node build.js --check   # 检查 index.html 是否与 src/ 一致，CI 也会跑
 
 所有 `src/js` 文件共享同一个作用域，单个文件看不出拼写错误。`node tools/lint.js` 会把拼接后的脚本交给 ESLint，检查未定义变量、重复定义等明显错误（需要全局安装 ESLint，或设置环境变量 `ESLINT`）。CI 也会运行。
 
-`node tools/check-load-order.js` 检查读档路径：游戏在 `02-events-and-state.js` 里读档，此时后面文件里的常量还不能用，读档代码一碰就会出错，存档会被当成坏档、进度被重置。脚本从 `loadState()` 出发找出所有会被调用的函数，报告它们用到的、声明在后面的常量。CI 也会运行。
+`node tools/check-tdz.js` 检查加载顺序：用 ESLint 自带的解析器读入拼接后的脚本，从每条顶层语句出发，沿着加载时就会执行的代码（含它调用的函数、传给 `forEach` 等立即执行的回调），报告读到的、在后面才声明的顶层常量，以及在启动之前读 `state` 的代码。事件监听和定时器回调在脚本跑完后才执行，不算。CI 也会运行。
 
 ### 浏览器测试
 
@@ -121,7 +122,7 @@ npx playwright install chromium
 node --test --test-concurrency=1 tests/*.test.js
 ```
 
-CI 会在每次推送时安装 Chromium 并运行同一套测试。测试会在 `index.html` 的临时副本里注入内部接口，不修改游戏本身。
+CI 会在每次推送时安装 Chromium 并运行同一套测试。测试会在 `index.html` 的临时副本里注入 `window.__test`：自动列出 `src/js` 里所有顶层函数和常量（`st()` 取当前 `state`），加功能时不用手动登记；不修改游戏本身。
 
 ### 平衡模拟
 

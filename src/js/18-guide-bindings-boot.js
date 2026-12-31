@@ -78,6 +78,93 @@
       }
       logSearch.oninput = () => { logsList.scrollTop = 0; renderLogs(); };
 
+      const $id = id => document.getElementById(id);
+      const activeLeverages = () => state.records.filter(x => x.type === 'leverage' && !x.resolved);
+      // 关系页：关系图、把柄、人物档案。只在关系页可见时调用
+      function renderNetworkTab() {
+        const $ = $id, activeLevs = activeLeverages(), kept = loadKeep();
+        renderNetworkSvg();
+
+        const shownLevs = state.levFilter === 'mine' ? activeLevs.filter(x => x.holderId === 'player') : activeLevs;
+        const levList = $('leverageActionList');
+        levList.innerHTML = shownLevs.length ? '' : '<p class="empty">' + (state.levFilter === 'mine' ? '你手里目前没有把柄。' : '还没有人的把柄。') + '</p>';
+        shownLevs.forEach(rec => {
+          const row = document.createElement('div');
+          row.className = 'item';
+          const hidNote = rec.hiddenIn && ROOMS[rec.hiddenIn] ? '（藏于' + ROOMS[rec.hiddenIn].name + '）' : '';
+          row.innerHTML = '<div><p>' + rec.summary.replace(/^[^：]{2,6}：/, '') + (hidNote ? '<span class="brass">' + hidNote + '</span>' : '') + '</p></div>';
+          if (rec.holderId === 'player' && !rec.hiddenIn) {
+            if (levHandoverId === rec.id) {
+              const pick = document.createElement('div');
+              pick.className = 'pair'; pick.style.flexWrap = 'wrap'; pick.style.gap = '10px 14px';
+              state.characters.filter(c => c.id !== rec.targetId).forEach(c => {
+                const b = document.createElement('button');
+                b.type = 'button'; b.textContent = '交给' + c.name;
+                b.addEventListener('click', () => handoverLeverage(rec.id, c.id));
+                pick.appendChild(b);
+              });
+              const cancel = document.createElement('button');
+              cancel.type = 'button'; cancel.className = 'soft'; cancel.textContent = '取消';
+              cancel.addEventListener('click', () => { levHandoverId = null; renderUI(); });
+              pick.appendChild(cancel);
+              row.firstChild.appendChild(pick);
+            } else {
+              const pair = document.createElement('div');
+              pair.className = 'pair';
+              [['归还换信任', '', () => tradeLeverage(rec.id)], ['转交', '', () => { levHandoverId = rec.id; renderUI(); }], ['公开', 'rose', () => leakLeverage(rec.id)]].forEach(([t, cls, fn]) => {
+                const b = document.createElement('button');
+                b.type = 'button'; b.className = cls; b.textContent = t;
+                b.addEventListener('click', fn);
+                pair.appendChild(b);
+              });
+              row.firstChild.appendChild(pair);
+            }
+          }
+          levList.appendChild(row);
+        });
+
+        setHTML($('charDossierList'), state.characters.map(c => {
+          const pr = CHAR_PRIVATE_ROOMS[c.id];
+          const mems = (state.memories && state.memories[c.id]) || [];
+          const memHtml = mems.length ? '<p class="note" style="margin-top:4px">' + mems.slice(0, 2).map(m => '· ' + m).join('<br>') + '</p>' : '';
+          const fresh = freshBoost(c) > 1 ? ' <span class="brass">初来乍到</span>' : '';
+          return '<div class="item" style="align-items:flex-start"><button type="button" class="face" data-portrait="' + c.id + '" aria-label="查看' + c.name + '立绘"><img class="face" src="' + ASSETS.chars[c.id] + '" alt="" /></button><div><h3>' + c.name + '<small>' + c.role + ' · ' +
+          (c.evolvedTrait ? c.trait + ' → ' + c.evolvedTrait : c.trait) + (pr ? ' · ' + pr.name : '') + fresh + '</small></h3><p>' + c.bio + '</p>' + memHtml + statsHtml(c) + '<p class="note fate-hint" style="margin-top:4px">天亮以前 · ' + fateHint(c) + '</p>' + (bondTier(c.id) ? '<p class="note" style="margin-top:4px">亲近 ' + bondOf(c.id).n + ' 次 · ' + BOND_NAMES[bondTier(c.id)] + '</p>' : '') + (storyOf(c).step ? '<button type="button" class="reread" data-reread="' + c.id + '">' + storyHint(c) + ' · 重读</button>' : '<p class="note" style="margin-top:4px">' + storyHint(c) + '</p>') + '<button type="button" class="reread" data-keep="' + c.id + '">回忆 ' + keepCount(c.id, kept) + ' / ' + KEEP.length + '</button></div></div>';
+        }).join(''));
+      }
+
+      // 档案页：路线、调查、证物、图鉴、徽章、经过、跨晚记录。只在档案页可见时调用
+      function renderArchiveTab() {
+        const $ = $id, activeLevs = activeLeverages(), kept = loadKeep();
+        const route = computeRouteEval();
+        $('routeBadge').textContent = route.title;
+        $('routeDesc').textContent = route.desc;
+        $('archiveStats').textContent = '风声 ' + (state.rumor || 0) + ' · 证物 ' + state.discoveredClues.length + '/' + Object.keys(ROOM_CLUES).length + ' · 越界与债务 ' + state.records.filter(x => x.type === 'transgression' || (x.type === 'debt' && !x.resolved)).length + ' · 把柄 ' + activeLevs.length;
+        setHTML($('cluesFoundList'), state.discoveredClues.map(cid => {
+          const c = Object.values(ROOM_CLUES).find(x => x.id === cid);
+          return c ? '<div class="item"><div><h3>' + c.title + '</h3><p>' + c.desc + '</p><p class="note">' + c.effectText + '</p></div></div>' : '';
+        }).join('') || '<p class="empty">还没有找到证物。</p>');
+
+        renderCodex();
+        const alb = loadAlbum();
+        const badgeNames = BADGES.filter(b => (alb.badges || []).includes(b.id)).map(b => b.label);
+        setHTML($('albumView'), '<div class="album-box">' +
+          '<div class="album-card"><b>证物收集</b><strong>' + alb.clues.length + ' / ' + Object.keys(ROOM_CLUES).length + '</strong></div>' +
+          '<div class="album-card"><b>夜末事件</b><strong>' + alb.events.length + ' / ' + NIGHT_EVENTS.length + '</strong></div>' +
+          '<div class="album-card"><b>成就徽章</b><strong>' + badgeNames.length + ' / ' + BADGES.length + '</strong></div>' +
+          '<div class="album-card"><b>她们的心事</b><strong>' + (alb.stories || []).length + ' / 24</strong></div>' +
+          '<div class="album-card"><b>回忆</b><strong>' + Object.keys(ASSETS.chars).reduce((s, id) => s + keepCount(id, kept), 0) + ' / 96</strong></div>' +
+          '<div class="album-card"><b>终局路线</b><strong>' + alb.endings.length + ' 项</strong></div>' +
+          '<div class="album-card full"><b>已解锁徽章</b><span>' + (badgeNames.length ? badgeNames.join(' · ') : '尚未解锁') + '</span></div>' +
+          '<div class="album-card full"><b>过场剪影 · ' + alb.moments.length + ' 幕</b><span>' + (alb.moments.length ? alb.moments.join('、') : '尚未解锁') + '</span></div>' +
+          (alb.endings.length ? '<div class="album-card full"><b>已达成终局</b><span>' + alb.endings.join('、') + '</span></div>' : '') +
+          '</div>');
+
+        renderLogs();
+        const typeLabels = { intimacy: '往来', share: '分享', order: '指令', debt: '债务', restraint: '限制', witness: '目击', transgression: '越界', leverage: '把柄' };
+        setHTML($('recordsList'), state.records.map(x => '<div class="log"><small>第' + x.night + '晚 · ' + (typeLabels[x.type] || x.type) + (x.resolved ? ' · 已结' : '') + '</small>' + x.summary + '</div>').join(''));
+      }
+
       let renderedGame;
       let renderedTab;
       const tabOffsets = new Map();
@@ -265,91 +352,10 @@
         });
 
         $('loopBox').classList.toggle('hidden', !state.dawnEnded); if (state.dawnEnded) $('loopNote').textContent = loopHint();
-        const activeLevs = state.records.filter(x => x.type === 'leverage' && !x.resolved);
-        const kept = state.activeTab === 'network' || state.activeTab === 'archive' ? loadKeep() : null;
         // 关系与档案只在可见时重建：其余时候只更新标签上的提示，省下手机上的重绘
-        if (state.activeTab === 'network') {
-        renderNetworkSvg();
-
-        const shownLevs = state.levFilter === 'mine' ? activeLevs.filter(x => x.holderId === 'player') : activeLevs;
-        const levList = $('leverageActionList');
-        levList.innerHTML = shownLevs.length ? '' : '<p class="empty">' + (state.levFilter === 'mine' ? '你手里目前没有把柄。' : '还没有人的把柄。') + '</p>';
-        shownLevs.forEach(rec => {
-          const row = document.createElement('div');
-          row.className = 'item';
-          const hidNote = rec.hiddenIn && ROOMS[rec.hiddenIn] ? '（藏于' + ROOMS[rec.hiddenIn].name + '）' : '';
-          row.innerHTML = '<div><p>' + rec.summary.replace(/^[^：]{2,6}：/, '') + (hidNote ? '<span class="brass">' + hidNote + '</span>' : '') + '</p></div>';
-          if (rec.holderId === 'player' && !rec.hiddenIn) {
-            if (levHandoverId === rec.id) {
-              const pick = document.createElement('div');
-              pick.className = 'pair'; pick.style.flexWrap = 'wrap'; pick.style.gap = '10px 14px';
-              state.characters.filter(c => c.id !== rec.targetId).forEach(c => {
-                const b = document.createElement('button');
-                b.type = 'button'; b.textContent = '交给' + c.name;
-                b.addEventListener('click', () => handoverLeverage(rec.id, c.id));
-                pick.appendChild(b);
-              });
-              const cancel = document.createElement('button');
-              cancel.type = 'button'; cancel.className = 'soft'; cancel.textContent = '取消';
-              cancel.addEventListener('click', () => { levHandoverId = null; renderUI(); });
-              pick.appendChild(cancel);
-              row.firstChild.appendChild(pick);
-            } else {
-              const pair = document.createElement('div');
-              pair.className = 'pair';
-              [['归还换信任', '', () => tradeLeverage(rec.id)], ['转交', '', () => { levHandoverId = rec.id; renderUI(); }], ['公开', 'rose', () => leakLeverage(rec.id)]].forEach(([t, cls, fn]) => {
-                const b = document.createElement('button');
-                b.type = 'button'; b.className = cls; b.textContent = t;
-                b.addEventListener('click', fn);
-                pair.appendChild(b);
-              });
-              row.firstChild.appendChild(pair);
-            }
-          }
-          levList.appendChild(row);
-        });
-
-        setHTML($('charDossierList'), state.characters.map(c => {
-          const pr = CHAR_PRIVATE_ROOMS[c.id];
-          const mems = (state.memories && state.memories[c.id]) || [];
-          const memHtml = mems.length ? '<p class="note" style="margin-top:4px">' + mems.slice(0, 2).map(m => '· ' + m).join('<br>') + '</p>' : '';
-          const fresh = freshBoost(c) > 1 ? ' <span class="brass">初来乍到</span>' : '';
-          return '<div class="item" style="align-items:flex-start"><button type="button" class="face" data-portrait="' + c.id + '" aria-label="查看' + c.name + '立绘"><img class="face" src="' + ASSETS.chars[c.id] + '" alt="" /></button><div><h3>' + c.name + '<small>' + c.role + ' · ' +
-          (c.evolvedTrait ? c.trait + ' → ' + c.evolvedTrait : c.trait) + (pr ? ' · ' + pr.name : '') + fresh + '</small></h3><p>' + c.bio + '</p>' + memHtml + statsHtml(c) + '<p class="note fate-hint" style="margin-top:4px">天亮以前 · ' + fateHint(c) + '</p>' + (bondTier(c.id) ? '<p class="note" style="margin-top:4px">亲近 ' + bondOf(c.id).n + ' 次 · ' + BOND_NAMES[bondTier(c.id)] + '</p>' : '') + (storyOf(c).step ? '<button type="button" class="reread" data-reread="' + c.id + '">' + storyHint(c) + ' · 重读</button>' : '<p class="note" style="margin-top:4px">' + storyHint(c) + '</p>') + '<button type="button" class="reread" data-keep="' + c.id + '">回忆 ' + keepCount(c.id, kept) + ' / ' + KEEP.length + '</button></div></div>';
-        }).join(''));
-
-        }
+        if (state.activeTab === 'network') renderNetworkTab();
         renderCases();
-        if (state.activeTab === 'archive') {
-        const route = computeRouteEval();
-        $('routeBadge').textContent = route.title;
-        $('routeDesc').textContent = route.desc;
-        $('archiveStats').textContent = '风声 ' + (state.rumor || 0) + ' · 证物 ' + state.discoveredClues.length + '/' + Object.keys(ROOM_CLUES).length + ' · 越界与债务 ' + state.records.filter(x => x.type === 'transgression' || (x.type === 'debt' && !x.resolved)).length + ' · 把柄 ' + activeLevs.length;
-        setHTML($('cluesFoundList'), state.discoveredClues.map(cid => {
-          const c = Object.values(ROOM_CLUES).find(x => x.id === cid);
-          return c ? '<div class="item"><div><h3>' + c.title + '</h3><p>' + c.desc + '</p><p class="note">' + c.effectText + '</p></div></div>' : '';
-        }).join('') || '<p class="empty">还没有找到证物。</p>');
-
-        renderCodex();
-        const alb = loadAlbum();
-        const badgeNames = BADGES.filter(b => (alb.badges || []).includes(b.id)).map(b => b.label);
-        setHTML($('albumView'), '<div class="album-box">' +
-          '<div class="album-card"><b>证物收集</b><strong>' + alb.clues.length + ' / ' + Object.keys(ROOM_CLUES).length + '</strong></div>' +
-          '<div class="album-card"><b>夜末事件</b><strong>' + alb.events.length + ' / ' + NIGHT_EVENTS.length + '</strong></div>' +
-          '<div class="album-card"><b>成就徽章</b><strong>' + badgeNames.length + ' / ' + BADGES.length + '</strong></div>' +
-          '<div class="album-card"><b>她们的心事</b><strong>' + (alb.stories || []).length + ' / 24</strong></div>' +
-          '<div class="album-card"><b>回忆</b><strong>' + Object.keys(ASSETS.chars).reduce((s, id) => s + keepCount(id, kept), 0) + ' / 96</strong></div>' +
-          '<div class="album-card"><b>终局路线</b><strong>' + alb.endings.length + ' 项</strong></div>' +
-          '<div class="album-card full"><b>已解锁徽章</b><span>' + (badgeNames.length ? badgeNames.join(' · ') : '尚未解锁') + '</span></div>' +
-          '<div class="album-card full"><b>过场剪影 · ' + alb.moments.length + ' 幕</b><span>' + (alb.moments.length ? alb.moments.join('、') : '尚未解锁') + '</span></div>' +
-          (alb.endings.length ? '<div class="album-card full"><b>已达成终局</b><span>' + alb.endings.join('、') + '</span></div>' : '') +
-          '</div>');
-
-        renderLogs();
-        const typeLabels = { intimacy: '往来', share: '分享', order: '指令', debt: '债务', restraint: '限制', witness: '目击', transgression: '越界', leverage: '把柄' };
-        setHTML($('recordsList'), state.records.map(x => '<div class="log"><small>第' + x.night + '晚 · ' + (typeLabels[x.type] || x.type) + (x.resolved ? ' · 已结' : '') + '</small>' + x.summary + '</div>').join(''));
-
-        }
+        if (state.activeTab === 'archive') renderArchiveTab();
 
         rememberReadingPosition();
         [['tabScene', 'scene'], ['tabMessages', 'messages'], ['tabNetwork', 'network'], ['tabArchive', 'archive']].forEach(([id, k]) => $(id).classList.toggle('hidden', state.activeTab !== k));
@@ -588,18 +594,4 @@
       bindHoldButton(document.getElementById('btnLoop'), startLoop);
       bindHoldButton(document.getElementById('btnResetGame'), () => {
         keepBackup(); state = createInitialState(); saveState(); renderUI(); closeSheet('sheetSave'); showToast('已重置到第 1 晚 21:00', 'info'); startOpening();
-      });
-
-      let ageOk = false;
-      try { ageOk = localStorage.getItem(AGE_KEY) === '1'; } catch (e) {}
-      document.getElementById('ageGateImg').src = ASSETS.scenes.living;
-      requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById('appShell').classList.add('ready')));
-      if (!ageOk) document.getElementById('ageGateModal').classList.remove('hidden');
-      else { startOpening(); startArrival(); }
-      document.getElementById('btnConfirmAge').addEventListener('click', () => {
-        try { localStorage.setItem(AGE_KEY, '1'); } catch (e) {}
-        document.getElementById('ageGateModal').classList.add('hidden');
-        initAmbientRain();
-        playTone('ok');
-        startOpening();
       });

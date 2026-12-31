@@ -288,7 +288,8 @@
         };
       }
 
-      let state = loadState();
+      // 读档在 99-boot.js 里进行：那时所有文件的常量都已声明，读档代码可以放心使用任何内容表
+      let state = null;
       let audioCtx = null;
       let rainGainNode = null;
       let rainFilterNode = null;

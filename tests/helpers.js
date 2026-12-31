@@ -10,27 +10,17 @@ const source = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const marker = '    })();\n  </script>';
 if (!source.includes(marker)) throw new Error('无法在 index.html 中注入测试接口');
 const testFile = path.join(tmpDir, 'index.html');
-fs.writeFileSync(testFile, source.replace(marker, `      window.__test = {
-        st: () => state,
-        GUESTS, ARRIVAL, CASES, ENDINGS, TOGETHER, ROOM_HOTSPOTS,
-        saveState, keepBackup, renderUI, openActionSheet, openSheet, closeSheet,
-        arriveGuests, startArrival, deferArrival, skipArrival, skipOpening,
-        gainTrust, gainDep, tradeLeverage, handoverLeverage, leakLeverage,
-        envyCoax, raiseEnvy, settleEnvy, fateOf, showFate, computeRouteEval,
-        storyReady, storyOf, phaseIndex, openNightReport, confirmNightNext,
-        doTogether, questOptions, questNeed, checkQuest, eventChoiceText,
-        bindHoldButton, advanceMinutes,
-        ROOM_CHANCES, CHAR_STYLE, ROOM_FX, CHAPTERS, rollRoomChance, liveChance, openChance, chooseChance, chooseChanceSolo, startChapter, plotEpilogue, movePlayerTo, ROOMS,
-        DUO_SCENES, chooseDuo, pickDuo, duoScene, pairScore, pairKey,
-        PERSONAL_SCENES, pickPersonal, choosePersonal, CHAPTER_RECALL, HAUNTS,
-        GIFT_ITEMS, GIFT_PREF, GIFT_LINE, giveGift, canGift, giftKind, giftHint,
-        MORE_ACTS, PACES, TOYS, MORE_PREF, PACE_PREF, TOY_PREF, SOFT_PREF, SOFT_REACT, moreReact, resolveAsk, prefKind, actLabel, startNegotiation, softFit, softShift, applySceneBias,
-        renderCodex, codexProgress, loadAlbum, markAlbum, seenFates, markFate, NIGHT_EVENTS,
-        TIPS, GUIDE, renderGuide, markTip, setHTML, ROOM_CLUES,
-        warmUp, canWarm, openPrivateTalk, privateTalkOffer, openStory, stepNpcPatrol, playNegMove, willing, MORE_PREF,
-        PERSONAL_SCENES_2, personalStage, choosePersonal2, giftMemory, normalizeState, validShape
-      };
-${marker}`));
+// 测试接口自动生成：把 src/js 里所有顶层函数和常量挂到 window.__test 上，加功能时不用再手动登记。
+// 注入点在函数体末尾，此时所有声明都已执行；state 会被整体替换，所以用 st() 取当前值。
+const jsDir = path.join(root, 'src', 'js');
+const names = new Set();
+for (const f of fs.readdirSync(jsDir).filter(f => f.endsWith('.js')).sort()) {
+  for (const line of fs.readFileSync(path.join(jsDir, f), 'utf8').split('\n')) {
+    const m = line.match(/^ {6}(?:async\s+)?(?:function\s*\*?\s*|const\s+|let\s+)([A-Za-z_$][\w$]*)/);
+    if (m && m[1] !== 'state') names.add(m[1]);
+  }
+}
+fs.writeFileSync(testFile, source.replace(marker, '      window.__test = { st: () => state, ' + [...names].join(', ') + ' };\n' + marker));
 
 const launchOptions = { args: ['--disable-crash-reporter', '--disable-crashpad'] };
 if (process.env.CHROMIUM_PATH) launchOptions.executablePath = process.env.CHROMIUM_PATH;
