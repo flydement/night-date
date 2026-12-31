@@ -22,6 +22,12 @@
           const panel = dialogPanel(top);
           panel.setAttribute('role', 'dialog');
           panel.setAttribute('aria-modal', 'true');
+          // 读屏需要弹层的名字：没有现成名字时，用弹层里第一个标题
+          const head = panel.querySelector('h1, h2');
+          if (head && !panel.hasAttribute('aria-label') && !panel.hasAttribute('aria-labelledby')) {
+            if (!head.id) head.id = top + 'Heading';
+            panel.setAttribute('aria-labelledby', head.id);
+          }
           if (!panel.hasAttribute('tabindex')) panel.tabIndex = -1;
           const first = dialogFocusables(panel)[0];
           (first || panel).focus({ preventScroll: true });

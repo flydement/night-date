@@ -186,8 +186,11 @@
         const isDayPhase = state.phase === 'day';
         $('appShell').classList.toggle('is-day', isDayPhase);
         document.body.classList.toggle('is-day', isDayPhase);
-        $('hudClockBadge').textContent = dayLabel() + ' ' + formatClock(state.minutes);
-        $('hudModifierBadge').textContent = getMod().label;
+        const clockText = dayLabel() + ' ' + formatClock(state.minutes), modText = getMod().label;
+        $('hudClockBadge').textContent = clockText;
+        $('hudClockBadge').setAttribute('aria-label', clockText + '，查看剩余行动时间');
+        $('hudModifierBadge').textContent = modText;
+        $('hudModifierBadge').setAttribute('aria-label', modText + '，查看今夜天气');
         $('viewModeLabel').textContent = state.viewMode === 'cinematic' ? '实景' : '平面图';
         $('toneLabel').textContent = state.intenseTone ? '浓郁' : '克制';
         $('immersiveLabel').textContent = state.immersive ? '关' : '开';
