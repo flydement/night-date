@@ -513,12 +513,40 @@
       function keepBackup() { try { localStorage.setItem(BACKUP_KEY, JSON.stringify(state)); showBackup(); return true; } catch (e) { showBackup(); showToast('旧进度留底失败：浏览器存储不可用或已满。', 'warn'); return false; } }
       document.getElementById('btnRestoreSave').addEventListener('click', () => {
         try {
-          const old = JSON.parse(readBackup());
+          const old = normalizeState(JSON.parse(readBackup()));
           if (!validSave(old)) throw new Error('bad');
           keepBackup(); state = old; saveState(); renderUI(); closeSheet('sheetSave'); showToast('已换回' + dayLabel() + '的进度', 'info');
         } catch (e) { showToast('旧进度无法读取', 'danger'); }
       });
       showBackup();
+
+      // 读档失败时原存档另存在 _bad 里。旧版本曾把正常存档误判为坏档，这里检查它现在能不能读回
+      const BAD_KEY = STORAGE_KEY + '_bad';
+      function rescuable() {
+        try {
+          const raw = localStorage.getItem(BAD_KEY);
+          if (!raw) return null;
+          const p = JSON.parse(raw);
+          if (!(p && p.player && Array.isArray(p.characters) && p.dmThreads)) return null;
+          const next = normalizeState(p);
+          return validShape(next) ? next : null;
+        } catch (e) { return null; }
+      }
+      function showRescue() {
+        const found = rescuable();
+        document.getElementById('btnRescueSave').classList.toggle('hidden', !found);
+        if (found) document.getElementById('rescueLabel').textContent = '第' + found.night + (found.phase === 'day' ? '天' : '晚');
+        return found;
+      }
+      document.getElementById('btnRescueSave').addEventListener('click', () => {
+        const found = rescuable();
+        if (!found) { showRescue(); showToast('那份进度已经读不回来了', 'danger'); return; }
+        keepBackup(); state = found; saveState();
+        try { localStorage.removeItem(BAD_KEY); } catch (e) {}
+        showRescue(); renderUI(); closeSheet('sheetSave');
+        showToast('已找回' + dayLabel() + '的进度；刚才的进度留在「换回上一份进度」里', 'info');
+      });
+      if (showRescue()) setTimeout(() => showToast('之前的进度可以找回：打开菜单，点「找回之前的进度」', 'warn'), 1200);
 
       document.getElementById('btnImportSave').addEventListener('click', () => {
         const raw = document.getElementById('saveCodeInput').value.trim();

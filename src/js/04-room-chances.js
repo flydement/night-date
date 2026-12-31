@@ -118,7 +118,7 @@
         state.chanceRolls.n++; state.chanceRolls.zones.push(zone);
         const personal = pickPersonal(zone, cand.present);
         if (personal && (force || Math.random() < 0.8)) {
-          state.chance = { zone, charId: personal.id, personal: true, key };
+          state.chance = { zone, charId: personal.id, personal: personalStage(personal), key };
           addLog('【房间机会】' + personal.name + '在' + ROOMS[zone].name + '里，好像有话想说。', 'info');
           return;
         }
@@ -130,6 +130,10 @@
       function liveChance() {
         const ch = state.chance;
         if (!ch) return null;
+        if (!ROOM_CHANCES[ch.zone]) return null;
+        if (ch.duo && !DUO_SCENES[pairKey(ch.duo[0], ch.duo[1])]) return null;
+        if (ch.personal && !(ch.personal === 2 ? PERSONAL_SCENES_2 : PERSONAL_SCENES)[ch.charId]) return null;
+        if (ch.personal === 2 && !(state.personalSeen && state.personalSeen[ch.charId])) return null;
         if (ch.key !== phaseIndex() || ch.zone !== state.player.zone) return null;
         if (ch.charId && (!getChar(ch.charId) || getChar(ch.charId).zone !== ch.zone)) return null;
         if (ch.duo && !ch.duo.every(id => getChar(id) && getChar(id).zone === ch.zone && !getChar(id).restrained)) return null;
@@ -137,7 +141,7 @@
       }
       function chanceTitle(ch) {
         if (ch.duo) return duoScene(ch.duo[0], ch.duo[1]).title;
-        if (ch.personal) return PERSONAL_SCENES[ch.charId].title;
+        if (ch.personal) return (ch.personal === 2 ? PERSONAL_SCENES_2 : PERSONAL_SCENES)[ch.charId].title;
         const spec = ROOM_CHANCES[ch.zone];
         return ch.charId ? spec.pair.title : spec.solo.title;
       }
@@ -191,6 +195,12 @@
         if (!ch || busy() || outOfTime()) return;
         markTip('chance');
         const spec = ROOM_CHANCES[ch.zone];
+        if (ch.personal === 2) {
+          const c = getChar(ch.charId), sc = PERSONAL_SCENES_2[c.id], prev = state.personalSeen && state.personalSeen[c.id];
+          showMoment(artPair(c.id, 2), sc.title, (sc.recall[prev] ? sc.recall[prev] + '\n\n' : '') + sc.text(c.name), null, true);
+          momentOptions([['陪她把这件事做完', '信任更多，她放松一些', () => choosePersonal2('stay')], ['说一句你会记得的话', '依赖更多', () => choosePersonal2('promise')]]);
+          return;
+        }
         if (ch.personal) {
           const c = getChar(ch.charId), sc = PERSONAL_SCENES[c.id];
           showMoment(artPair(c.id, 1), sc.title, sc.text(c.name), null, true);
@@ -317,22 +327,82 @@
       };
       function personalSeen(id) { return !!(state.personalSeen && state.personalSeen[id]); }
       function pickPersonal(zone, present) {
-        const c = present.find(x => PERSONAL_SCENES[x.id] && PERSONAL_SCENES[x.id].zone === zone && !personalSeen(x.id) && x.trust >= 45 && x.alert < 65);
+        const c = present.find(x => PERSONAL_SCENES[x.id] && PERSONAL_SCENES[x.id].zone === zone && personalStage(x) > 0);
         return c || null;
       }
       function choosePersonal(kind) {
         const ch = liveChance();
-        if (!ch || !ch.personal || !ch.charId || busy() || !advanceMinutes(10)) return;
+        if (!ch || ch.personal !== 1 && ch.personal !== true || !ch.charId || busy() || !advanceMinutes(10)) return;
         const c = getChar(ch.charId), sc = PERSONAL_SCENES[c.id];
         if (kind === 'ask') { gainTrust(c, 5); gainDep(c, 5); c.alert = clamp100(c.alert + 2); }
         else { gainTrust(c, 8); gainDep(c, 1); c.alert = clamp100(c.alert - 6); }
         checkEvolution(c);
         state.personalSeen = Object.assign({}, state.personalSeen, { [c.id]: kind });
+        state.personalAt = Object.assign({}, state.personalAt, { [c.id]: phaseIndex() });
         markAlbum('personals', c.id);
         addMemory(c.id, '在' + ROOMS[ch.zone].name + '，你见过她的「' + sc.title + '」');
         addLog('【她的小线 · ' + c.name + '】' + sc.title + '：' + (kind === 'ask' ? '你问了她。' : '你给了她空间。'), 'info');
         state.chance = null;
         playTone('ok'); saveState(); renderUI();
         showMoment(artPair(c.id, 2), c.name + ' · ' + sc.title, sc[kind], null, true);
+        momentOptions([['收下这一刻', '', () => closeSheet('moment')]]);
+      }
+
+      // 她的小线第二段：第一段之后、信任到 65、至少隔一个时段，在同一间房里。开头会提起你第一段的做法
+      const PERSONAL_SCENES_2 = {
+        lin: { title: '那扇门', recall: { ask: '上次她说，门要朝有人的那边开。', wait: '上次那行小字，她没有再擦。' },
+          text: n => n + '铺开一张新图纸，只画了一个房间，门的位置空着。“我想让你来定。”',
+          stay: '你握着她的手，一起在空白处画下门。她画得很慢，最后在门边添了一扇小窗：“这样，在里面也看得见外面。”',
+          promise: '你说：“门朝哪边都行，我会敲门。”她低头笑了，在门上画了一个很小的把手：“那我听得见。”' },
+        shen: { title: '只有我们知道的词', recall: { ask: '上次她说，那个网名就是她自己。', wait: '上次你没有问那个网名，她说下次自己告诉你。' },
+          text: n => n + '把手柄递给你，屏幕停在登录界面。“我想把密码改成一个只有我们知道的词。”',
+          stay: '你们并排坐着，一个字一个字地试。她最后输入的是那晚停电的日期，眼睛很亮：“这个，我不会忘。”',
+          promise: '你说：“我不会登你的号，但我会记得这个词。”她点点头，像终于把什么交了出去。' },
+        gu: { title: '最后一笔', recall: { ask: '上次她说，那笔账是替别人垫的。', wait: '上次她把签单撕成了两半。' },
+          text: n => n + '把账本推到你面前，最后一页只写了日期，金额空着。“这一笔，我不知道该记多少。”',
+          stay: '你陪她把账本合上，什么也没写。她看着封面，很轻地说：“原来不记，也可以。”',
+          promise: '你说：“记零吧。我不欠你，你也不欠我，只是想见你。”她推了推眼镜，没有反驳。' },
+        xu: { title: '不用来写的照片', recall: { ask: '上次她说，那是她第一次拍到不想写的人。', wait: '上次她把照片留着，说先不发表。' },
+          text: n => n + '举起相机，取景框里是你。“我想拍一张不用来写的照片。你愿意吗？”',
+          stay: '你站好，她按下快门，又按了一次。她看着屏幕笑：“第二张你笑了。这张我留着。”',
+          promise: '你说：“拍吧，但只给你自己看。”她放下相机，认真地点头：“这是我第一次答应别人这个。”' },
+        jiang: { title: '自己点的那首', recall: { ask: '上次她说，她怕那个人有一天不来了。', wait: '上次她说，很想有人知道她是为谁弹的。' },
+          text: n => n + '在琴凳上给你留了半边位置：“今天这首是我自己点的。你坐近一点。”',
+          stay: '你坐下，她弹完整首，最后一个音停在你们之间。“这一次，不是为了等谁。”',
+          promise: '你说：“以后每个周四，我都来听。”她手指一顿，弹错了一个音，笑着没有重来。' },
+        su: { title: '真的那一年', recall: { ask: '上次你猜中了她改过的年份。', wait: '上次她撕下酒标，说以后给你看真的。' },
+          text: n => n + '拿出一瓶没有标签的酒：“这瓶是真的。年份是我出生那年。我一直舍不得开。”',
+          stay: '你们一起拔开木塞，她倒了两小杯，先闻了很久：“原来是这个味道。早知道就早点开。”',
+          promise: '你说：“留着，等你想开的那天，我陪你。”她把酒放回去，拍了拍瓶身：“那就说好了。”' },
+        wen: { title: '最后一页', recall: { ask: '上次她说，她不想把你写成病例。', wait: '上次她说，那一晚的那一页，她不想写。' },
+          text: n => n + '把笔记本翻到最后一页，空着，递给你一支笔：“这一页你来写。写什么都可以。”',
+          stay: '你写了一句很短的话。她看完，把本子合上抱在胸前：“这一页，我不分析。”',
+          promise: '你把笔还给她：“你写，我在旁边看。”她犹豫了很久，写下了自己的名字。' },
+        lu: { title: '换防', recall: { ask: '上次你问了她的旧伤，她说不讨厌。', wait: '上次你没有盯着那道疤看。' },
+          text: n => n + '把一副拳套递给你：“陪我练一组。不是比赛，我想有人看着我的后背。”',
+          stay: '你们练完一组，她靠着墙喘气，第一次没有站直：“谢谢。今天我不用一直守着。”',
+          promise: '你说：“以后换我守一会儿。”她看了你很久，点头：“好。只此一次……以后也行。”' }
+      };
+      function personalStage(c) {
+        const first = state.personalSeen && state.personalSeen[c.id];
+        if (!first) return c.trust >= 45 && c.alert < 65 ? 1 : 0;
+        const second = state.personalSeen2 && state.personalSeen2[c.id];
+        const at = state.personalAt && state.personalAt[c.id];
+        return !second && c.trust >= 65 && c.alert < 60 && at !== phaseIndex() ? 2 : 0;
+      }
+      function choosePersonal2(kind) {
+        const ch = liveChance();
+        if (!ch || ch.personal !== 2 || !ch.charId || busy() || !advanceMinutes(10)) return;
+        const c = getChar(ch.charId), sc = PERSONAL_SCENES_2[c.id];
+        if (kind === 'stay') { gainTrust(c, 6); gainDep(c, 3); c.alert = clamp100(c.alert - 4); }
+        else { gainTrust(c, 3); gainDep(c, 7); }
+        checkEvolution(c);
+        state.personalSeen2 = Object.assign({}, state.personalSeen2, { [c.id]: kind });
+        markAlbum('personals', c.id + ':2');
+        addMemory(c.id, '你陪她走到了「' + sc.title + '」');
+        addLog('【她的小线 · ' + c.name + '】' + sc.title + '：' + (kind === 'stay' ? '你陪她把这件事做完了。' : '你说了一句会记得的话。'), 'info');
+        state.chance = null;
+        playTone('ok'); saveState(); renderUI();
+        showMoment(artPair(c.id, 3), c.name + ' · ' + sc.title, sc[kind], null, true);
         momentOptions([['收下这一刻', '', () => closeSheet('moment')]]);
       }

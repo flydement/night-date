@@ -9,7 +9,7 @@
         const alb = loadAlbum(), fates = seenFates();
         const gifts = new Set((alb.gifts || []).map(x => x.split(':').slice(0, 2).join(':')));
         return [
-          ['结局', fates.length, 48], ['个人小线', (alb.personals || []).length, 8], ['她们之间', (alb.duos || []).length, 8],
+          ['结局', fates.length, 48], ['个人小线', (alb.personals || []).length, 16], ['她们之间', (alb.duos || []).length, 8],
           ['屋主的线索', new Set((alb.chapters || []).map(x => x.split(':')[0])).size, 5], ['礼物喜好', gifts.size, 64],
           ['房间机会', (alb.chances || []).length, 12]
         ];
@@ -24,7 +24,7 @@
         const cards = CODEX_PEOPLE.map(([id, name, role]) => {
           const seen = fates.filter(k => k.startsWith(id + ':')).map(k => k.split(':')[1]);
           const like = giftOf(id, 'like'), dislike = giftOf(id, 'dislike'), fine = giftOf(id, 'neutral');
-          const personal = (alb.personals || []).includes(id) ? PERSONAL_SCENES[id].title : '尚未发现';
+          const personal = [(alb.personals || []).includes(id) ? PERSONAL_SCENES[id].title : '', (alb.personals || []).includes(id + ':2') ? PERSONAL_SCENES_2[id].title : ''].filter(Boolean).join('、') || '尚未发现';
           const duos = (alb.duos || []).filter(k => k.split('+').includes(id)).map(k => codexName(k.split('+').find(x => x !== id)));
           const lines = [
             '结局 ' + seen.length + ' / 6' + (seen.length ? '：' + seen.map(k => ENDINGS[id][k][0]).join('、') : ''),

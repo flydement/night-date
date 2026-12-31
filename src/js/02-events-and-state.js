@@ -346,9 +346,12 @@
         p.plot = p.plot && typeof p.plot === 'object' && !Array.isArray(p.plot) ? p.plot : {};
         p.tipsSeen = p.tipsSeen && typeof p.tipsSeen === 'object' && !Array.isArray(p.tipsSeen) ? p.tipsSeen : {};
         p.patrolDebt = Number.isFinite(p.patrolDebt) ? Math.max(0, Math.min(40, p.patrolDebt)) : 0;
+        p.personalSeen2 = p.personalSeen2 && typeof p.personalSeen2 === 'object' && !Array.isArray(p.personalSeen2) ? p.personalSeen2 : {};
+        p.personalAt = p.personalAt && typeof p.personalAt === 'object' && !Array.isArray(p.personalAt) ? p.personalAt : {};
         p.personalSeen = p.personalSeen && typeof p.personalSeen === 'object' && !Array.isArray(p.personalSeen) ? p.personalSeen : {};
         p.duoSeen = p.duoSeen && typeof p.duoSeen === 'object' && !Array.isArray(p.duoSeen) ? p.duoSeen : {};
-        p.chance = p.chance && ROOM_CHANCES[p.chance.zone] && (!p.chance.personal || PERSONAL_SCENES[p.chance.charId]) && (!p.chance.duo || (Array.isArray(p.chance.duo) && p.chance.duo.length === 2 && DUO_SCENES[pairKey(p.chance.duo[0], p.chance.duo[1])])) ? p.chance : null;
+        // 读档时只检查形状：房间机会的内容表定义在后面的文件里，这里还不能用；内容是否有效由 liveChance() 在使用时判断
+        p.chance = p.chance && typeof p.chance === 'object' && ROOMS[p.chance.zone] && Number.isFinite(p.chance.key) && (!p.chance.duo || (Array.isArray(p.chance.duo) && p.chance.duo.length === 2)) ? p.chance : null;
         p.chanceRolls = p.chanceRolls && typeof p.chanceRolls === 'object' && Array.isArray(p.chanceRolls.zones) ? p.chanceRolls : null;
         p.privateTalks = p.privateTalks && typeof p.privateTalks === 'object' && !Array.isArray(p.privateTalks) ? p.privateTalks : {};
         // 新宾客刚到时记下相识的时段，用于前两段的相识加成；旧存档按登场夜晚推算

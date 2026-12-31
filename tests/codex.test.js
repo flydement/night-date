@@ -20,10 +20,10 @@ test('图鉴一开始全是空的，显示总数与「尚未发现」', async ()
     const html = document.getElementById('codexView').innerHTML;
     return { prog: t.codexProgress().map(x => x[1] + '/' + x[2]), cards: (html.match(/album-card full/g) || []).length, undiscovered: (html.match(/尚未发现/g) || []).length, summary: document.getElementById('codexProgress').textContent };
   });
-  assert.deepEqual(r.prog, ['0/48', '0/8', '0/8', '0/5', '0/64', '0/12']);
+  assert.deepEqual(r.prog, ['0/48', '0/16', '0/8', '0/5', '0/64', '0/12']);
   assert.equal(r.cards, 9);
   assert.ok(r.undiscovered >= 17);
-  assert.equal(r.summary, '0 / 145');
+  assert.equal(r.summary, '0 / 153');
   assert.deepEqual(errors, []);
   await context.close();
 });
