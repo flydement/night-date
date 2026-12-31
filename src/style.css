@@ -209,6 +209,7 @@
     .hold-fill { position: absolute; inset: 0; width: 0; background: rgba(213, 138, 130, .28); pointer-events: none; }
     textarea { display: block; width: 100%; margin: 14px 0 10px; padding: 12px; font-size: 16px; line-height: 1.4; background: var(--bg); border: 1px solid var(--line); border-radius: 3px; resize: none; }
     .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    #saveSlots { margin-bottom: 14px; } .slot .pair { flex: none; gap: 16px; } .slot .pair button:disabled { color: var(--faint); cursor: default; }
 
     #heroArt { position: absolute; inset: 0; pointer-events: none; } #heroArt svg { display: block; width: 100%; height: 100%; animation: appear .7s ease-out; }
     .lean { animation: lean 1.6s cubic-bezier(.3,0,.2,1); } @keyframes lean { from { transform: translateX(var(--from)); } }
