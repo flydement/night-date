@@ -491,7 +491,8 @@
       function renderShare() {
         const s = state.share, $ = id => document.getElementById(id), a = getChar(s.a), b = getChar(s.b), h = s.hesitant && getChar(s.hesitant);
         const at = ['ask', 'during', 'after'].indexOf(s.stage);
-        setHero(s.stage !== 'during' || h || s.crossed ? '' : s.mode === 'swap' ? 'glass' + (s.ear || 0) : 'trio' + (s.close || 0), () => s.mode === 'swap' ? artGlass(a.id, b.id, s.ear || 0) : artTrio(a.id, b.id, s.close || 0));
+        // 使用真实身份肖像，私密段落以环境淡出表示，不再叠加人物剪影。
+        setHero('');
         $('negStepper').innerHTML = [0, 1, 2].map(i => '<i class="' + (i === at ? 'now' : i < at ? 'past' : '') + '"></i>').join('');
         $('negStepper').setAttribute('aria-label', ['同意', '进行', '事后'][at] + '阶段');
         $('negDialogueText').textContent = s.text;

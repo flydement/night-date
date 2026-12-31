@@ -298,8 +298,8 @@
         document.getElementById('negStepper').setAttribute('aria-label', STEP_NAMES[n.step] + '阶段');
 
         const demand = pendingTerm(), scare = n.scare;
-        const heroKey = scare ? 'door' : n.step === 2 && n.linger && willing(n) ? tChar.id + n.linger : '';
-        setHero(heroKey, () => scare ? artDoor() : artPair(tChar.id, n.linger));
+        // 门外动静继续使用原提示图，其余面对面镜头由真实肖像层呈现。
+        setHero(scare ? 'door' : '', () => artDoor());
         document.getElementById('appShell').classList.toggle('tense', !!scare);
         document.getElementById('negDialogueText').textContent = scare ? '脚步声停在门外。\n是' + getChar(scare.who).name + '。她抓住你的手腕，两个人都屏住了呼吸。' : dayText(n.dialogue) + (demand ? '\n' + CHAR_TERMS[tChar.id].ask[demand.id] : '');
         const termList = n.terms || n.conditions.map(id => ({ id, by: 'player', status: 'accepted' }));

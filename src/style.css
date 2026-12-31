@@ -383,3 +383,27 @@
   #moment.cinema-moment #momentText { max-height: 32dvh; margin-bottom: 9px; }
   .cinema-location { bottom: 7%; }
 }
+
+/* 面对面分镜：原有立绘是静态肖像，仅做轻微运镜与光效，不制作具体身体动作。 */
+.hero.portrait-scene { height: min(360px, 86vw); background: #111720; }
+#appShell:not(.is-day) .hero.portrait-scene > img { filter: brightness(.63) saturate(.83); }
+#appShell.is-day .hero.portrait-scene > img { filter: brightness(.9) saturate(.88); }
+.hero.portrait-scene::after { background: linear-gradient(180deg, rgba(15,19,26,.65), transparent 32%, transparent 51%, rgba(15,19,26,.9) 91%, var(--bg) 100%); z-index: 2; }
+#interactionCast { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; }
+.interaction-kicker { position: absolute; z-index: 3; top: calc(52px + env(safe-area-inset-top, 0px)); left: 14px; color: #f1d6a2; background: rgba(12,17,23,.70); border: 1px solid rgba(205,168,115,.43); border-radius: 15px; padding: 5px 10px; font-size: calc(11px * var(--fs)); letter-spacing: .04em; }
+.interaction-photos { position: absolute; inset: 0; display: flex; justify-content: center; align-items: center; gap: 10px; }
+.interaction-person { width: 100%; height: 100%; overflow: hidden; animation: cinema-portrait .48s ease-out both; }
+.interaction-person img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; transform-origin: 50% 28%; animation: cinema-dolly 7s cubic-bezier(.15,.6,.25,1) both; mask-image: linear-gradient(180deg, #000 0%, #000 70%, transparent 100%); }
+.interaction-duo { inset: 18% 6% 20%; }
+.interaction-duo .interaction-person { width: 45%; border: 1px solid rgba(205,168,115,.45); border-radius: 12px; background: #182330; box-shadow: 0 9px 20px rgba(0,0,0,.28); }
+.interaction-duo .interaction-person img { mask-image: none; object-position: center 12%; }
+.hero.portrait-scene[data-mood=tense] .interaction-person img { filter: saturate(.78) brightness(.86); }
+.hero.portrait-scene[data-mood=warm] .interaction-person img { filter: saturate(1.04) brightness(1.02); }
+/* 私密段落采用房间氛围和身份徽记，不绘制动作。 */
+.hero.portrait-fade > img { filter: brightness(.42) saturate(.65) !important; }
+.hero.portrait-fade .interaction-photos { inset: 26% 0 14%; align-items: center; }
+.hero.portrait-fade .interaction-person { width: clamp(54px, 18vw, 76px); height: clamp(54px, 18vw, 76px); border-radius: 50%; border: 1px solid rgba(205,168,115,.67); box-shadow: 0 4px 18px rgba(0,0,0,.45); background: #182330; }
+.hero.portrait-fade .interaction-person img { mask-image: none; animation: none; object-fit: cover; object-position: 50% 15%; transform: scale(1.25); filter: none; }
+.low-power #interactionCast *, .low-power #interactionCast *::before, .low-power #interactionCast *::after { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) { #interactionCast * { animation: none !important; transition: none !important; } }
+@media (max-height: 560px) { .hero.portrait-scene { height: min(270px, 60dvh); } }

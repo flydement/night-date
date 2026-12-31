@@ -2766,7 +2766,8 @@
       function renderShare() {
         const s = state.share, $ = id => document.getElementById(id), a = getChar(s.a), b = getChar(s.b), h = s.hesitant && getChar(s.hesitant);
         const at = ['ask', 'during', 'after'].indexOf(s.stage);
-        setHero(s.stage !== 'during' || h || s.crossed ? '' : s.mode === 'swap' ? 'glass' + (s.ear || 0) : 'trio' + (s.close || 0), () => s.mode === 'swap' ? artGlass(a.id, b.id, s.ear || 0) : artTrio(a.id, b.id, s.close || 0));
+        // 使用真实身份肖像，私密段落以环境淡出表示，不再叠加人物剪影。
+        setHero('');
         $('negStepper').innerHTML = [0, 1, 2].map(i => '<i class="' + (i === at ? 'now' : i < at ? 'past' : '') + '"></i>').join('');
         $('negStepper').setAttribute('aria-label', ['同意', '进行', '事后'][at] + '阶段');
         $('negDialogueText').textContent = s.text;
@@ -7514,8 +7515,8 @@
         document.getElementById('negStepper').setAttribute('aria-label', STEP_NAMES[n.step] + '阶段');
 
         const demand = pendingTerm(), scare = n.scare;
-        const heroKey = scare ? 'door' : n.step === 2 && n.linger && willing(n) ? tChar.id + n.linger : '';
-        setHero(heroKey, () => scare ? artDoor() : artPair(tChar.id, n.linger));
+        // 门外动静继续使用原提示图，其余面对面镜头由真实肖像层呈现。
+        setHero(scare ? 'door' : '', () => artDoor());
         document.getElementById('appShell').classList.toggle('tense', !!scare);
         document.getElementById('negDialogueText').textContent = scare ? '脚步声停在门外。\n是' + getChar(scare.who).name + '。她抓住你的手腕，两个人都屏住了呼吸。' : dayText(n.dialogue) + (demand ? '\n' + CHAR_TERMS[tChar.id].ask[demand.id] : '');
         const termList = n.terms || n.conditions.map(id => ({ id, by: 'player', status: 'accepted' }));
@@ -7861,6 +7862,46 @@
         $('soundLabel').textContent = state.soundEnabled ? '开' : '关';
         $('btnTogglePausePatrol').textContent = state.patrolPaused ? '恢复走动' : '暂停走动';
       }
+      // 面对面叙事：以当前房间实景和现有肖像呈现人物身份，
+      // 私密段落只显示环境淡出和中性头像。状态、台词、确认和结算由原流程负责。
+      function renderInteractionCast(room, n, s, o) {
+        const cast = document.getElementById('interactionCast');
+        const stage = document.getElementById('cinematicStageBox');
+        const ids = o || n?.scare ? [] : n ? [n.targetId] : s ? [s.a, s.b] : [];
+        const people = [...new Set(ids)].filter(id => Object.hasOwn(ASSETS.chars, id) && getChar(id));
+        const blocked = n && (n.forced || n.crossed || n.stopped) || s && (s.crossed || s.stopped) || people.some(id => getChar(id).restrained);
+        const privateFrame = n && (n.step === 2 || n.step === 3) || s?.stage === 'during';
+        const mode = !people.length || blocked ? '' : privateFrame ? 'fade' : 'dialogue';
+        stage.classList.toggle('portrait-scene', !!mode);
+        stage.classList.toggle('portrait-fade', mode === 'fade');
+        cast.classList.toggle('hidden', !mode);
+        if (!mode) {
+          if (cast.dataset.key) { cast.dataset.key = ''; cast.replaceChildren(); }
+          return false;
+        }
+        const key = [room.id, state.phase, mode, ...people].join(':');
+        // 心率、数值更新时不重建肖像；只在换场、换人或分镜变化时淡入。
+        if (cast.dataset.key !== key) {
+          cast.dataset.key = key;
+          cast.dataset.shot = mode;
+          cast.replaceChildren();
+          const title = cast.appendChild(document.createElement('div'));
+          title.className = 'interaction-kicker';
+          title.textContent = room.name + ' · ' + (mode === 'fade' ? '镜头淡出' : '面对面');
+          const photos = cast.appendChild(document.createElement('div'));
+          photos.className = 'interaction-photos' + (people.length > 1 ? ' interaction-duo' : '');
+          for (const id of people) {
+            const frame = photos.appendChild(document.createElement('div'));
+            frame.className = 'interaction-person';
+            const img = frame.appendChild(document.createElement('img'));
+            img.src = ASSETS.chars[id];
+            img.alt = '';
+            img.decoding = 'async';
+          }
+        }
+        return true;
+      }
+
       function renderCaption(r, talking) {
         const $ = id => document.getElementById(id);
         const s = state.share, o = state.orders, n = state.negotiation;
@@ -8025,7 +8066,8 @@
         $('cinematicStageBox').dataset.fx = ROOM_FX[r.id] || '';
         const moodChar = n ? getChar(n.targetId) : null;
         $('cinematicStageBox').dataset.mood = moodChar ? (moodChar.alert >= 65 ? 'tense' : moodChar.trust >= 70 ? 'warm' : '') : '';
-        const src = n || o ? ASSETS.chars[n ? n.targetId : o.id] : ASSETS.scenes[bgKey];
+        const realistic = renderInteractionCast(r, n, s, o);
+        const src = realistic ? ASSETS.scenes[bgKey] || ASSETS.scenes.living : n || o ? ASSETS.chars[n ? n.targetId : o.id] : ASSETS.scenes[bgKey];
         if ($('sceneBgImg').getAttribute('src') !== src) $('sceneBgImg').src = src;
 
         renderCaption(r, talking);
