@@ -12,7 +12,7 @@ before(async () => { browser = await launch(); });
 after(async () => { if (browser) await browser.close(); cleanup(); });
 
 function startServer() {
-  const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
+  const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.webp': 'image/webp' };
   const server = http.createServer((req, res) => {
     const pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
     if (pathname === '/other.html') {
@@ -57,11 +57,16 @@ test('PWA 资源完整，联网缓存后离线可重新打开', async () => {
       await legacy.put('./another/index.html', new Response('Another'));
     });
     await page.goto(base);
+    const initial = await page.evaluate(() => performance.getEntriesByType('resource').map(r => new URL(r.name).pathname));
+    assert.ok(initial.includes('/game.js'));
+    assert.ok(initial.includes('/src/assets/scenes/living.webp'));
+    assert.ok(!initial.includes('/src/assets/scenes/garden.webp'));
+    assert.equal(await page.locator('#loading').count(), 0);
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     const cached = await page.evaluate(async () => {
       const paths = async name => (await (await caches.open(name)).keys()).map(r => new URL(r.url).pathname);
-      const shell = (await caches.keys()).find(key => key.startsWith('night-date-shell-v2:'));
+      const shell = (await caches.keys()).find(key => key.startsWith('night-date-shell-v3:'));
       return {
         shell: await paths(shell),
         legacy: await paths('night-date-shell-v1'),
@@ -69,6 +74,8 @@ test('PWA 资源完整，联网缓存后离线可重新打开', async () => {
       };
     });
     assert.deepEqual(cached.shell.filter(p => p === '/' || p.endsWith('.html')), ['/index.html']);
+    assert.ok(cached.shell.includes('/game.js'));
+    assert.ok(cached.shell.includes('/src/assets/scenes/garden.webp'));
     assert.deepEqual(cached.legacy, ['/another/index.html']);
     assert.deepEqual(cached.other, ['/index.html']);
 
@@ -78,7 +85,7 @@ test('PWA 资源完整，联网缓存后离线可重新打开', async () => {
 
     await page.goto(base + 'index.html?source=test');
     await page.waitForFunction(async () => {
-      const name = (await caches.keys()).find(key => key.startsWith('night-date-shell-v2:'));
+      const name = (await caches.keys()).find(key => key.startsWith('night-date-shell-v3:'));
       const response = await caches.match('./index.html', { cacheName: name });
       return response?.headers.get('X-Test-Version') === 'updated';
     }, null, { polling: 100, timeout: 5000 });
@@ -92,6 +99,11 @@ test('PWA 资源完整，联网缓存后离线可重新打开', async () => {
     assert.match(await page.textContent('h1'), /客厅/);
     await page.goto(base + 'index.html?source=offline');
     assert.match(await page.textContent('h1'), /客厅/);
+    assert.equal(await page.evaluate(async () => {
+      const img = document.getElementById('sceneBgImg');
+      await img.decode();
+      return img.naturalWidth > 0;
+    }), true);
     assert.deepEqual(errors, []);
   } finally {
     await context.close();

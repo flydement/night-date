@@ -1,43 +1,58 @@
 #!/usr/bin/env node
-// 把 src/ 拼回单文件 index.html：样式、脚本内联，图片转成 data URI。
-// 用法：node build.js          生成 index.html
-//       node build.js --check  只检查 index.html 是否与 src/ 一致（不一致时退出码为 1）
+// node build.js 生成网页版；--check 校验产物；--standalone 另存离线单文件。
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
-const root = __dirname;
-const src = path.join(root, 'src');
-const read = f => fs.readFileSync(path.join(src, f), 'utf8');
-const trimEnd = s => s.replace(/\n$/, '');
+const src = path.join(__dirname, 'src');
+const read = f => fs.readFileSync(path.join(src, f), 'utf8').trimEnd();
+const hash = data => crypto.createHash('sha256').update(data).digest('hex').slice(0, 16);
+const js = fs.readdirSync(path.join(src, 'js')).filter(f => f.endsWith('.js')).sort()
+  .map(f => read('js/' + f)).join('\n');
+const bundle = '    (function () {\n' + js + '\n    })();';
+const template = read('index.html').replace('@@css@@', () => read('style.css')) + '\n';
+const assetTag = /@@asset:([\w/.-]+)@@/g;
+const mime = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
 
-const jsDir = path.join(src, 'js');
-const js = fs.readdirSync(jsDir).filter(f => f.endsWith('.js')).sort()
-  .map(f => trimEnd(fs.readFileSync(path.join(jsDir, f), 'utf8'))).join('\n');
-
-const MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
-const inlineAssets = text => text.replace(/@@asset:([\w\/.-]+)@@/g, (_, rel) => {
-  const file = path.join(src, 'assets', rel);
-  const mime = MIME[path.extname(file).toLowerCase()];
-  if (!mime) throw new Error('不支持的图片格式：' + rel);
-  return 'data:' + mime + ';base64,' + fs.readFileSync(file).toString('base64');
-});
-
-const once = (text, mark, value) => {
-  if (text.split(mark).length !== 2) throw new Error('模板里应恰好有一处 ' + mark);
-  return text.replace(mark, () => value);
-};
-
-let html = read('index.html');
-html = once(html, '@@css@@', trimEnd(read('style.css')));
-html = once(html, '@@js@@', js);
-html = inlineAssets(html);
-
-const out = path.join(root, 'index.html');
-if (process.argv.includes('--check')) {
-  const same = fs.existsSync(out) && fs.readFileSync(out, 'utf8') === html;
-  console.log(same ? 'index.html 与 src/ 一致' : 'index.html 已过期，请运行 node build.js');
-  process.exit(same ? 0 : 1);
+function standalone() {
+  return template.replace('@@head@@', '').replace('@@game@@', () => '<script>\n' + bundle + '\n  </script>')
+    .replace(assetTag, (_, rel) => {
+      const type = mime[path.extname(rel).toLowerCase()];
+      if (!type) throw new Error('不支持的图片格式：' + rel);
+      return 'data:' + type + ';base64,' + fs.readFileSync(path.join(src, 'assets', rel)).toString('base64');
+    });
 }
-fs.writeFileSync(out, html);
-console.log('已生成 index.html（' + (Buffer.byteLength(html) / 1048576).toFixed(2) + ' MB）');
+
+function web() {
+  const images = new Map();
+  const script = bundle.replace(assetTag, (_, rel) => {
+    const file = 'src/assets/' + rel;
+    const url = file + '?v=' + hash(fs.readFileSync(path.join(__dirname, file)));
+    images.set(rel, url);
+    return url;
+  }) + '\n';
+  if (process.argv.includes('--check')) new Function(script);
+  const game = 'game.js?v=' + hash(script);
+  const head = '<script defer src="' + game + '"></script>\n  <link rel="preload" as="image" href="' + images.get('scenes/living.webp') + '" />';
+  const html = template.replace('@@head@@', head).replace('@@game@@', '');
+  const worker = read('sw.js').replace('@@version@@', hash(html))
+    .replace('@@files@@', JSON.stringify([game, ...images.values()], null, 2)) + '\n';
+  return { 'index.html': html, 'game.js': script, 'sw.js': worker };
+}
+
+module.exports = { standalone };
+if (require.main === module) {
+  const outputs = process.argv.includes('--standalone') ? { 'offline.html': standalone() } : web();
+  for (const [name, contents] of Object.entries(outputs)) {
+    if (/@@[a-z]+(?:[:][^@]+)?@@/.test(contents)) throw new Error(name + ' 存在未替换的模板标记');
+    const file = path.join(__dirname, name);
+    if (process.argv.includes('--check')) {
+      if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== contents) {
+        console.error(name + ' 已过期，请重新构建');
+        process.exitCode = 1;
+      }
+    } else fs.writeFileSync(file, contents);
+    console.log(name, Buffer.byteLength(contents), 'bytes');
+  }
+}

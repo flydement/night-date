@@ -6,7 +6,7 @@
 
       let ageOk = false;
       try { ageOk = localStorage.getItem(AGE_KEY) === '1'; } catch (e) {}
-      document.getElementById('ageGateImg').src = ASSETS.scenes.living;
+      if (!ageOk) document.getElementById('ageGateImg').src = ASSETS.scenes.living;
       requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById('appShell').classList.add('ready')));
       if (!ageOk) document.getElementById('ageGateModal').classList.remove('hidden');
       else { startOpening(); startArrival(); }

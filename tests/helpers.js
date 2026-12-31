@@ -7,7 +7,7 @@ const { chromium, devices } = require(process.env.PLAYWRIGHT_MODULE || 'playwrig
 
 const root = path.join(__dirname, '..');
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'night-date-test-'));
-const source = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const source = require('../build').standalone();
 const marker = '    })();\n  </script>';
 if (!source.includes(marker)) throw new Error('无法在 index.html 中注入测试接口');
 const testFile = path.join(tmpDir, 'index.html');

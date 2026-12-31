@@ -22,6 +22,8 @@
     .serif { font-family: var(--serif); }
     .soft { color: var(--soft); } .rose { color: var(--rose); } .brass { color: var(--brass); }
 
+    #loading { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; text-align: center; gap: 14px; color: var(--soft); background: var(--bg); }
+    #loading strong { font: 400 42px var(--serif); letter-spacing: .15em; color: var(--brass); }
     #appShell { position: relative; max-width: 448px; min-height: 100vh; margin: 0 auto; background: var(--bg); color: var(--ink); padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
     #appShell.ready { transition: background .35s ease, color .35s ease; }
     body.is-day { background: #e8e0d3; color-scheme: light; }

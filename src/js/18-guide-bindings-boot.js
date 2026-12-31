@@ -389,7 +389,7 @@
         restoreFocusPath(focusPath);
       }
 
-      window.addEventListener('load', () => {
+      document.addEventListener('DOMContentLoaded', () => {
         canvas = document.getElementById('mansionCanvas');
         ctx = canvas.getContext('2d');
         resizeCanvas();
@@ -404,6 +404,7 @@
         if (animId) cancelAnimationFrame(animId);
         animId = requestAnimationFrame(drawCanvas);
         renderUI();
+        document.getElementById('loading').remove();
       });
 
       document.getElementById('hudClockBadge').addEventListener('click', () => {

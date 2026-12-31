@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 把 index.html 里的游戏脚本抽出来（去掉内联图片），用 ESLint 查未定义变量等明显错误。
+// 检查 game.js 和 index.html 中的启动脚本，用 ESLint 查未定义变量等明显错误。
 // 所有 src/js 文件共享同一个作用域，单文件看不出拼写错误，只有拼接后才能检查。
 'use strict';
 const fs = require('fs');
@@ -10,6 +10,7 @@ const { spawnSync } = require('child_process');
 const root = path.join(__dirname, '..');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
+scripts.unshift(fs.readFileSync(path.join(root, 'game.js'), 'utf8'));
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'night-date-lint-'));
 fs.writeFileSync(path.join(dir, 'game.js'), scripts.join('\n').replace(/data:image\/[a-z]+;base64,[A-Za-z0-9+/=]+/g, 'IMG'));
 fs.writeFileSync(path.join(dir, 'eslint.config.js'), `module.exports = [{ files: ['game.js'], languageOptions: { ecmaVersion: 2023, sourceType: 'script', globals: {

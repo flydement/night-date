@@ -522,7 +522,7 @@
               if (eyes.length < 2) row('目光', [['先看' + a.name, b.name + '看着', 'eye_a', eyes.includes(a.id)], ['先看' + b.name, a.name + '看着', 'eye_b', eyes.includes(b.id)]]);
               if (!s.pair) row('她们之间', [['让' + a.name + '主动', '对' + b.name, 'pair_a'], ['让' + b.name + '主动', '对' + a.name, 'pair_b']]);
             }
-            if (s.mode === 'share' && (s.close || 0) < 2) add(['再靠近一点', '把灯拧暗一格'][s.close || 0], '+依赖 +信任', '', 'closer'); 
+            if (s.mode === 'share' && (s.close || 0) < 2) add(['再靠近一点', '把灯拧暗一格'][s.close || 0], '+依赖 +信任', '', 'closer');
             if (doorOpen(s)) {
               const ear = s.ear || 0;
               if (ear < 3) add(['靠近门缝，听她们说什么', '继续听', '不走，听到最后'][ear], '+依赖', 'main', 'listen');

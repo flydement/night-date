@@ -77,9 +77,11 @@
 - 在同一局、同一页面内切换底部标签时，各页会保留自己的阅读位置。
 
 ## 本地/在线运行
-项目为单文件自包含网页（已内联所有实景、人物资源与样式，无外部依赖，可离线运行），直接打开 `index.html` 或启用 GitHub Pages 即可在手机浏览器中游玩。
+网页版将首页、游戏脚本和 WebP 图片分开加载。首次进入只请求当前画面需要的图片，首屏完成后再由 Service Worker 在后台缓存离线资源。等缓存完成后，即使断网也能前往此前没去过的房间。
 
-在手机浏览器打开 GitHub Pages 链接后，可以选择「添加到主屏幕」，以全屏应用方式启动。首次联网打开后，Service Worker 会缓存游戏外壳；之后没有网络也能继续玩，存档仍保存在本机浏览器。
+需要单个文件时，运行 `node build.js --standalone`，复制生成的 `offline.html` 即可离线打开。切换网址或本地文件前，建议先导出存档。
+
+在手机浏览器打开 GitHub Pages 链接后，可以选择「添加到主屏幕」，以全屏应用方式启动。存档保存在本机浏览器。
 
 - `manifest.webmanifest` 与 `icons/` 提供安装信息和主屏幕图标。
 - `sw.js` 按部署目录隔离缓存。目录首页和 `index.html` 共用一份离线副本，联网打开时后台更新，断网时使用最近一次成功缓存的版本。
@@ -92,26 +94,28 @@
 
 ## 开发
 
-`index.html` 由 `src/` 生成，请改 `src/` 里的文件，不要直接改 `index.html`。
+`index.html`、`game.js` 和 `sw.js` 由 `src/` 生成，请直接修改源文件。
 
 ```
 src/
-  index.html    页面骨架，@@css@@ 与 @@js@@ 处填入样式和脚本
+  index.html    页面骨架，构建时插入样式及脚本引用
+  sw.js         离线缓存模板，构建时填入版本与资源清单
   style.css     全部样式
   js/           按文件名顺序拼接，合起来是同一个函数体，共享作用域，单个文件不能独立运行
                 最后一个文件 99-boot.js 负责读档和开场；其余文件只做声明与事件绑定，加载时不能读 state
-  assets/       场景图（scenes/）与立绘（chars/），脚本里写作 "@@asset:scenes/living.jpg@@"
-build.js        拼回单文件
+  assets/       场景图（scenes/）与立绘（chars/），脚本里写作 "@@asset:scenes/living.webp@@"
+build.js        生成网页或离线单文件
 ```
 
 改完运行（只需 Node，无其他依赖）：
 
 ```
-node build.js           # 生成 index.html
-node build.js --check   # 检查 index.html 是否与 src/ 一致，CI 也会跑这一步
+node build.js           # 生成 index.html、game.js 和 sw.js
+node build.js --standalone  # 生成独立文件 offline.html
+node build.js --check   # 检查网页产物是否与 src/ 一致，CI 也会跑这一步
 ```
 
-`index.html` 仍然提交到仓库，GitHub Pages 和直接打开都不受影响。
+提交时包含三个网页产物和 `src/assets/`。单独复制 `index.html` 无法运行游戏。脚本与图片 URL 带有内容版本号，修改资源后需重新构建。
 
 ### 静态检查
 
@@ -129,7 +133,7 @@ npx playwright install chromium
 node --test --test-concurrency=1 tests/*.test.js
 ```
 
-CI 会在每次推送时安装 Chromium 并运行同一套测试。测试会在 `index.html` 的临时副本里注入 `window.__test`：自动列出 `src/js` 里所有顶层函数和常量（`st()` 取当前 `state`），加功能时不用手动登记；不修改游戏本身。
+CI 会在每次推送时安装 Chromium 并运行同一套测试。游戏逻辑测试会在临时生成的单文件版中注入 `window.__test`：自动列出 `src/js` 里所有顶层函数和常量（`st()` 取当前 `state`），加功能时不用手动登记；不修改游戏本身。
 
 ### 平衡模拟
 
