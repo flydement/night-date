@@ -391,7 +391,7 @@
         if (move === 'cancel') {
           addLog('【分享提议】你收回了提议，没有人为难。', 'info'); state.share = null;
         } else if (move === 'begin') {
-          state.minutes = Math.min(PHASE_LIMIT, state.minutes + 30);
+          addClock(30);
           s.secret = s.secretFor.length > 0; s.stage = 'during';
           s.text = h ? doubt(h) : s.mode === 'swap' ? '你退出来，' + b.name + '却没有把门关严。她从门缝里看了你一眼：“你可以听。”毛玻璃把两个人晕成一幅没干的水彩。' : '没有人急着说话。雨声里，三个人慢慢找到了彼此都舒服的距离。';
           state.characters.filter(c => c.zone === state.player.zone && !inTalk(c.id)).forEach(witnessShare);
@@ -427,7 +427,7 @@
           else { s.pair = c.id; s.text = TRIO_LEAD[c.id](o.name); both.forEach(x => { gainDep(x, 4); checkEvolution(x); }); shiftPair(a.id, b.id, 6); playTone('beat'); vibrate([20, 60, 20]); }
         } else if (move === 'nest') {
           if (s.stage !== 'after' || s.nested || s.stopped || s.crossed || !s.close) return;
-          s.nested = true; state.minutes = Math.min(PHASE_LIMIT, state.minutes + 10);
+          s.nested = true; addClock(10);
           s.text = '谁也没有走。' + TRIO_NEST[a.id] + TRIO_NEST[b.id];
           both.forEach(c => { gainTrust(c, 3); gainDep(c, 3); c.alert = clamp100(c.alert - 6); }); playTone('ok');
         } else if (move === 'listen') {
@@ -477,7 +477,7 @@
             else if (c.dependency >= 50 || cared.length === 1) { c.trust = clamp100(c.trust - 6); c.alert = clamp100(c.alert + 10); addLog(c.name + '注意到自己被落下了。', 'warn'); }
             checkEvolution(c);
           });
-          if (move === 'care_both') state.minutes = Math.min(PHASE_LIMIT, state.minutes + 10);
+          if (move === 'care_both') addClock(10);
           addRecord('share', 'player', a.id, '与' + a.name + '、' + b.name + '的「' + SHARE_MODES[s.mode] + '」' + (s.crossed ? '（越界）' : s.stopped ? '（中途止步）' : '（双方同意，完成）') + '。');
           shiftPair(a.id, b.id, s.crossed ? -12 : 8);
           if (!s.stopped && !s.crossed) checkJealousy([a.id, b.id]);

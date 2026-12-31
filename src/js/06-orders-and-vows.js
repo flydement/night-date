@@ -309,7 +309,7 @@
           o.stage = 'after'; o.text = '你说可以了。' + char.name + '长长地呼出一口气。'; playTone('ok');
         } else {
           if (move === 'care') {
-            state.minutes = Math.min(PHASE_LIMIT, state.minutes + 10);
+            addClock(10);
             if (char.restrained) { char.restrained = false; state.records.forEach(x => { if (x.type === 'restraint' && x.targetId === char.id) x.resolved = true; }); }
             gainTrust(char, (o.broken ? 3 : 7)); char.alert = clamp100(char.alert - 8);
             if (!o.broken) gainDep(char, 6);

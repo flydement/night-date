@@ -74,7 +74,7 @@
           playTone('warn'); vibrate(45); showMoment(artChair(true), char.name + (useLev ? '没有看你' : '同意了'), useLev ? '她伸出手，只因为你握着那件事。带子系好了，谁都没有说话。' : '带子系好，留了两指宽的余地。只要她开口，你就会解开。');
         } else {
           // 解除限制不受时段用尽影响
-          state.minutes = Math.min(PHASE_LIMIT, state.minutes + 10);
+          addClock(10);
           char.restrained = false;
           state.records.forEach(r => { if (r.type === 'restraint' && r.targetId === char.id && !r.resolved) r.resolved = true; });
           addLog('【解除限制】解除了' + char.name + '的限制状态。', 'info');

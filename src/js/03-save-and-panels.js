@@ -351,9 +351,14 @@
       function getChar(id) { return state.characters.find(c => c.id === id); }
       function getPlayerLeverages(charId) { return state.records.filter(r => r.type === 'leverage' && r.holderId === 'player' && r.targetId === charId && !r.resolved); }
 
+      // 所有推进游戏时间的地方都经过这里：时钟前进，同时累积人物的走动额度
+      function addClock(delta) {
+        state.minutes = Math.min(PHASE_LIMIT, state.minutes + delta);
+        state.patrolDebt = Math.min(PATROL_DEBT_MAX, (state.patrolDebt || 0) + delta * PATROL_PER_MINUTE);
+      }
       function advanceMinutes(delta) {
         if (outOfTime()) return false;
-        state.minutes = Math.min(PHASE_LIMIT, state.minutes + delta);
+        addClock(delta);
         if (state.minutes >= PHASE_LIMIT) showToast('已至 ' + formatClock(PHASE_LIMIT) + '，本时段行动时间用尽', 'warn');
         return true;
       }
