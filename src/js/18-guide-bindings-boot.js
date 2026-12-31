@@ -6,13 +6,29 @@
         { text: '去书房、琴房或地下室，反锁房门，再谈会更安全', done: () => Object.values(state.lockedRooms).some(Boolean) },
         { text: '准备好了，就结束今晚', done: () => state.night > 1 }
       ];
+      // 新手引导结束后的情境提示：每条只在用得上的时候出现一次，用过或点「跳过」就不再出现
+      const TIPS = [
+        { id: 'chance', text: '房间里有一件小事等你。点「去看看」，态度没有对错，只看她习惯怎样被对待', when: () => !!liveChance() && !busy() },
+        { id: 'gift', text: '带着东西时，谈话页可以送礼。每个人喜好不同，送过才知道', when: () => !busy() && Object.keys(GIFT_ITEMS).some(k => (state.items[k] || 0) > 0) && state.characters.some(c => c.zone === state.player.zone && !c.restrained) },
+        { id: 'pause', text: '想先说几句话？节奏里的「停一停」会让气氛放缓，她也更信你', when: () => !!state.negotiation && state.negotiation.step === 2 && !state.negotiation.pace },
+        { id: 'swipe', text: '在手机上，左右滑动可以切换老宅、私信、关系和档案', when: () => state.night >= 2 && !busy() },
+        { id: 'codex', text: '档案里有「图鉴」，记着你见过的人、她们的喜好，和你做过的选择', when: () => state.night >= 2 && !busy() && loadAlbum().gifts && loadAlbum().gifts.length > 0 }
+      ];
+      let guideTip = null;
+      function markTip(id) { if (!state.tipsSeen || !state.tipsSeen[id]) state.tipsSeen = Object.assign({}, state.tipsSeen, { [id]: true }); }
       function renderGuide() {
         if (state.night > 1) state.guideStep = GUIDE.length;
         while ((state.guideStep || 0) < GUIDE.length && GUIDE[state.guideStep || 0].done()) state.guideStep = (state.guideStep || 0) + 1;
         // 她正等着你赴约时，先不插话
         const step = liveInvite() && state.invite.first ? null : GUIDE[state.guideStep || 0];
-        document.getElementById('guide').classList.toggle('hidden', !step);
-        if (step) document.getElementById('guideText').textContent = step.text;
+        guideTip = null;
+        let shown = step;
+        if (!step && state.guideStep >= GUIDE.length && !(liveInvite() && state.invite.first)) {
+          guideTip = TIPS.find(t => !(state.tipsSeen && state.tipsSeen[t.id]) && t.when()) || null;
+          shown = guideTip;
+        }
+        document.getElementById('guide').classList.toggle('hidden', !shown);
+        if (shown) document.getElementById('guideText').textContent = shown.text;
       }
 
       // 每种场面第一次出现时，在选项下方解释一句
@@ -310,6 +326,7 @@
           return c ? '<div class="item"><div><h3>' + c.title + '</h3><p>' + c.desc + '</p><p class="note">' + c.effectText + '</p></div></div>' : '';
         }).join('') || '<p class="empty">还没有找到证物。</p>';
 
+        if (state.activeTab === 'archive') renderCodex();
         const alb = loadAlbum();
         const badgeNames = BADGES.filter(b => (alb.badges || []).includes(b.id)).map(b => b.label);
         $('albumView').innerHTML = '<div class="album-box">' +
@@ -399,7 +416,7 @@
         openDm(g.dataset.dmJump);
       });
       document.querySelectorAll('.lev-filter-btn').forEach(b => b.addEventListener('click', () => { state.levFilter = b.dataset.levFilter; saveState(); renderUI(); }));
-      document.getElementById('btnGuideSkip').addEventListener('click', () => { state.guideStep = GUIDE.length; saveState(); renderUI(); });
+      document.getElementById('btnGuideSkip').addEventListener('click', () => { if (guideTip) markTip(guideTip.id); else state.guideStep = GUIDE.length; saveState(); renderUI(); });
       document.getElementById('btnMomentClose').addEventListener('click', () => document.getElementById('moment').classList.add('hidden'));
       document.getElementById('btnToggleCalm').addEventListener('click', () => { state.calmMode = !state.calmMode; saveState(); renderUI(); });
       document.getElementById('inviteBar').addEventListener('click', () => { const v = liveInvite(); if (v) { if (state.player.zone === v.zone) meetInvite(); else movePlayerTo(v.zone); return; } const e = liveEnvy(); if (!e) return; const z = getChar(e.id).zone; if (state.player.zone !== z) movePlayerTo(z); if (state.player.zone === z) meetEnvy(); });
@@ -527,7 +544,7 @@
           if (Date.now() - st > 600 || Math.abs(dx) < 80 || Math.abs(dy) > 45 || Math.abs(dx) < Math.abs(dy) * 2) return;
           const i = order.indexOf(state.activeTab), next = order[i + (dx < 0 ? 1 : -1)];
           if (!next) return;
-          state.activeTab = next;
+          state.activeTab = next; markTip('swipe');
           if (next === 'messages') { openDm(state.activeDmId); return; }
           saveState(); renderUI();
         }, { passive: true });

@@ -47,7 +47,7 @@
           if (fx.rumor) bumpRumor(fx.rumor);
           if (fx.all) state.characters.forEach(c => { if (fx.all.a) c.alert = clamp100(c.alert + fx.all.a); if (fx.all.t) gainTrust(c, fx.all.t); });
           addLog('【屋主的线索】' + ch.title + '：' + label, 'info');
-          markAlbum('events', 'chapter:' + i);
+          markAlbum('chapters', i + ':' + flag);
           saveState(); renderUI();
           showMoment(artDoor(), ch.title, reply, null, true);
           momentOptions([['继续', '', () => closeSheet('moment')]]);
