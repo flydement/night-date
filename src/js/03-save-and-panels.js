@@ -65,7 +65,9 @@
 
       let saveFailed = false, lastSaveWarn = 0;
       function saveState() {
-        const mode = writeProgress(STORAGE_KEY, JSON.stringify(state));
+        const raw = JSON.stringify(state);
+        const mode = writeProgress(STORAGE_KEY, raw);
+        if (mode === 'local') recordAction();
         setSaveStatus(mode);
         if (saveFailed && Date.now() - lastSaveWarn > 30000) {
           lastSaveWarn = Date.now();
@@ -155,6 +157,7 @@
           showToast('核对需要 10 分钟，线索会保留到下一时段', 'warn');
           return;
         }
+        checkpoint('调查结案');
         if (!advanceMinutes(10)) return;
         (state.caseResults ||= {})[entry.id] = privateReply ? 'private' : 'public';
         if (privateReply) {

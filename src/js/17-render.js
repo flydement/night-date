@@ -75,7 +75,8 @@
           ctx.fillText('你', px, py + 0.5); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
         }
         const mapVisible = state.viewMode === 'map' && canvas.clientWidth > 0 && !anyLayer();
-        animId = mapVisible ? requestAnimationFrame(drawCanvas) : setTimeout(() => { animId = requestAnimationFrame(drawCanvas); }, 250);
+        const delay = mapVisible ? (state.powerMode ? 65 : 0) : (state.powerMode && !state.negotiation?.scare ? 480 : 250);
+        animId = delay ? setTimeout(() => { animId = requestAnimationFrame(drawCanvas); }, delay) : requestAnimationFrame(drawCanvas);
       }
 
       function renderNetworkSvg() {

@@ -682,7 +682,9 @@
 
       let saveFailed = false, lastSaveWarn = 0;
       function saveState() {
-        const mode = writeProgress(STORAGE_KEY, JSON.stringify(state));
+        const raw = JSON.stringify(state);
+        const mode = writeProgress(STORAGE_KEY, raw);
+        if (mode === 'local') recordAction();
         setSaveStatus(mode);
         if (saveFailed && Date.now() - lastSaveWarn > 30000) {
           lastSaveWarn = Date.now();
@@ -772,6 +774,7 @@
           showToast('核对需要 10 分钟，线索会保留到下一时段', 'warn');
           return;
         }
+        checkpoint('调查结案');
         if (!advanceMinutes(10)) return;
         (state.caseResults ||= {})[entry.id] = privateReply ? 'private' : 'public';
         if (privateReply) {
@@ -1181,10 +1184,10 @@
         th.replied = false;
       }
 
-      function computeExposure(zoneId) {
+      function computeExposure(zoneId, selectedId) {
         const r = ROOMS[zoneId];
         const mod = getMod();
-        let risk = r.baseExposure[state.phase] + mod.expDelta;
+        let risk = r.baseExposure[state.phase] + mod.expDelta + difficultyRules().risk;
         if (zoneId === 'rooftop' && state.discoveredClues.includes('clue_rooftop')) risk -= 15;
         if (zoneId === 'rooftop' && state.perks && state.perks.rooftopScouted) risk -= 10;
         if (zoneId === 'study' && state.perks && state.perks.studyDimmed) risk -= 12;
@@ -1194,7 +1197,7 @@
         if (state.rules && state.rules.xu) risk -= 10;
         if (state.rules && state.rules.jiang && (zoneId === 'living' || zoneId === 'study')) risk -= 12;
         if (state.lockedRooms[zoneId]) risk -= (zoneId === 'basement' && state.discoveredClues.includes('clue_basement')) ? 26 : 18;
-        const others = state.characters.filter(c => c.zone === zoneId && !inTalk(c.id));
+        const others = state.characters.filter(c => c.zone === zoneId && c.id !== selectedId && !inTalk(c.id));
         if (others.length > 0) risk += 28;
         if (state.negotiation && zoneId === state.player.zone) risk += Math.round(state.negotiation.noise * 0.35);
         risk += Math.round((state.rumor || 0) * 0.15);
@@ -1556,7 +1559,7 @@
         showToast('' + witnessChar.name + '目击了现场！把柄已写入图谱', 'danger');
       }
 
-      function movePlayerTo(zoneId) {
+      function movePlayerTo(zoneId, travelMinutes = 5) {
         if (busy()) { showToast('谈话还没结束，暂时不能离开', 'warn'); return; }
         if (zoneId === state.player.zone) return;
         const targetRoom = ROOMS[zoneId];
@@ -1570,7 +1573,7 @@
             playTone('warn'); saveState(); renderUI(); return;
           }
         }
-        if (!advanceMinutes(5)) return;
+        if (!advanceMinutes(travelMinutes)) return;
         state.player.zone = zoneId;
         const dst = roomCenter(zoneId, 0);
         state.player.tx = dst.nx; state.player.ty = dst.ny;
@@ -1626,7 +1629,7 @@
         if (dt <= 0) return;
         state.patrolDebt = 0;
         // 人多时各自走动更慢，谈话期间更慢，免得房间里总有人进出
-        const speedMult = getMod().patrolSpeed * Math.min(1, 4 / state.characters.length) * (busy() ? 0.35 : 1);
+        const speedMult = difficultyRules().patrol * getMod().patrolSpeed * Math.min(1, 4 / state.characters.length) * (busy() ? 0.35 : 1);
         const zoneIds = PUBLIC_ROOM_IDS;
         state.characters.forEach((c, idx) => {
           if (c.restrained || c.following || (c.standing === 'stay' && !c.tipZone)) return;
@@ -1664,6 +1667,7 @@
             c.zone = nextZ;
             if (left) { addLog(c.name + '离开了' + ROOMS[state.player.zone].name + '。', 'info'); showToast(c.name + '离开了房间', 'info'); }
             if (state.quest && !state.quest.done && state.quest.charId === c.id) renderQuest();
+            if (!busy()) { renderDirectory(); renderEncounters(); }
             const p = roomCenter(nextZ, idx + 1);
             c.tx = p.nx; c.ty = p.ny;
             if (c.id === 'gu') maybeGuTip(c);
@@ -4021,9 +4025,9 @@
       }
       function startLoop() {
         if (!state.dawnEnded) return;
-        const loop = nextLoop(), touch = state.touchKnown, order = state.orderKnown, keepOn = { soundEnabled: state.soundEnabled, viewMode: state.viewMode, momentsOff: state.momentsOff, calmMode: state.calmMode, intenseTone: state.intenseTone, immersive: state.immersive, tipsSeen: state.tipsSeen };
+        const loop = nextLoop(), touch = state.touchKnown, order = state.orderKnown, keepOn = { difficulty: state.difficulty, powerMode: state.powerMode, skipRead: state.skipRead, soundEnabled: state.soundEnabled, viewMode: state.viewMode, momentsOff: state.momentsOff, calmMode: state.calmMode, intenseTone: state.intenseTone, immersive: state.immersive, tipsSeen: state.tipsSeen };
         if (!keepBackup()) return;
-        state = Object.assign(createInitialState(), keepOn, { loop, touchKnown: Object.assign({}, touch), orderKnown: Object.assign({}, order) });
+        state = Object.assign(normalizeState(createInitialState()), keepOn, { loop, touchKnown: Object.assign({}, touch), orderKnown: Object.assign({}, order) });
         state.characters.forEach(wakeUp);
         addLog('你第 ' + loop.n + ' 次走进这扇门。', 'info');
         saveState(); renderUI(); closeSheet('sheetSave'); closeSheet('endingModal'); startOpening();
@@ -5487,7 +5491,7 @@
           const personal = [(alb.personals || []).includes(id) ? PERSONAL_SCENES[id].title : '', (alb.personals || []).includes(id + ':2') ? PERSONAL_SCENES_2[id].title : ''].filter(Boolean).join('、') || '尚未发现';
           const duos = (alb.duos || []).filter(k => k.split('+').includes(id)).map(k => codexName(k.split('+').find(x => x !== id)));
           const lines = [
-            '结局 ' + seen.length + ' / 6' + (seen.length ? '：' + seen.map(k => ENDINGS[id][k][0]).join('、') : ''),
+            '结局 ' + seen.length + ' / 6' + (seen.length ? '：' + seen.map(k => storyIndex[id].endings[k]).join('、') : ''),
             '喜欢的礼物：' + (like.length ? like.join('、') : '还没送对') + (dislike.length ? ' · 不太喜欢：' + dislike.join('、') : '') + (fine.length ? ' · 一般：' + fine.join('、') : ''),
             '个人小线：' + personal,
             '她们之间：' + (duos.length ? duos.join('、') : '尚未发现')
@@ -5704,9 +5708,30 @@
             : '<g fill="none" stroke="#b9605a" stroke-width="5" stroke-linecap="round"><path d="M226 256c12 6 14 30 8 52-6 24 18 40 44 34 22-6 20-22 2-20-20 2-22 26 6 32 16 4 34 0 44-6"/></g>') + '</svg>';
       }
 
+      // 等本轮按钮绑定结束再判断，任何含选择或后续操作的剧情都不能自动带过。
+      let momentSerial = 0;
+      function trackReading(title, text, more) {
+        const serial = ++momentSerial;
+        if (more) return;
+        Promise.resolve().then(() => {
+          const panel = document.getElementById('moment');
+          if (serial !== momentSerial || panel.classList.contains('hidden') ||
+              document.getElementById('momentChoices').childElementCount ||
+              document.getElementById('btnMomentClose').classList.contains('hidden')) return;
+          try {
+            const key = STORAGE_KEY + '_read', token = JSON.stringify([title, text]);
+            const seen = JSON.parse(localStorage.getItem(key) || '[]');
+            if (seen.includes(token)) {
+              if (state.skipRead) { closeSheet('moment'); showToast('已跳过 · ' + title, 'info'); }
+            } else localStorage.setItem(key, JSON.stringify([...seen.slice(-149), token]));
+          } catch (e) {}
+        });
+      }
+
       function showMoment(art, title, text, more, always) {
         if (!always) markAlbum('moments', title);
         if (state.momentsOff && !always) { showToast(title, 'info'); return; }
+        trackReading(title, text, more);
         document.getElementById('momentArt').innerHTML = art;
         document.getElementById('momentTitle').textContent = title;
         document.getElementById('momentText').textContent = text;
@@ -6258,9 +6283,11 @@
           '<g fill="#0c0a09" transform="' + (near ? 'translate(74 44) rotate(-30) scale(1.62)' : 'translate(84 30) rotate(-9) scale(1.5)') + '"><path d="' + PROFILE + '"/>' + HAIR[id] + '</g></svg>';
       }
 
-      function summonViaDm() {
-        const char = getChar(state.activeDmId);
-        const th = state.dmThreads[state.activeDmId];
+      function summonViaDm() { inviteGuestHere(state.activeDmId); }
+      function inviteGuestHere(id) {
+        if (busy()) return;
+        const char = getChar(id);
+        const th = state.dmThreads[id];
         if (!char || !th) return;
         if (char.restrained) { showToast(char.name + '正处于地下室限制状态，无法自行前来', 'warn'); return; }
         if (char.zone === state.player.zone) { showToast(char.name + '已经在你当前所在的' + ROOMS[state.player.zone].name, 'info'); return; }
@@ -6302,64 +6329,7 @@
       }
       // ===== 专属结局：由你和她之间真正发生过的事决定 =====
       // love 同行 / trust 信任 / cling 放不下 / hurt 受伤 / held 被留下 / far 疏远
-      const ENDINGS = {
-        lin: {
-          love:  ['第九扇门', '她把老宅的图纸折成一只纸船，放进门前的积水里。“旧的不要了。”她牵着你走进晨光，“我想画一栋新的。只有一间房，门朝你开。”'],
-          trust: ['图纸副本', '她把那张画着暗门的图纸裁成两半，一半给你，一半自己留着。“哪天你想回来，”她说，“得我们两个人都在，门才打得开。”'],
-          cling: ['没有出口的走廊', '你走到院门口，回头，二楼的窗亮着。她站在窗后，手里还握着尺，把你离开的步数，一步一步记在图上。'],
-          hurt:  ['拆除通知', '她画了一夜。天亮时图纸上所有的门都被涂成了墙。她从你身边走过，像走过一处不必再标注的空地。'],
-          held:  ['地下室平面图', '后来有人在地下室的墙上发现一幅铅笔画：四面墙，一把椅子，没有门。画得极其精确。作画的人，再也没有替谁画过房子。'],
-          far:   ['比例尺', '她礼貌地向你道别，像在图纸边角写下一行小字。你们之间的距离，按她的算法，一比一千。'] },
-        shen: {
-          love:  ['会游泳的人', '雨停了，她却脱了鞋，踩进最深的那汪水里，回头朝你伸手。“我现在什么都不怕了。”想了想，又说，“怕你走太快。”'],
-          trust: ['空白的录音', '她把录音笔交给你。你按下播放，只有雨声，和很轻的一句：“这一段，我没有录。因为我知道我会记得。”'],
-          cling: ['循环播放', '她说送到门口就好，又说送到路口就好。你上车以后，后视镜里她还站在原地，把录音笔贴在耳边，听你昨晚说的那句晚安。'],
-          hurt:  ['证据', '她没有哭，只是把录音笔按停，编号，放进信封。“我以前总担心自己记错。”她说，“这次不会了。”'],
-          held:  ['雷声', '很多年后，她仍然不能在下雨天关灯睡觉。别人问起，她只说那年住过一栋老房子，地下室里，听不见雷，也听不见人。'],
-          far:   ['第一场雨之后', '她抱着大衣匆匆上了第一班车。你们谁也没有说再见，都以为对方会先开口。'] },
-        gu: {
-          love:  ['坏账', '她撕掉最后一页账，任风把碎纸吹过草坪。“二十年，头一回亏得这么彻底。”她把手放进你的口袋，“别想还，我不收。”'],
-          trust: ['对等条款', '她伸出手，和你郑重地握了一下。“合作愉快。”走出几步又折回来，把一把钥匙放进你掌心，“附件，忘了给你。”'],
-          cling: ['应收未收', '她说得很体面：有空联系。可是每个月的同一天，你都会收到一封没有内容的信，寄件人一栏，字迹工整得像在发抖。'],
-          hurt:  ['清算', '她把镜片擦得很亮，亮得看不见眼睛。“每一笔我都记着。”她合上公文包，“不急。利息，我按天算。”'],
-          held:  ['遗漏事项', '账本停在那一晚，后面全是空白。审计的人问起缺掉的几页，她看着自己的手腕，说：“那几天，不在账上。”'],
-          far:   ['两清', '她核对了一遍，确认你们互不相欠。这本该是好消息，她走的时候却停了一下，像发现哪里少算了一项。'] },
-        xu: {
-          love:  ['独家', '她删掉写了一周的稿子，合上电脑，把风衣分给你一半。“标题我想好了，”她在你耳边说，“但这一篇，只发给你一个人。”'],
-          trust: ['匿名来源', '她给你留了一个从不给人的号码。“出了事，打这个。”她竖起衣领走进雾里，又回头补了一句，“没出事，也可以打。”'],
-          cling: ['追踪报道', '你总觉得街角有人。有一天你忽然回头，她站在报刊亭旁，风衣湿透，第一次没有躲。“我查了很久，”她说，“还是没查出来，我为什么走不开。”'],
-          hurt:  ['头版', '三天后，《雨夜老宅》登了出来。没有你的名字，但每一句都认得你。文末写着：本文作者即当事人。'],
-          held:  ['失联七十二小时', '警车来得比晨光早。她从地下室走上来，眯着眼，第一句话不是求救，是问：“今天几号？我要记下来。”'],
-          far:   ['无可奉告', '她在你开口之前就摇了摇头，竖起衣领走了。你后来翻过很多天的报纸，没有找到一个字。'] },
-        jiang: {
-          love:  ['四手联弹', '临走前她又坐回琴边，拍了拍身旁的位置。“那一小节，我一个人永远弹不完。”你不会弹，她便握着你的手，把最后一个音按到了天亮。'],
-          trust: ['为自己而奏', '她把那个装着钱的信封原样退了回去，然后弹了一首谁也没点过的曲子。弹完，她朝你鞠了一躬：“谢谢你教我，可以不问别人想听什么。”'],
-          cling: ['延音踏板', '你走后，琴声还在。同一首，同一个小节，一遍又一遍，踏板始终没有松开，好像只要声音不断，你就还没有走远。'],
-          hurt:  ['断弦', '她弹到一半停了，合上琴盖，很轻。“我以为，只要够好，就不会被这样对待。”她看着自己的手，“原来不是我不够好。”'],
-          held:  ['休止符', '那架琴再也没有响过。有人说调音师来看过，弦都好好的。坏掉的，是她听见自己名字时，指尖会发抖的那个地方。'],
-          far:   ['背景音乐', '她冲你笑了笑，像对每一位客人那样。你走出很远才想起来，一整晚，你都没有问过她弹的是什么。'] },
-        su: {
-          love:  ['开瓶即饮', '她把酒窖里那瓶最老的抱了出来，在车前盖上磕开。“留着干什么？”她灌了一口，又来吻你，“好东西就该今天喝完，明天再酿。”'],
-          trust: ['真年份', '她撕掉所有假酒标，当着你的面，一瓶一瓶写上真的。写到最后一瓶，她写下今年：“这瓶不卖。等你回来开。”'],
-          cling: ['宿醉', '她笑着说自己从不等人。可是每到下雨的晚上，酒窖的灯就亮着，桌上两只杯子，一只满的，一只也满的。'],
-          hurt:  ['酸败', '她晃了晃杯子，闻了闻，倒进水槽。“开坏了。”她说，也不知是说酒，还是说别的，“可惜了这么好的年份。”'],
-          held:  ['封瓶', '她后来仍然爱笑，只是再也不下酒窖。她说那里太暗，关上门以后，连香气都像在喊人。'],
-          far:   ['试饮', '她朝你举了举杯：“下次来，挑瓶贵的。”你们都知道，这种话不需要兑现。'] },
-        wen: {
-          love:  ['未记录', '她把整本笔记投进壁炉，火光映着她没戴眼镜的脸。“里面有一页写你，写了十一遍，每遍都不对。”她靠在你肩上，“算了，你自己来告诉我。”'],
-          trust: ['知情同意', '她逐一找到每位宾客，把写着她们的那页亲手还回去。最后走到你面前，递来一支笔：“这一页，我想和你一起写。”'],
-          cling: ['移情', '她比谁都清楚这叫什么，也比谁都清楚该怎么处理。她写好了整套方案，签上名，然后仍然每晚坐在你坐过的那把椅子上。'],
-          hurt:  ['诊断', '“你不是不懂别人的拒绝。”她把笔记翻到你那一页，声音平静，“你只是听见了，然后选择继续。”她把那一页撕下来，留在了桌上。'],
-          held:  ['第一视角', '她后来写了一篇很有名的论文，关于被困住的人如何计算时间。没有人知道，附录里那位不具名的受访者，就是她自己。'],
-          far:   ['旁观者', '她合上笔记，朝你点点头。你永远不会知道那一页写了什么，也永远会偶尔想起来。'] },
-        lu: {
-          love:  ['卸甲', '她把整串钥匙放在门厅的桌上，一把也没有带。“这份工作我辞了。”她别扭地伸出手，等你牵，“以后只守一个人。兼职不接。”'],
-          trust: ['平手', '她把值夜记录撕成两半，还给你一半。“有人问起，就说那晚我睡着了。”她扬了扬下巴，“下次较量，别让我。”'],
-          cling: ['夜巡', '她说只是顺路。于是每天深夜，你窗下都有一阵很稳的脚步声，走过去，停一停，再走回来，从来不敲门。'],
-          hurt:  ['出剑', '她只做了一件事：把那份精确到分钟的记录，交给了该交的人。“我警告过你，”她戴好手套，“这一步，我不让。”'],
-          held:  ['失守', '她守了一辈子的门，最后被关在门里。获救那天她走得很稳，只是从那以后，她所有的屋子，都没有再装过锁。'],
-          far:   ['交接班', '她在登记簿上写下你离开的时间，精确到分，然后合上。“慢走。”像对每一个从这扇门出去的人。'] }
-      };
+
       const FATE_NAMES = { love: '同行', trust: '信任', cling: '放不下', hurt: '受伤', held: '被留下', far: '疏远' };
 
       function fateOf(c) {
@@ -6404,72 +6374,7 @@
 
       // 八个人的心事：各三段，信任到了才开口；第一段怎么答，她在第三段会记得
       const STORY_NEED = [55, 68, 80];
-      const STORIES = {
-        lin: [
-          { title: '没有窗的房间', text: '她摊开一张旧图纸，指着角落里最小的一格：“这是我在事务所的位置。三年了，我替他们画过两百多扇窗，这一格一直没有。没人忘记，是我自己没敢画。”',
-            choices: [['把铅笔递给她', '她握着笔停了很久，落下一道很短的线。“先画一扇小的，”她说，“能看见雨就行。”'], ['“那来我这边看雨。”', '她把椅子挪过来，挪了三次，才挪到你说的那个位置。“……从这里看，是比图纸上宽。”']] },
-          { title: '被改掉的署名', text: '“老宅的修缮方案是我做的。”她把封面翻给你看，署名那一行贴着白纸条，“父亲说，写我的名字，客户会不放心。我说好。我什么都说好。”',
-            choices: [['“你自己想怎么写？”', '她揭开纸条，揭得很慢，怕弄破底下的字。底下是空的。她忽然笑了：“原来是等我自己来填。”'], ['念一遍她的名字', '你念得很轻。她低着头，像在听一间空房子里的回声。“再念一次，”她说，“我想记住它有多长。”']] },
-          { title: '第一扇门', echo: ['她带来了一张新图纸。那天你递来的铅笔，已经短了一截。', '她带来了一张新图纸。窗边画着两把椅子，正是那晚你们看雨的位置。'], text: '“我回绝了家里的下一个项目。电话里我说了‘不’，说完手一直在抖。”她把图纸推到你面前，门的位置还空着，“这扇门，我想听听你的，但由我来画。”',
-            choices: [['“朝你想去的地方开。”', '她画了一扇向外开的门。画完看了很久，才小声说：“我以前总在算，别人从哪边进来。”', '图纸右下角，第一次写着她自己的名字。'], ['“留一把钥匙给我。”', '她在门边画了一枚很小的钥匙，又把它涂黑，涂得很仔细。“好，”她说，“只画了一把。”', '那枚涂黑的钥匙，她后来真的配了出来，放在你手心里。']] }
-        ],
-        shen: [
-          { title: '第七遍名单', text: '她把手机屏幕转向你，是一份展览名单。“我改了七遍。每一遍都把自己排在最后，然后删掉。”她飞快地把屏幕按灭，“别人问起来，我就说我是来帮忙的。”',
-            choices: [['“把第一遍给我看看。”', '第一遍里，她的名字排在第三个。她看着那一行，像看见一个很久没联系的朋友：“那天，我胆子好大。”'], ['“我会去看你的画。”', '她愣了一下，把手机捂在胸口。“你要是真的来，”她说，“就站在最左边那幅前面。别出声，我会知道。”']] },
-          { title: '不敢出声的那年', text: '“以前有人当着一屋子人，说我的画像没睡醒。大家都笑，我也笑了。”她转着录音笔，“从那以后，我就把话都录下来。万一哪天需要证明，我不是自己想多了。”',
-            choices: [['“你没有想多。”', '她张了张嘴，没有说出话，先红了眼睛。过了一会儿，她把录音笔调头，对着自己，录下了你这一句。'], ['陪她一起安静一会儿', '你什么也没说。雨下了大半首曲子那么久，她的肩膀才慢慢落下来：“……原来不出声，也可以不是害怕。”']] },
-          { title: '最左边那幅', echo: ['“我把名单交上去了，用的是第一遍。”她说得很快，像怕自己反悔。', '“最左边的位置，他们给我了。”她说得很快，像怕自己反悔。'], text: '她从画筒里抽出一张小画：雨夜，一扇亮着的窗，窗里两个影子，靠得很近，但看不清脸。“还没有名字。我想在今晚取好。你说，我听着。”',
-            choices: [['“你来取，我记着。”', '她想了很久，凑到你耳边说了两个字，又退开，耳朵全红了。“不许告诉别人。开展那天，他们自己会看见。”', '开展那天，她站在自己的画旁边，没有躲。'], ['“叫《别关灯》。”', '她低头把三个字写在画背后，一笔一划。写完吹了吹墨：“那你要记得。以后……别关灯。”', '那幅《别关灯》没有卖。它挂在你们都看得见的地方。']] }
-        ],
-        gu: [
-          { title: '一笔算不清的账', text: '“你知道那笔保证金去哪了吗？”她把账本推过来，翻到最旧的一页，“我母亲的手术费。补上只用了四十天。可从那以后，每个人看我，都像在看那四十天。”',
-            choices: [['合上账本', '你把账本合上，推回她手边。她盯着封皮看了很久：“你是第一个没有往后翻的人。”'], ['“你母亲现在好吗？”', '她像被问住了。算了十年数字的人，没有准备过这一题。“……好。她问我，为什么总不回去吃饭。”']] },
-          { title: '她留的后手', text: '她从袖口抽出一张折好的纸，放在桌上：“这是我准备用来对付你的。收集了很久，字字属实。”她抬起眼，“我本来打算，在你第一次食言的时候用。”',
-            choices: [['不打开，还给她', '她把纸一折再折，折到不能再小，扔进了烛火。“亏了，”她看着灰说，语气却很轻，“这笔我认亏。”'], ['“那就一直留着。”', '她怔了怔，笑出声来，是那种没有算过的笑。“你真是……”她把纸收回袖口，“好。押在我这儿，利息按天算。”']] },
-          { title: '不必对账', echo: ['“上次你合上了账本。”她说，“我回去想了三天，想不出你图什么。”', '“我回去吃饭了。”她说，“母亲问，是谁提醒我的。我没有说，她就笑。”'], text: '她今晚没带账本，两手空空地坐在你对面，像不太习惯。“我把那四十天，原原本本写给了董事会。结果怎样，我没算。”她停了一下，“我第一次不知道下一步是什么。”',
-            choices: [['“那就先别走下一步。”', '她靠进椅背，闭上眼睛。烛火烧短了一截，她才开口：“原来不算账的时候，时间是这么长的。”', '董事会的回信到了。她拆开前先看了你一眼，然后发现，输赢都没有那么重。'], ['把手放在她手心里', '她低头看着你的手，下意识想掂一掂分量，又停住了。她合拢手指：“这个不入账。”', '她换了一本新账本。第一页只写了你的名字，后面没有数字。']] }
-        ],
-        xu: [
-          { title: '撤掉的那一版', text: '“两年前我写过一篇稿子。上线四十分钟，撤了。”她用拇指反复擦着镜头盖，“信我的那个人，因此丢了工作。她没有怪我。她说，你以后别再写真名了。”',
-            choices: [['“她叫什么名字？”', '她看了你很久，第一次没有反问你为什么想知道。她把那个名字说了出来，声音很稳，像终于把它登了出去。'], ['“所以你才怕留下把柄。”', '“不是怕，”她说完，自己先停住了，“……是怕。怕下一个因为我倒霉的人，坐得离我太近。”她没有把椅子挪开。']] },
-          { title: '关掉的三个设备', text: '她把手机、录音器、一枚纽扣大小的东西，一件件摆在桌上，全都关了。“从进这栋宅子起，你说过的每句话我都存着。”她把手收回去，“现在没有了。你可以问我一个问题。”',
-            choices: [['“你查到想要的了吗？”', '“查到了。”她说，“然后发现那不是我想要的。”她把那枚纽扣推给你，“这个你留着。算我的押金。”'], ['“你冷不冷？”', '她准备了十几种回答，没有一种用得上。过了好一会儿，她把手放进你外套的口袋里：“……这题超纲了。”']] },
-          { title: '署真名的稿子', echo: ['“我找到她了。那个名字，你问过的。”她把一封回信放在你面前，信封是拆开的。', '“我坐近了，你也没有倒霉。”她说得像一条需要反复核实的消息。'], text: '她拿出一份打印稿，是写这栋老宅的。你在里面找了一遍，没有看见自己。“所有人都化了名，只有你，我整段删了。”她把笔帽咬开，“最后一行，还差署名。”',
-            choices: [['“写你自己的。”', '她写得很快，写完却没有立刻合上笔。“两年了，”她说，“我都快忘了这三个笔画怎么连。”', '稿子登了出来，署的是真名。这一次没有人撤掉它。'], ['“删掉的那段，念给我听。”', '她把灯拧暗，念得很慢，念到一半就念不下去了。“剩下的不登，”她把纸折起来放进你手里，“只有一份，孤本。”', '那段没有登出的文字，折痕已经快磨破了。你们都没有再复印一份。']] }
-        ],
-        jiang: [
-          { title: '弹错的那个音', text: '她反复弹同一小节，每次都在同一个地方停下。“毕业那场，我在这里弹错了。台下很安静，没有人听出来。”她按着那个键不放，“可我听了七年。”',
-            choices: [['“弹错的那版，我想听。”', '她把错的那个音弹了出来，很重。余音散完，她眨了眨眼：“……好像，也没有那么难听。”'], ['在她旁边坐下', '琴凳很窄，你们的肩挨着。她重新起头，到了那一小节，没有停。直到最后一个音落下，她才发现自己过去了。']] },
-          { title: '替人传过的话', text: '“我收过一笔钱，替人带了一句话。”她没有看你，“就一句。第二天，那个人就从这里搬走了。我一直没敢问，那句话是什么意思。”她把一只信封放在琴盖上，“钱我一分没动。”',
-            choices: [['陪她把信封寄回去', '她写地址写了三遍。封口的时候，她说：“以后谁再让我带话，我就请他自己来说。”'], ['“你当时一定很害怕。”', '她忽然哭了，哭得很小声，像怕吵到谁。你没有劝她停。雨声替她垫着，一直垫到她自己擦干了脸。']] },
-          { title: '不为谁弹的曲子', echo: ['“那个弹错的音，我把它写进去了。”她翻开一页手写的谱子。', '“我把琴凳换了一张宽一点的。”她拍了拍身边，翻开一页手写的谱子。'], text: '谱子上没有标题，也没有写给谁。“以前我弹琴，总在看谁皱了眉，谁想走。这一首，我写的时候什么都没有看。”她把手放上琴键，又回头，“你想听吗？不想也没关系。我还是会弹完的。”',
-            choices: [['闭上眼睛听', '你听见那个“错”的音，稳稳地待在它该在的地方。弹完她没有问你好不好听。她自己知道。', '那首曲子后来有了标题，是她自己的名字。'], ['替她翻谱', '翻到最后一页，纸是空的。她没有停，照着空白一直弹下去，弹给你看，也弹给她自己。', '她的谱子总在最后留一页空白。她说，那一页是你翻的。']] }
-        ],
-        su: [
-          { title: '改过的年份', text: '她拎出一瓶酒，用指甲慢慢揭开酒标。“这瓶不是八二年的。我爸去世那年，窖里的好酒被人搬空了，我就自己写了标签。”她笑着，手却没停，“客人喝得可高兴了。没人知道，里头装的是我硬撑。”',
-            choices: [['“开了它，就喝这个年份。”', '她愣了愣，拔开瓶塞。酒有点涩。她喝了一口，又一口：“这才是那一年的味道。骗了别人这么久，倒把自己也骗了。”'], ['“你撑得很漂亮。”', '她的笑停在脸上，慢慢变成了另一种。“嘴这么甜，”她碰了碰你的杯子，声音低下来，“……再说一遍，我没听够。”']] },
-          { title: '一个人的饭', text: '厨房里只亮着一盏灯。她在下面，只下了一碗。“我请过上千人喝酒，可没有请谁吃过饭。”她用筷子搅着，没有回头，“酒桌上的人散了就散了。饭桌上的，走了会难受。”',
-            choices: [['再拿一副碗筷', '她把一碗面分成两碗，分得很认真，连葱花都数过。“不够吃，”她说，“下回我多下点。”说完自己愣了：她说了下回。'], ['“我不急着走。”', '她把火关小，靠着灶台看你。面坨了，谁也没有动。“那你慢慢坐，”她说，“这盏灯，我一个人的时候从来不关。”']] },
-          { title: '真的那一瓶', echo: ['“上回那瓶涩的，我把标签重写了。”她说，“写的是真年份。”', '“你说我撑得漂亮，我记着呢。”她说，“可今天我不想撑。”'], text: '她从最里面那格取出一瓶落满灰的酒，没有标签。“这是唯一没被搬走的。我爸说，等我遇见值得的人再开。”她把开瓶器放在你手里，手有一点凉，“我想了一路，要不要说是八二年的。”',
-            choices: [['“留着，等你真想开的那天。”', '她抱着那瓶酒，笑得眼睛都湿了。“傻子，”她说，“值得的人才会这么说。”酒放了回去，灰上留着两个人的指印。', '那瓶酒一直没开。灰上的指印，她不许任何人擦。'], ['一起打开它', '瓶塞发出很轻的一声，像谁叹了口气。酒已经淡了，几乎只剩水的味道。她喝完，把头靠在你肩上：“刚刚好。”', '空瓶子摆在饭桌上，插着花。桌边永远是两副碗筷。']] }
-        ],
-        wen: [
-          { title: '合不上的本子', text: '“你们每个人我都写了。”她把本子放在桌上，用手压着，“谁在说谎，谁在难过，写得很准。昨晚我从头读了一遍，发现有一个人，一个字也没有。”她顿了顿，“我自己。”',
-            choices: [['“那我来问，你来答。”', '你问了三个问题。第三个她答了很久，答完才发现你没有记笔记。“原来被人听，”她说，“是这个感觉。会有点站不稳。”'], ['替她把本子合上', '她的手还压在封面上，你的手盖了上去。她没有抽开。“职业习惯，”她轻声说，“我正在分析你为什么这样做。……算了，不分析了。”']] },
-          { title: '没有同意的人', text: '“我写他们，没有问过他们愿不愿意。”她翻到折角的一页，“我以前告诉自己，这叫观察。其实是偷。我偷了别人最难过的样子，还替它们润了色。”',
-            choices: [['“一个一个去问。”', '她列了一张名单，第一个写的是你。“那么，”她坐直了，像第一次见面那样认真，“我写过你。你愿意留下吗？”'], ['陪她把那些页撕下来', '撕到第七页，她停下来看了一眼，又继续。纸片落了一地。“奇怪，”她说，“我以为会心疼，却觉得手变轻了。”']] },
-          { title: '第一人称', echo: ['“你那天问我的第三个问题，我后来又答了一遍。”她说，“写下来的。”', '“那天之后，我没有再分析过你。”她说，“忍得很辛苦。”'], text: '她递来一页纸，字迹比平时乱得多。开头是“我”。“我教了十几年别人怎么说‘我感到’，今晚是第一次自己写。”她把脸转向窗，“你看的时候，别看我。”',
-            choices: [['读完，说一句“谢谢你”', '她没有问你读懂了多少。玻璃上，她看见你把那页纸抚平，对折，还给她。她终于转回来：“不用谢。我也愿意。”', '她的新书只有一个主角，用的是第一人称。'], ['“我想听你自己念。”', '她念得磕磕绊绊，念到“我想留下”四个字时停住，抬头看你。后面还有半页，她没有再念。不需要了。', '那半页她一直没有念完。她说，留着，以后每年念一行。']] }
-        ],
-        lu: [
-          { title: '最后一剑', text: '她握着一柄旧剑，手腕很稳。“决赛最后一剑，我看见对手的膝盖在抖，旧伤。只要攻下盘，我就赢。”她把剑尖慢慢放低，“我收了手，输了。所有人都说我怯场，我没有解释。”',
-            choices: [['“那一剑，我看懂了。”', '她转过头，看了你很久，像在确认一个判定。然后她把剑立起来，剑柄贴近唇边，对你行了一个完整的礼。'], ['“你后悔吗？”', '“每天。”她答得很快，随后又慢下来，“……后悔没有告诉她，是我让的。不，是后悔没有问，她的膝盖好了没有。”']] },
-          { title: '值夜的人', text: '“屋主付钱，让我记下这里每晚发生的事。”她把值夜本递给你，翻到你来的那一页。时间，地点，都在。可后面几页，越来越短，最后一页只有四个字：一切如常。“我漏记了很多，”她说，“都是关于你的。”',
-            choices: [['“别为我丢了差事。”', '“差事而已。”她把本子拿回去，利落地合上，“我守门这么多年，第一次分清，是在替谁守。”'], ['在那页空白处写上名字', '你写下自己的名字，她接过笔，在旁边写了她的。两个名字挨着，像同一班岗。“这页，”她说，“我不交。”']] },
-          { title: '卸下面罩', echo: ['“你说你看懂了那一剑。”她说，“我把录像翻出来，自己也看了一遍。”', '“我给她打了电话。”她说，“膝盖好了。她说，她一直知道。”'], text: '她把击剑面罩放在桌上，面朝下。“我辞了值夜。今晚这栋房子里，没有一扇门归我管。”她站在你面前，两只手空着，不知道该放在哪里，“没有要守的东西，我不太会站了。”',
-            choices: [['“那就坐下。”', '她坐得笔直，过了一会儿，背才慢慢靠上椅子。又过了一会儿，她睡着了。这是你第一次看见她睡着的样子，眉头是松的。', '她重新开始教人击剑。第一课教的是，怎么放下剑。'], ['抱住她', '她僵了三秒，你数着的。然后她把额头抵在你肩上，全部的重量，一点一点交了过来。“接住了？”她问。“接住了。”', '她还是习惯站在门边。只是现在，她站在门里面，和你一起。']] }
-        ]
-      };
+
       function storyOf(c) { return (state.stories && state.stories[c.id]) || { step: 0, picks: [], at: -1 }; }
       function storyReady(c) {
         const s = storyOf(c);
@@ -6477,15 +6382,16 @@
       }
       function storyHint(c) {
         const s = storyOf(c);
-        if (s.step >= 3) return '心事 3/3';
+        if (s.step >= 3) return '心事 3/3' + (state.letters?.[c.id] ? ' · 已读后续' : ' · 独处时听后续');
         const why = c.trust < STORY_NEED[s.step] ? '信任到 ' + STORY_NEED[s.step] + ' 她会开口' : c.restrained ? '先解开她' : openDebts(c.id).length ? '先还清欠她的' : c.alert >= 60 ? '等她放下警觉' : s.at === phaseIndex() ? '下个时段再听' : '她有话想说，和她独处时去听';
         return '心事 ' + s.step + '/3 · ' + why;
       }
-      function storyText(id, k, picks) { const ch = STORIES[id][k]; return (ch.echo ? ch.echo[picks[0] ? 1 : 0] : '') + ch.text; }
+      function storyText(id, k, picks) { const ch = window.nightStories.STORIES[id][k]; return (ch.echo ? ch.echo[picks[0] ? 1 : 0] : '') + ch.text; }
       function openStory(charId) {
         const c = getChar(charId);
         if (!c || busy() || outOfTime() || !storyReady(c) || c.zone !== state.player.zone || state.characters.some(o => o.id !== charId && o.zone === c.zone)) return;
-        const s = storyOf(c), k = s.step, ch = STORIES[charId][k];
+        if (needStories(() => openStory(charId))) return;
+        const s = storyOf(c), k = s.step, ch = window.nightStories.STORIES[charId][k];
         closeSheet('sheetAction');
         showMoment(artStory(charId, k), c.name + ' · ' + ch.title, storyText(charId, k, s.picks), null, true);
         // 没选之前可以退出，什么都不会发生
@@ -6500,8 +6406,10 @@
         box.firstChild.focus({ preventScroll: true });
       }
       function pickStory(charId, k, i) {
-        const c = getChar(charId), s = storyOf(c), ch = STORIES[charId][k];
-        if (s.step !== k || !advanceMinutes(20)) return;
+        const c = getChar(charId), s = storyOf(c), ch = window.nightStories.STORIES[charId][k];
+        if (s.step !== k || outOfTime()) return;
+        checkpoint('心事 · ' + ch.title);
+        advanceMinutes(20);
         state.stories[charId] = { step: k + 1, picks: [...s.picks, i], at: phaseIndex() };
         bump(charId, i ? { trust: 3, dep: 7, alert: -6 } : { trust: 7, dep: 2, alert: -8 });
         addMemory(charId, '「' + ch.title + '」' + ch.choices[i][0].replace(/[“”]/g, '') + '。');
@@ -6513,7 +6421,8 @@
       function rereadStory(charId, k) {
         const c = getChar(charId), s = storyOf(c);
         if (k >= s.step) return;
-        const ch = STORIES[charId][k];
+        if (needStories(() => rereadStory(charId, k))) return;
+        const ch = window.nightStories.STORIES[charId][k];
         showMoment(artStory(charId, k), c.name + ' · ' + ch.title, storyText(charId, k, s.picks) + '\n\n' + ch.choices[s.picks[k]][1],
           k + 1 < s.step ? { label: '下一段', run: () => rereadStory(charId, k + 1) } : null, true);
       }
@@ -6535,12 +6444,13 @@
       }
 
       function showFate(index) {
-        const c = state.characters[index], kind = fateOf(c), [title, text] = ENDINGS[c.id][kind], next = state.characters[index + 1];
+        if (needStories(() => showFate(index))) return;
+        const c = state.characters[index], kind = fateOf(c), [title, text] = window.nightStories.ENDINGS[c.id][kind], next = state.characters[index + 1];
         markFate(c.id + ':' + kind);
         const caseEntry = CASES.find(x => x.contact === c.id), caseResult = caseEntry && state.caseResults ? state.caseResults[caseEntry.id] : null;
         const caseText = kind === 'hurt' || kind === 'held' ? '' : caseResult === 'private' ? caseEntry.reply : caseResult === 'public' ? caseEntry.ending : '';
-        const storyText = (kind === 'love' || kind === 'trust') && storyOf(c).step === 3 ? STORIES[c.id][2].choices[storyOf(c).picks[2]][2] : '';
-        showMoment(kind === 'held' ? artChair(true) : artDawn(kind, c.id), c.name + ' · ' + title, text + (storyText ? '\n' + storyText : '') + (caseText ? '\n' + caseText : ''),
+        const storyText = (kind === 'love' || kind === 'trust') && storyOf(c).step === 3 ? window.nightStories.STORIES[c.id][2].choices[storyOf(c).picks[2]][2] : '';
+        showMoment(kind === 'held' ? artChair(true) : artDawn(kind, c.id), c.name + ' · ' + title, text + (storyText ? '\n' + storyText : '') + (caseText ? '\n' + caseText : '') + (kind === 'hurt' || kind === 'held' ? '' : letterEnding(c.id)),
           next ? { label: '下一位：' + next.name, run: () => showFate(index + 1) } : null, true);
         renderFateList();
       }
@@ -6550,7 +6460,7 @@
         state.characters.forEach((c, i) => {
           const kind = fateOf(c), b = document.createElement('button');
           b.type = 'button'; b.className = 'opt fate';
-          b.innerHTML = '<img class="face" src="' + ASSETS.chars[c.id] + '" alt="" /><span>' + c.name + '<small>' + ENDINGS[c.id][kind][0] + '</small></span><em class="' + (kind === 'hurt' || kind === 'held' ? 'rose' : '') + '">' + FATE_NAMES[kind] + '</em>';
+          b.innerHTML = '<img class="face" src="' + ASSETS.chars[c.id] + '" alt="" /><span>' + c.name + '<small>' + storyIndex[c.id].endings[kind] + '</small></span><em class="' + (kind === 'hurt' || kind === 'held' ? 'rose' : '') + '">' + FATE_NAMES[kind] + '</em>';
           b.addEventListener('click', () => showFate(i));
           box.appendChild(b);
         });
@@ -6562,6 +6472,7 @@
         document.getElementById('endingTitle').textContent = route.title;
         document.getElementById('endingSummary').textContent = route.desc + (plotEpilogue() ? '\n' + plotEpilogue() : '');
         renderFateList();
+        document.getElementById('freePlay').classList.toggle('hidden', !state.dawnEnded || !!state.freePlay);
         document.getElementById('btnLoopEnd').classList.toggle('hidden', !state.dawnEnded);
         document.getElementById('loopEndNote').textContent = state.dawnEnded ? loopHint() : '';
         document.getElementById('endingModal').classList.remove('hidden');
@@ -6609,7 +6520,7 @@
           const m = label.match(/^(.*?)（(.*)）$/);
           b.type = 'button'; b.className = 'opt';
           b.innerHTML = '<span>' + (m ? m[1] + '<small>' + m[2] + '</small>' : label) + '</span>';
-          b.addEventListener('click', () => { ch.apply(); markAlbum('events', evt.id); if (!state.seenEvents) state.seenEvents = []; state.seenEvents.push(evt.id); state.pendingEvent = null; state.pendingMod = null; confirmNightNext(); });
+          b.addEventListener('click', () => { checkpoint('时段抉择 · ' + evt.title, 'report'); ch.apply(); markAlbum('events', evt.id); if (!state.seenEvents) state.seenEvents = []; state.seenEvents.push(evt.id); state.pendingEvent = null; state.pendingMod = null; confirmNightNext(); });
           choiceBox.appendChild(b);
         });
         document.getElementById('nightReportModal').classList.remove('hidden');
@@ -6653,7 +6564,7 @@
         applyRuleEffects();
         raiseCravings();
         raiseThreat();
-        raiseInvite(); raiseChat();
+        raiseInvite(); raiseChat(); planEncounters();
         Object.keys(state.hiddenCache || {}).forEach(zid => {
           if (!state.hiddenCache[zid] || zid === 'room_player' || !ROOMS[zid] || !ROOMS[zid].owner) return;
           const owner = getChar(ROOMS[zid].owner);
@@ -6673,6 +6584,7 @@
         startArrival();
         state.chance = null; state.chanceRolls = null;
         rollRoomChance(true);
+        saveState();
         if (nextPhase === 'day') startChapter();
         if (nextPhase === 'day' && nextNight >= 7 && !state.dawnEnded) {
           state.dawnEnded = true;
@@ -6683,17 +6595,24 @@
       }
 
       function bindHoldButton(btn, onComplete) {
-        let timer = null, progress = 0;
+        let timer = null;
         const fill = btn.querySelector('.hold-fill');
-        function clearHold() { if (timer) { clearInterval(timer); timer = null; } progress = 0; if (fill) fill.style.width = '0%'; }
+        const duration = 432;
+        function clearHold() {
+          clearTimeout(timer);
+          timer = null;
+          if (fill) { fill.style.transition = 'none'; fill.style.width = '0%'; }
+        }
         function startHold(e) {
           if (e) e.preventDefault();
           clearHold();
-          timer = setInterval(() => {
-            progress += 9;
-            if (fill) fill.style.width = Math.min(100, progress) + '%';
-            if (progress >= 100) { clearHold(); onComplete(); }
-          }, 36);
+          if (fill) {
+            fill.getBoundingClientRect();
+            fill.style.transition = 'width ' + duration + 'ms linear';
+            fill.style.width = '100%';
+          }
+          // 以实际等待时间判定，低帧率下无需等到十二次重绘。
+          timer = setTimeout(() => { clearHold(); onComplete(); }, duration);
         }
         btn.addEventListener('pointerdown', startHold);
         ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, clearHold));
@@ -6772,6 +6691,7 @@
         if (!ch || state.plot[i] !== undefined) return;
         const prev = i > 0 ? state.plot[i - 1] : null, recall = prev && CHAPTER_RECALL[i] ? CHAPTER_RECALL[i][prev] : '';
         openingStep(artDoor(), ch.title, (recall ? recall + '\n\n' : '') + ch.text, ch.opts.map(([label, note, fx, flag, reply]) => [label, note, () => {
+          checkpoint(ch.title, 'chapter');
           state.plot[i] = flag;
           if (fx.rumor) bumpRumor(fx.rumor);
           if (fx.all) state.characters.forEach(c => { if (fx.all.a) c.alert = clamp100(c.alert + fx.all.a); if (fx.all.t) gainTrust(c, fx.all.t); });
@@ -6789,6 +6709,57 @@
         if (keep >= 4) return '你把线索一件件收进口袋。天亮时，没有人知道你知道多少，只有你自己明白，这座老宅从来没有真正对你开过门。';
         if (open >= 4) return '你让每一件事都摊在桌面上。天亮时，没有人再需要假装，老宅里第一次有了没有秘密的早晨。';
         return '你有时藏，有时摊开。天亮时，有人记得你替她挡过的那一次，也有人记得你把真相放在桌上的那一刻。';
+      }
+      // 网页只内置目录。离线单文件直接携带全文。
+      const storyIndex = {"lin":{"titles":["没有窗的房间","被改掉的署名","第一扇门"],"endings":{"love":"第九扇门","trust":"图纸副本","cling":"没有出口的走廊","hurt":"拆除通知","held":"地下室平面图","far":"比例尺"},"letter":"给旧屋开一扇窗"},"shen":{"titles":["第七遍名单","不敢出声的那年","最左边那幅"],"endings":{"love":"会游泳的人","trust":"空白的录音","cling":"循环播放","hurt":"证据","held":"雷声","far":"第一场雨之后"},"letter":"没有标签的展品"},"gu":{"titles":["一笔算不清的账","她留的后手","不必对账"],"endings":{"love":"坏账","trust":"对等条款","cling":"应收未收","hurt":"清算","held":"遗漏事项","far":"两清"},"letter":"一笔零元的账"},"xu":{"titles":["撤掉的那一版","关掉的三个设备","署真名的稿子"],"endings":{"love":"独家","trust":"匿名来源","cling":"追踪报道","hurt":"头版","held":"失联七十二小时","far":"无可奉告"},"letter":"末版留白"},"jiang":{"titles":["弹错的那个音","替人传过的话","不为谁弹的曲子"],"endings":{"love":"四手联弹","trust":"为自己而奏","cling":"延音踏板","hurt":"断弦","held":"休止符","far":"背景音乐"},"letter":"休止符"},"su":{"titles":["改过的年份","一个人的饭","真的那一瓶"],"endings":{"love":"开瓶即饮","trust":"真年份","cling":"宿醉","hurt":"酸败","held":"封瓶","far":"试饮"},"letter":"最后一张酒单"},"wen":{"titles":["合不上的本子","没有同意的人","第一人称"],"endings":{"love":"未记录","trust":"知情同意","cling":"移情","hurt":"诊断","held":"第一视角","far":"旁观者"},"letter":"留给自己的钟点"},"lu":{"titles":["最后一剑","值夜的人","卸下面罩"],"endings":{"love":"卸甲","trust":"平手","cling":"夜巡","hurt":"出剑","held":"失守","far":"交接班"},"letter":"交班以后"}};
+      const storySource = 'story-pack.js?v=d05b1fabdcd48ba4';
+      let storyLoading = false;
+      function needStories(retry) {
+        if (window.nightStories) return false;
+        if (storyLoading) return true;
+        storyLoading = true;
+        const current = state, script = document.createElement('script');
+        const layer = document.querySelector('.veil:not(.hidden)');
+        script.src = storySource;
+        script.onload = () => {
+          storyLoading = false;
+          script.remove();
+          if (window.nightStories && current === state && (!layer || !layer.classList.contains('hidden'))) retry();
+        };
+        script.onerror = () => {
+          storyLoading = false;
+          script.remove();
+          showToast('剧情载入失败，请检查网络后重试', 'warn');
+        };
+        document.head.appendChild(script);
+        return true;
+      }
+      function letterReady(c) {
+        return storyOf(c).step === 3 && !state.letters?.[c.id] && !c.restrained && !openDebts(c.id).length;
+      }
+      function openLetter(id) {
+        const c = getChar(id);
+        if (!c || !letterReady(c) || !alone(c) || busy() || outOfTime()) return;
+        if (needStories(() => openLetter(id))) return;
+        const [title, intro, ...choices] = window.nightStories.letters[id];
+        closeSheet('sheetAction');
+        openingStep(artStory(id, 2), title, intro, choices.map(([label, reply], i) => [
+          label, '15 分钟 · ' + (i ? '依赖上升' : '信任上升') + ' · 改变尾声', () => {
+            if (!letterReady(c) || outOfTime()) return;
+            checkpoint(title);
+            advanceMinutes(15);
+            (state.letters ||= {})[id] = i + 1;
+            bump(id, i ? { dep: 5 } : { trust: 5 });
+            addMemory(id, title + ' · ' + label);
+            addLog('【后续】' + c.name + ' · ' + title + ' · ' + label, 'info');
+            saveState(); renderUI();
+            showMoment(artStory(id, 2), title, reply, null, true);
+          }
+        ]));
+      }
+      function letterEnding(id) {
+        const pick = state.letters?.[id];
+        return pick === 1 || pick === 2 ? '\n' + window.nightStories.letters[id][pick + 1][2] : '';
       }
       // ===== 自定义弹层的键盘与读屏支持 =====
       // 页面里很多弹层是直接切换 hidden 类打开的，用 MutationObserver 统一补上焦点管理。
@@ -7056,9 +7027,10 @@
           if (char.craving) item('陪她一会儿', '她在等你回应，两次落空她会自己离开', '20 分钟', () => comfortChar(char.id), { to: urgent });
           if (dreamReady(char)) item('听她说一个梦', '她好像记得你' + (alone(char) ? '' : '，要等只剩你们两个'), alone(char) ? '15 分钟' : '还有别人', alone(char) ? () => hearDream(char.id) : null, { to: urgent });
           if (soreReady(char)) item('她在怕你', '她不记得为什么' + (alone(char) ? '' : '，要等只剩你们两个'), alone(char) ? '20 分钟' : '还有别人', alone(char) ? () => meetSore(char.id) : null, { to: urgent });
+          if (letterReady(char)) item('听她说 · 后续', storyIndex[char.id].letter, alone(char) ? '15 分钟' : '还有别人', alone(char) ? () => openLetter(char.id) : null, { to: urgent });
           if (storyReady(char)) {
             const alone = !state.characters.some(o => o.id !== char.id && o.zone === zone);
-            item('听她说', '「' + STORIES[char.id][storyOf(char).step].title + '」' + (alone ? '' : '，要等只剩你们两个'), alone ? '20 分钟' : '还有别人', alone ? () => openStory(char.id) : null, { to: urgent });
+            item('听她说', '「' + storyIndex[char.id].titles[storyOf(char).step] + '」' + (alone ? '' : '，要等只剩你们两个'), alone ? '20 分钟' : '还有别人', alone ? () => openStory(char.id) : null, { to: urgent });
           }
           const debts = openDebts(char.id);
           if (debts.length) item('偿还债务', debts[0].summary.replace(/^条件债务：/, ''), '20 分钟', () => repayDebt(char.id), { to: urgent });
@@ -7089,7 +7061,7 @@
         return !!talk?.excused?.includes(id);
       }
 
-      function askGuestToLeave(id, selectedId) {
+      function askGuestToLeave(id, selectedId, batch = false) {
         const c = roomGuests(selectedId).find(guest => guest.id === id);
         if (!c || stayReason(c)) return;
         const zone = state.player.zone;
@@ -7106,6 +7078,7 @@
         c.patrolCd = 12;
         const line = c.name + '去了' + ROOMS[dest].name + (state.lockedRooms[zone] ? '，门已重新反锁' : '');
         addLog('【请离】' + line + '。', 'info');
+        if (batch) return true;
         saveState();
         renderUI();
         showToast(line, 'info');
@@ -7118,6 +7091,22 @@
           (guests.length ? ' · 另有 ' + guests.length + ' 人在场' : ' · 没有其他人在场');
         box.replaceChildren();
         box.appendChild(document.createElement('span')).textContent = status;
+        const risk = computeExposure(zone, selectedId);
+        const riskLabel = risk >= 65 ? '高' : risk >= 35 ? '中' : '低';
+        box.firstChild.textContent += ' · 暴露风险' + riskLabel + (state.immersive ? '' : ' ' + risk + '%');
+        const eligible = guests.filter(c => !stayReason(c));
+        if (eligible.length > 1) {
+          const all = box.appendChild(document.createElement('button'));
+          all.type = 'button';
+          all.textContent = '一键请离 ' + eligible.length + ' 人' + (eligible.some(waitingForVisit) ? '（含婉拒邀约）' : '') +
+            (eligible.some(c => c.following) ? '（结束跟随）' : '');
+          all.onclick = () => {
+            const count = eligible.filter(c => askGuestToLeave(c.id, selectedId, true)).length;
+            saveState(); renderUI();
+            if (refreshSheet) refreshSheet();
+            showToast('已请离 ' + count + ' 人', 'info');
+          };
+        }
         for (const c of guests) {
           const reason = stayReason(c);
           const btn = box.appendChild(document.createElement('button'));
@@ -7209,7 +7198,8 @@
           ctx.fillText('你', px, py + 0.5); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
         }
         const mapVisible = state.viewMode === 'map' && canvas.clientWidth > 0 && !anyLayer();
-        animId = mapVisible ? requestAnimationFrame(drawCanvas) : setTimeout(() => { animId = requestAnimationFrame(drawCanvas); }, 250);
+        const delay = mapVisible ? (state.powerMode ? 65 : 0) : (state.powerMode && !state.negotiation?.scare ? 480 : 250);
+        animId = delay ? setTimeout(() => { animId = requestAnimationFrame(drawCanvas); }, delay) : requestAnimationFrame(drawCanvas);
       }
 
       function renderNetworkSvg() {
@@ -7811,6 +7801,10 @@
       function renderHotspots(r, talking) {
         const $ = id => document.getElementById(id);
         const hsLayer = $('hotspotLayer');
+        const key = JSON.stringify([r.id, talking, state.perks.hiddenDoorUnlocked, state.hiddenCache?.[r.id],
+          dutyRoomFound(), state.dutyRoom, state.exploredRooms, state.discoveredClues]);
+        if (hsLayer.dataset.layout === key) return;
+        hsLayer.dataset.layout = key;
         hsLayer.innerHTML = '';
         if (!talking) (ROOM_HOTSPOTS[r.id] || []).filter(hs => !hs.req || (hs.req === 'hiddenDoor' && state.perks && state.perks.hiddenDoorUnlocked) || (hs.req === 'hasHidden' && state.hiddenCache && state.hiddenCache[r.id] > 0) || (hs.req === 'dutyRoom' && dutyRoomFound())).forEach(hs => {
           const btn = document.createElement('button');
@@ -7832,6 +7826,9 @@
       function renderRoomPills(r) {
         const $ = id => document.getElementById(id);
         const pillsEl = $('quickRoomPills');
+        const key = JSON.stringify([r.id, state.characters.map(c => [c.id, c.zone]), state.hiddenCache]);
+        if (pillsEl.dataset.layout === key) return;
+        pillsEl.dataset.layout = key;
         pillsEl.innerHTML = '';
         PUBLIC_ROOM_IDS.forEach(zid => {
           const cnt = state.characters.filter(c => c.zone === zid).length;
@@ -7880,7 +7877,7 @@
           if (c.craving) tags.push('在等你');
           if (liveEnvy() && state.envy.id === c.id) tags.push('在吃醋');
           if (dreamReady(c)) tags.push('好像记得你'); else if (soreReady(c)) tags.push('在怕你');
-          if (storyReady(c)) tags.push('有话想说');
+          if (storyReady(c) || letterReady(c)) tags.push('有话想说');
           if (state.dmThreads[c.id] && state.dmThreads[c.id].unread > 0) tags.push('新私信');
           if (openDebts(c.id).length) tags.push('欠她 ' + openDebts(c.id).length + ' 笔');
           b.innerHTML = '<img class="face' + (c.restrained ? ' held' : '') + '" src="' + ASSETS.chars[c.id] + '" alt="" /><div><h3>' + c.name + '<small>' + tags.join(' · ') + '</small></h3>' + statsHtml(c) + '</div>';
@@ -7907,7 +7904,8 @@
         $('appShell').classList.toggle('is-day', isDayPhase);
         document.body.classList.toggle('is-day', isDayPhase);
         renderHud();
-        renderQuest();
+        renderExtras();
+        if (!busy() && state.activeTab === 'scene') renderQuest();
 
         // 谈话时只留人物、台词与选项
         const s = state.share, o = state.orders, talking = !!(n || s || o);
@@ -7930,8 +7928,10 @@
         if ($('sceneBgImg').getAttribute('src') !== src) $('sceneBgImg').src = src;
 
         renderCaption(r, talking);
-        renderHotspots(r, talking);
-        renderRoomPills(r);
+        if (state.activeTab === 'scene') {
+          renderHotspots(r, talking);
+          if (!talking) renderRoomPills(r);
+        }
 
         const lockBtn = $('btnToggleDoorLock');
         lockBtn.classList.toggle('hidden', !r.lockable);
@@ -7951,7 +7951,7 @@
         renderTalkTip();
         renderInvite();
         renderChance();
-        renderPresentChars(r, talking);
+        if (!talking && state.activeTab === 'scene') renderPresentChars(r, talking);
 
         $('loopBox').classList.toggle('hidden', !state.dawnEnded); if (state.dawnEnded) $('loopNote').textContent = loopHint();
         // 关系与档案只在可见时重建：其余时候只更新标签上的提示，省下手机上的重绘
@@ -8036,7 +8036,7 @@
       document.getElementById('btnMomentClose').addEventListener('click', () => document.getElementById('moment').classList.add('hidden'));
       document.getElementById('btnToggleCalm').addEventListener('click', () => { state.calmMode = !state.calmMode; saveState(); renderUI(); });
       document.getElementById('inviteBar').addEventListener('click', () => { const v = liveInvite(); if (v) { if (state.player.zone === v.zone) meetInvite(); else movePlayerTo(v.zone); return; } const e = liveEnvy(); if (!e) return; const z = getChar(e.id).zone; if (state.player.zone !== z) movePlayerTo(z); if (state.player.zone === z) meetEnvy(); });
-      document.getElementById('btnToggleMoments').addEventListener('click', () => { state.momentsOff = !state.momentsOff; saveState(); renderUI(); });
+      document.getElementById('btnToggleMoments').addEventListener('click', () => { state.momentsOff = !state.momentsOff; if (state.momentsOff) state.skipRead = false; saveState(); renderUI(); });
       document.getElementById('btnReportBack').addEventListener('click', () => { pendingNextPhase = null; closeSheet('nightReportModal'); });
       document.getElementById('btnBackToScene').addEventListener('click', () => { state.viewMode = 'cinematic'; saveState(); renderUI(); });
       document.querySelectorAll('#sheetAction, #sheetSave').forEach(v => v.addEventListener('click', e => { if (e.target === v) closeSheet(v.id); }));
@@ -8240,7 +8240,11 @@
       bindHoldButton(document.getElementById('btnLoop'), startLoop);
       bindHoldButton(document.getElementById('btnResetGame'), () => {
         if (!keepBackup()) return;
-        state = createInitialState(); saveState(); renderUI(); closeSheet('sheetSave'); showToast('已重置到第 1 晚 21:00', 'info'); startOpening();
+        const next = normalizeState(createInitialState());
+        next.difficulty = document.getElementById('difficulty').value;
+        next.powerMode = state.powerMode;
+        next.skipRead = state.skipRead;
+        state = next; saveState(); renderUI(); closeSheet('sheetSave'); showToast('已重置到第 1 晚 21:00', 'info'); startOpening();
       });
       // ===== 三个手动存档位 =====
       // 每个位置存一份完整进度和存的时间。读档前先把当前进度留底，可以用「换回上一份进度」回来。
@@ -8257,7 +8261,7 @@
           const p = box && box.state;
           if (!(p && p.player && Array.isArray(p.characters) && p.dmThreads)) return { broken: true };
           const next = normalizeState(p);
-          return validShape(next) ? { at: Number(box.at) || 0, state: next } : { broken: true };
+          return validShape(next) ? { name: typeof box.name === 'string' ? box.name.slice(0, 20) : '', at: Number(box.at) || 0, state: next } : { broken: true };
         } catch (e) { return { broken: true }; }
       }
       function slotLabel(p) {
@@ -8279,9 +8283,9 @@
           const row = box.appendChild(document.createElement('div'));
           row.className = 'opt slot';
           const info = row.appendChild(document.createElement('span'));
-          info.textContent = '存档 ' + i;
+          info.textContent = '存档 ' + i + (slot?.name ? ' · ' + slot.name : '');
           const sub = info.appendChild(document.createElement('small'));
-          sub.textContent = !slot ? '空' : slot.broken ? '这份存档读不出来了' : slotLabel(slot.state) + ' · 存于 ' + slotTime(slot.at);
+          sub.textContent = !slot ? '空' : slot.broken ? '这份存档读不出来了' : saveSummary(slot.state) + ' · 存于 ' + slotTime(slot.at);
           const btns = row.appendChild(document.createElement('div'));
           btns.className = 'pair';
           const save = btns.appendChild(document.createElement('button'));
@@ -8306,7 +8310,10 @@
         }
         slotArmed = null; clearTimeout(slotArmTimer);
         try {
-          localStorage.setItem(slotKey(i), JSON.stringify({ at: Date.now(), state }));
+          const input = document.getElementById('slotName');
+          const name = input.value.trim() || old?.name || '';
+          localStorage.setItem(slotKey(i), JSON.stringify({ name, at: Date.now(), state }));
+          input.value = '';
           showToast('已存到存档 ' + i + '：' + slotLabel(state), 'info');
         } catch (e) {
           showToast('存档 ' + i + ' 写入失败：浏览器存储不可用或已满', 'danger');
@@ -8340,6 +8347,287 @@
         applyTextSize(next);
       });
       applyTextSize(readTextSize());
+      // 备份与主存档分开，写入一份只需替换最旧的槽位。
+      const historyKeys = Array.from({ length: 5 }, (_, i) => STORAGE_KEY + '_auto_' + i);
+      function saveSummary(p) {
+        const closest = p.characters.reduce((a, b) => a.trust >= b.trust ? a : b);
+        return slotLabel(p) + ' · ' + ROOMS[p.player.zone].name + ' · ' + closest.name + ' 信任 ' + closest.trust;
+      }
+      function readHistory() {
+        const rows = [];
+        for (const key of historyKeys) {
+          try {
+            const row = JSON.parse(localStorage.getItem(key));
+            if (row && validShape(row.game)) rows.push({ ...row, key });
+          } catch (e) {}
+        }
+        return rows.sort((a, b) => b.at - a.at);
+      }
+      // 仅在首次使用和其他标签页有写入时重读完整备份，平时只保留槽位时间。
+      let historyOrder = null;
+      window.addEventListener('storage', e => {
+        if (!e.key || historyKeys.includes(e.key)) historyOrder = null;
+      });
+      let lastActionGame = null, lastActionTime = '', historyWarning = false;
+      function checkpoint(label, resume) {
+        try {
+          const rows = historyOrder || readHistory().map(({ key, at }) => ({ key, at }));
+          const key = historyKeys.find(k => !rows.some(r => r.key === k)) || rows[rows.length - 1].key;
+          const at = Math.max(Date.now(), (rows[0]?.at || 0) + 1);
+          localStorage.setItem(key, JSON.stringify({ at, label, resume, game: state }));
+          historyOrder = [{ key, at }, ...rows.filter(r => r.key !== key)];
+          historyWarning = false;
+        } catch (e) {
+          if (!historyWarning) showToast('自动备份空间不足，请下载存档。', 'warn');
+          historyWarning = true;
+        }
+      }
+      function recordAction() {
+        const time = phaseIndex() + '/' + state.minutes;
+        if (lastActionGame === state && lastActionTime === time) return;
+        lastActionGame = state;
+        lastActionTime = time;
+        checkpoint('行动记录');
+      }
+      function renderHistory() {
+        const list = document.getElementById('historyList');
+        list.replaceChildren();
+        const rows = readHistory();
+        if (!rows.length) list.textContent = '推进时间或遇到重要选择后会自动备份。';
+        for (const row of rows) {
+          const btn = list.appendChild(document.createElement('button'));
+          btn.className = 'opt'; btn.type = 'button';
+          const info = btn.appendChild(document.createElement('span'));
+          info.textContent = row.label + ' · ' + slotTime(row.at);
+          info.appendChild(document.createElement('small')).textContent = saveSummary(row.game);
+          btn.appendChild(document.createElement('em')).textContent = '恢复';
+          btn.onclick = () => {
+            const next = normalizeState(row.game);
+            replaceProgress(next, '已恢复');
+            if (state !== next) return;
+            if (row.resume === 'chapter') startChapter();
+            if (row.resume === 'report') openNightReport();
+          };
+        }
+      }
+      document.getElementById('historyPanel').addEventListener('toggle', renderHistory);
+      document.getElementById('btnOpenSave').addEventListener('click', () => {
+        if (document.getElementById('historyPanel').open) renderHistory();
+      });
+      const DIFFICULTY = {
+        easy: { name: '轻松', risk: -12, patrol: 0.65 },
+        normal: { name: '标准', risk: 0, patrol: 1 },
+        hard: { name: '挑战', risk: 12, patrol: 1.35 }
+      };
+      function difficultyRules() {
+        return Object.hasOwn(DIFFICULTY, state.difficulty) ? DIFFICULTY[state.difficulty] : DIFFICULTY.normal;
+      }
+      function actionButton(box, label, run, note) {
+        const button = box.appendChild(document.createElement('button'));
+        button.type = 'button';
+        button.textContent = label;
+        if (note) button.appendChild(document.createElement('small')).textContent = note;
+        button.disabled = !run;
+        button.onclick = run;
+        return button;
+      }
+      function renderDirectory() {
+        const box = document.getElementById('directory');
+        if (box.classList.contains('hidden')) return;
+        box.replaceChildren();
+        for (const c of state.characters) {
+          const row = box.appendChild(document.createElement('div'));
+          row.className = 'guest-line';
+          const here = c.zone === state.player.zone;
+          const place = ROOMS[c.zone];
+          const info = row.appendChild(document.createElement('span'));
+          info.textContent = c.name;
+          info.appendChild(document.createElement('small')).textContent = place.name + (here ? ' · 同室' : '');
+          if (here) {
+            actionButton(row, '交流', () => openActionSheet(c.id));
+          } else {
+            actionButton(row, '前往', () => movePlayerTo(c.zone), place.isPersonal ? '5 分钟 · 需敲门' : '5 分钟');
+            actionButton(row, '邀请', c.restrained ? null : () => inviteGuestHere(c.id),
+              c.restrained ? '行动受限' : willingToMeet(c) ? '5 分钟 · 愿意' : '5 分钟 · 会婉拒');
+          }
+        }
+      }
+      function toggleQuickPanel(id) {
+        const box = document.getElementById(id);
+        box.classList.toggle('hidden');
+        document.getElementById(id === 'directory' ? 'exploration' : 'directory').classList.add('hidden');
+        renderExtras();
+      }
+      document.getElementById('locate').onclick = () => toggleQuickPanel('directory');
+      document.getElementById('quickExplore').onclick = () => toggleQuickPanel('exploration');
+      document.getElementById('quickLock').onclick = toggleDoorLock;
+      document.getElementById('quickSave').onclick = () => document.getElementById('btnSaveNow').click();
+      for (const key of ['powerMode', 'skipRead']) {
+        document.getElementById(key).onclick = () => {
+          state[key] = !state[key];
+          if (key === 'skipRead' && state[key]) state.momentsOff = false;
+          saveState(); renderUI();
+        };
+      }
+      document.getElementById('freePlay').onclick = () => {
+        if (!state.dawnEnded) return;
+        state.freePlay = true;
+        if (!state.visitOffer && !state.pairOffer) planEncounters();
+        closeSheet('endingModal');
+        addLog('【自由模式】此后可以不限天数地探索老宅，宾客也会更常来访。', 'info');
+        saveState(); renderUI();
+      };
+      function renderExtras() {
+        const $ = id => document.getElementById(id);
+        document.body.classList.toggle('low-power', !!state.powerMode);
+        for (const key of ['powerMode', 'skipRead']) {
+          $(key).querySelector('em').textContent = state[key] ? '开' : '关';
+          $(key).setAttribute('aria-pressed', String(!!state[key]));
+        }
+        $('difficultyHint').textContent = '当前 · ' + difficultyRules().name + (state.freePlay ? ' · 自由模式' : '') +
+          '。轻松降低暴露和走动频率，挑战则提高。长按重新开始后生效。';
+        if (busy() || state.activeTab !== 'scene') return;
+        const z = state.player.zone;
+        $('quickLock').classList.toggle('hidden', !ROOMS[z].lockable);
+        $('quickLock').textContent = (state.lockedRooms[z] ? '解锁' : '反锁') + ' · 5分';
+        $('locate').setAttribute('aria-expanded', String(!$('directory').classList.contains('hidden')));
+        $('quickExplore').setAttribute('aria-expanded', String(!$('exploration').classList.contains('hidden')));
+        renderDirectory();
+        renderExploration();
+        renderEncounters();
+      }
+      // 在不同房间找到钥匙和图纸，开启双向暗道。
+      const FURNITURE = {
+        living: ['壁炉架', '一把细小的铜钥匙藏在钟摆后，齿口还沾着书架的木屑。'],
+        study: ['书柜夹层', '旧平面图上，书房与花园之间有一条细线。旁边画了一把铜钥匙。'],
+        garden: ['石凳', '石缝里有一支压平的干花。石凳背后隐约可见一道门缝。', 'flower', '干花'],
+        kitchen: ['茶柜', '瓷罐底还有一包没拆封的桂花茶。', 'tea', '茶叶'],
+        music: ['琴凳', '翻开坐垫，一页手写的旋律掉到了地上。', 'sheetmusic', '乐谱'],
+        balcony: ['藤椅', '毯子里卷着一条干净的围巾。', 'scarf', '围巾'],
+        pool: ['储物柜', '柜子内侧粘着一枚彩色贝壳。', 'shell', '贝壳'],
+        bar: ['吧台抽屉', '一瓶未开的红酒，上面写着明年再喝。', 'wine', '红酒']
+      };
+      function renderExploration() {
+        const box = document.getElementById('exploration');
+        if (box.classList.contains('hidden')) return;
+        const zone = state.player.zone, seen = state.furniture || {}, entry = FURNITURE[zone];
+        box.replaceChildren();
+        box.appendChild(document.createElement('p')).textContent =
+          '暗道 · ' + (seen.living ? '已得铜钥匙' : '去客厅找钥匙') + ' · ' + (seen.study ? '已得图纸' : '去书房找图纸');
+        if (entry && !seen[zone]) {
+          const [name, text, item, label] = entry;
+          actionButton(box, '查看' + name, () => {
+            if (busy() || state.player.zone !== zone || state.furniture?.[zone] || !advanceMinutes(5)) return;
+            (state.furniture ||= {})[zone] = true;
+            if (item) state.items[item] = (state.items[item] || 0) + 1;
+            addLog('【' + name + '】' + text, 'info');
+            saveState(); renderUI();
+            showMoment(artDoor(), name, text, null, true);
+          }, '5 分钟 · ' + (label || '暗道线索'));
+        } else if (entry) box.appendChild(document.createElement('p')).textContent = entry[1];
+        if (seen.living && seen.study && ['study', 'garden'].includes(zone)) {
+          const to = zone === 'study' ? 'garden' : 'study';
+          actionButton(box, '穿过暗道去' + ROOMS[to].name, () => movePlayerTo(to, 2), '2 分钟');
+        }
+        const here = state.characters.filter(c => c.zone === zone && !c.restrained);
+        for (const spot of ROOM_HOTSPOTS[zone] || []) {
+          const d = TOGETHER[spot.action];
+          if (!d) continue;
+          const used = state.togetherKey?.[spot.action] === phaseIndex();
+          const reactions = here.map(c => c.name + (d.dislikes?.includes(c.id) ? '会不自在，信任下降' :
+            d.likes?.includes(c.id) ? '喜欢，信任额外上升' : '信任上升'));
+          const effect = reactions.join('、') || (state.immersive ? '风声下降' : '风声 -3');
+          actionButton(box, spot.label, used ? null : () => doTogether(spot.action),
+            used ? '本时段已完成' : d.cost + ' 分钟 · ' + effect);
+        }
+        if (ROOM_CLUES[zone] && !hasClue(zone)) actionButton(box, '搜查证物', searchCurrentRoom, '15 分钟');
+        if (!box.querySelector('button') && !entry) box.appendChild(document.createElement('p')).textContent = '这间屋子没有新的发现。';
+      }
+
+      const HOUSE_EVENTS = [
+        ['lights', '突然停电', '灯灭了。楼梯上有人停下脚步，摸索着找扶手。', '点亮应急灯', '全员警觉-4', () => everyone({ alert: -4 }), '去配电箱查原因', '风声-8', () => bumpRumor(-8)],
+        ['knock', '三声轻叩', '门口放着一封没有收信人的信，信封上只有一朵花。', '交到前台', '风声-6', () => bumpRumor(-6), '逐个询问失主', '全员信任+2', () => everyone({ trust: 2 })],
+        ['meeting', '楼梯间偶遇', '两个人抱着同一摞档案，一上一下，都笑了起来。', '帮忙整理', '全员信任+2', () => everyone({ trust: 2 }), '替她们守住秘密', '风声-7', () => bumpRumor(-7)],
+        ['missing', '找不到的房卡', '雨伞桶里压着一张被水泡皱的房卡。', '擦干后挂回原处', '全员警觉-5', () => everyone({ alert: -5 }), '请管家换锁', '风声-9', () => bumpRumor(-9)]
+      ];
+      HOUSE_EVENTS.forEach(([id, title, text, a, x, first, b, y, second]) => {
+        NIGHT_EVENTS.push({ id: 'house_' + id, title, text, choices: [[a,x,first],[b,y,second]].map(([label, hint, run]) => ({
+          label: label + '（' + hint + '）', apply: () => { run(); addLog('【' + title + '】' + label, 'info'); }
+        })) });
+      });
+
+      const PAIR_SCENES = {
+        friends: ['一起修相册', '两人把褪色的照片排满长桌，想请你帮忙挑封面。', '一起挑一张', '友谊加深'],
+        compete: ['同一把钥匙', '两个人都想第一个进档案室，谁也不肯让步。', '提议轮流保管', '缓和竞争'],
+        mistake: ['拿错的信', '一封寄错的信让两人误以为对方在打听自己的事。', '请她们核对邮戳', '解开误会'],
+        peace: ['迟来的道歉', '两人各自带来一杯茶，却谁都不好意思先坐下。', '腾出一张空桌', '促成和解']
+      };
+      function planEncounters() {
+        state.visitOffer = null;
+        state.pairOffer = null;
+        const pool = state.characters.filter(c => !c.restrained && !c.following && c.id !== state.arrival &&
+          c.id !== liveInvite()?.id && c.id !== liveChat()?.id && c.id !== liveEnvy()?.id);
+        if (!state.arrival && !liveChat() && !liveInvite() && (state.freePlay || Math.random() < 0.45)) {
+          const candidates = pool.filter(c => c.trust >= 50 && c.alert < 60 && c.zone !== state.player.zone && willingToMeet(c) && !openDebts(c.id).length);
+          const c = candidates[Math.floor(Math.random() * candidates.length)];
+          if (c) {
+            const visit = c.trust >= 70 || Math.random() < 0.5;
+            state.visitOffer = { id: c.id, visit };
+            pushIncomingDm(c.id, visit ? '有件事想当面告诉你。我可以去找你吗？' : '我在' + ROOMS[c.zone].name + '，要过来喝杯茶吗？');
+          }
+        }
+        const rest = pool.filter(c => c.id !== state.visitOffer?.id);
+        if (rest.length < 2 || (!state.freePlay && Math.random() > 0.45)) return;
+        const a = rest.splice(Math.floor(Math.random() * rest.length), 1)[0];
+        const b = rest[Math.floor(Math.random() * rest.length)];
+        const score = pairScore(a.id, b.id);
+        const kind = score < 0 ? 'peace' : Math.random() < 0.35 ? 'mistake' : score >= 6 ? 'friends' : 'compete';
+        state.pairOffer = { a: a.id, b: b.id, kind };
+      }
+      function renderEncounters() {
+        const visit = document.getElementById('visitOffer'), pair = document.getElementById('pairOffer');
+        const v = state.visitOffer, c = v && getChar(v.id);
+        visit.classList.toggle('hidden', !c || c.restrained);
+        if (c) {
+          const here = c.zone === state.player.zone;
+          visit.textContent = c.name + (here ? '在这里等你 · 交流' : v.visit ? '想来找你 · 邀请 5 分钟' : '邀你去' + ROOMS[c.zone].name + ' · 前往 5 分钟');
+          visit.onclick = () => {
+            if (busy() || v !== state.visitOffer || c.restrained) return;
+            if (c.zone !== state.player.zone) {
+              if (v.visit) inviteGuestHere(c.id); else movePlayerTo(c.zone);
+            }
+            if (c.zone !== state.player.zone) return;
+            state.visitOffer = null;
+            addLog('【相约】你和' + c.name + '在' + ROOMS[c.zone].name + '碰面了。', 'info');
+            saveState(); renderUI();
+            if (!anyLayer()) openActionSheet(c.id);
+          };
+        }
+        const e = state.pairOffer, a = e && getChar(e.a), b = e && getChar(e.b);
+        const scene = e && Object.hasOwn(PAIR_SCENES, e.kind) && PAIR_SCENES[e.kind];
+        pair.classList.toggle('hidden', !scene || !a || !b || a.restrained || b.restrained);
+        if (!scene || !a || !b) return;
+        const title = a.name + '与' + b.name + ' · ' + scene[0];
+        pair.textContent = title + ' ›';
+        pair.onclick = () => {
+          const resolve = help => {
+            if (state.pairOffer !== e || busy()) return;
+            if (help && state.minutes + 10 > PHASE_LIMIT) return showToast('需要 10 分钟，时间不够了', 'warn');
+            checkpoint(title);
+            if (help) advanceMinutes(10);
+            const delta = help ? (e.kind === 'peace' ? 16 : 8) : (e.kind === 'friends' ? 2 : -6);
+            shiftPair(a.id, b.id, delta);
+            if (help) for (const person of [a,b]) gainTrust(person, 3);
+            state.pairOffer = null;
+            addLog('【' + title + '】' + (help ? scene[3] : '让她们自己决定') + '，关系' + (delta > 0 ? '好转' : '变冷') + '。', 'info');
+            closeSheet('moment'); saveState(); renderUI();
+          };
+          openingStep(artDoor(), title, scene[1], [
+            [scene[2], '10 分钟 · ' + scene[3] + ' · 双方信任上升', () => resolve(true)],
+            ['让她们自己决定', e.kind === 'friends' ? '友谊略增' : '关系变冷', () => resolve(false)]
+          ]);
+        };
+      }
       // ===== 启动：放在最后一个文件 =====
       // 前面的文件只做声明和事件绑定；读档、规范化存档、开场都在这里，确保用到的内容表都已存在。
       // tools/check-tdz.js 会检查：这一行之前执行的代码不能读 state。
@@ -8348,6 +8636,7 @@
 
       let ageOk = false;
       try { ageOk = localStorage.getItem(AGE_KEY) === '1'; } catch (e) {}
+      if (!ageOk && state.opening === 0 && !state.difficulty) document.getElementById('startDifficulty').classList.remove('hidden');
       if (!ageOk) document.getElementById('ageGateImg').src = ASSETS.scenes.living;
       requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById('appShell').classList.add('ready')));
       if (!ageOk) document.getElementById('ageGateModal').classList.remove('hidden');
@@ -8355,6 +8644,10 @@
       document.getElementById('btnConfirmAge').addEventListener('click', () => {
         try { localStorage.setItem(AGE_KEY, '1'); } catch (e) {}
         document.getElementById('ageGateModal').classList.add('hidden');
+        if (!document.getElementById('startDifficulty').classList.contains('hidden')) {
+          state.difficulty = document.getElementById('initialDifficulty').value;
+          saveState(); renderUI();
+        }
         initAmbientRain();
         playTone('ok');
         startOpening();

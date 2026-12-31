@@ -43,6 +43,7 @@
         if (!ch || state.plot[i] !== undefined) return;
         const prev = i > 0 ? state.plot[i - 1] : null, recall = prev && CHAPTER_RECALL[i] ? CHAPTER_RECALL[i][prev] : '';
         openingStep(artDoor(), ch.title, (recall ? recall + '\n\n' : '') + ch.text, ch.opts.map(([label, note, fx, flag, reply]) => [label, note, () => {
+          checkpoint(ch.title, 'chapter');
           state.plot[i] = flag;
           if (fx.rumor) bumpRumor(fx.rumor);
           if (fx.all) state.characters.forEach(c => { if (fx.all.a) c.alert = clamp100(c.alert + fx.all.a); if (fx.all.t) gainTrust(c, fx.all.t); });

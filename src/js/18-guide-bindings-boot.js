@@ -230,6 +230,10 @@
       function renderHotspots(r, talking) {
         const $ = id => document.getElementById(id);
         const hsLayer = $('hotspotLayer');
+        const key = JSON.stringify([r.id, talking, state.perks.hiddenDoorUnlocked, state.hiddenCache?.[r.id],
+          dutyRoomFound(), state.dutyRoom, state.exploredRooms, state.discoveredClues]);
+        if (hsLayer.dataset.layout === key) return;
+        hsLayer.dataset.layout = key;
         hsLayer.innerHTML = '';
         if (!talking) (ROOM_HOTSPOTS[r.id] || []).filter(hs => !hs.req || (hs.req === 'hiddenDoor' && state.perks && state.perks.hiddenDoorUnlocked) || (hs.req === 'hasHidden' && state.hiddenCache && state.hiddenCache[r.id] > 0) || (hs.req === 'dutyRoom' && dutyRoomFound())).forEach(hs => {
           const btn = document.createElement('button');
@@ -251,6 +255,9 @@
       function renderRoomPills(r) {
         const $ = id => document.getElementById(id);
         const pillsEl = $('quickRoomPills');
+        const key = JSON.stringify([r.id, state.characters.map(c => [c.id, c.zone]), state.hiddenCache]);
+        if (pillsEl.dataset.layout === key) return;
+        pillsEl.dataset.layout = key;
         pillsEl.innerHTML = '';
         PUBLIC_ROOM_IDS.forEach(zid => {
           const cnt = state.characters.filter(c => c.zone === zid).length;
@@ -299,7 +306,7 @@
           if (c.craving) tags.push('在等你');
           if (liveEnvy() && state.envy.id === c.id) tags.push('在吃醋');
           if (dreamReady(c)) tags.push('好像记得你'); else if (soreReady(c)) tags.push('在怕你');
-          if (storyReady(c)) tags.push('有话想说');
+          if (storyReady(c) || letterReady(c)) tags.push('有话想说');
           if (state.dmThreads[c.id] && state.dmThreads[c.id].unread > 0) tags.push('新私信');
           if (openDebts(c.id).length) tags.push('欠她 ' + openDebts(c.id).length + ' 笔');
           b.innerHTML = '<img class="face' + (c.restrained ? ' held' : '') + '" src="' + ASSETS.chars[c.id] + '" alt="" /><div><h3>' + c.name + '<small>' + tags.join(' · ') + '</small></h3>' + statsHtml(c) + '</div>';
@@ -326,7 +333,8 @@
         $('appShell').classList.toggle('is-day', isDayPhase);
         document.body.classList.toggle('is-day', isDayPhase);
         renderHud();
-        renderQuest();
+        renderExtras();
+        if (!busy() && state.activeTab === 'scene') renderQuest();
 
         // 谈话时只留人物、台词与选项
         const s = state.share, o = state.orders, talking = !!(n || s || o);
@@ -349,8 +357,10 @@
         if ($('sceneBgImg').getAttribute('src') !== src) $('sceneBgImg').src = src;
 
         renderCaption(r, talking);
-        renderHotspots(r, talking);
-        renderRoomPills(r);
+        if (state.activeTab === 'scene') {
+          renderHotspots(r, talking);
+          if (!talking) renderRoomPills(r);
+        }
 
         const lockBtn = $('btnToggleDoorLock');
         lockBtn.classList.toggle('hidden', !r.lockable);
@@ -370,7 +380,7 @@
         renderTalkTip();
         renderInvite();
         renderChance();
-        renderPresentChars(r, talking);
+        if (!talking && state.activeTab === 'scene') renderPresentChars(r, talking);
 
         $('loopBox').classList.toggle('hidden', !state.dawnEnded); if (state.dawnEnded) $('loopNote').textContent = loopHint();
         // 关系与档案只在可见时重建：其余时候只更新标签上的提示，省下手机上的重绘
@@ -455,7 +465,7 @@
       document.getElementById('btnMomentClose').addEventListener('click', () => document.getElementById('moment').classList.add('hidden'));
       document.getElementById('btnToggleCalm').addEventListener('click', () => { state.calmMode = !state.calmMode; saveState(); renderUI(); });
       document.getElementById('inviteBar').addEventListener('click', () => { const v = liveInvite(); if (v) { if (state.player.zone === v.zone) meetInvite(); else movePlayerTo(v.zone); return; } const e = liveEnvy(); if (!e) return; const z = getChar(e.id).zone; if (state.player.zone !== z) movePlayerTo(z); if (state.player.zone === z) meetEnvy(); });
-      document.getElementById('btnToggleMoments').addEventListener('click', () => { state.momentsOff = !state.momentsOff; saveState(); renderUI(); });
+      document.getElementById('btnToggleMoments').addEventListener('click', () => { state.momentsOff = !state.momentsOff; if (state.momentsOff) state.skipRead = false; saveState(); renderUI(); });
       document.getElementById('btnReportBack').addEventListener('click', () => { pendingNextPhase = null; closeSheet('nightReportModal'); });
       document.getElementById('btnBackToScene').addEventListener('click', () => { state.viewMode = 'cinematic'; saveState(); renderUI(); });
       document.querySelectorAll('#sheetAction, #sheetSave').forEach(v => v.addEventListener('click', e => { if (e.target === v) closeSheet(v.id); }));
@@ -659,5 +669,9 @@
       bindHoldButton(document.getElementById('btnLoop'), startLoop);
       bindHoldButton(document.getElementById('btnResetGame'), () => {
         if (!keepBackup()) return;
-        state = createInitialState(); saveState(); renderUI(); closeSheet('sheetSave'); showToast('已重置到第 1 晚 21:00', 'info'); startOpening();
+        const next = normalizeState(createInitialState());
+        next.difficulty = document.getElementById('difficulty').value;
+        next.powerMode = state.powerMode;
+        next.skipRead = state.skipRead;
+        state = next; saveState(); renderUI(); closeSheet('sheetSave'); showToast('已重置到第 1 晚 21:00', 'info'); startOpening();
       });

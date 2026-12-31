@@ -281,9 +281,11 @@
           '<g fill="#0c0a09" transform="' + (near ? 'translate(74 44) rotate(-30) scale(1.62)' : 'translate(84 30) rotate(-9) scale(1.5)') + '"><path d="' + PROFILE + '"/>' + HAIR[id] + '</g></svg>';
       }
 
-      function summonViaDm() {
-        const char = getChar(state.activeDmId);
-        const th = state.dmThreads[state.activeDmId];
+      function summonViaDm() { inviteGuestHere(state.activeDmId); }
+      function inviteGuestHere(id) {
+        if (busy()) return;
+        const char = getChar(id);
+        const th = state.dmThreads[id];
         if (!char || !th) return;
         if (char.restrained) { showToast(char.name + '正处于地下室限制状态，无法自行前来', 'warn'); return; }
         if (char.zone === state.player.zone) { showToast(char.name + '已经在你当前所在的' + ROOMS[state.player.zone].name, 'info'); return; }

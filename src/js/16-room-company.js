@@ -19,7 +19,7 @@
         return !!talk?.excused?.includes(id);
       }
 
-      function askGuestToLeave(id, selectedId) {
+      function askGuestToLeave(id, selectedId, batch = false) {
         const c = roomGuests(selectedId).find(guest => guest.id === id);
         if (!c || stayReason(c)) return;
         const zone = state.player.zone;
@@ -36,6 +36,7 @@
         c.patrolCd = 12;
         const line = c.name + '去了' + ROOMS[dest].name + (state.lockedRooms[zone] ? '，门已重新反锁' : '');
         addLog('【请离】' + line + '。', 'info');
+        if (batch) return true;
         saveState();
         renderUI();
         showToast(line, 'info');
@@ -48,6 +49,22 @@
           (guests.length ? ' · 另有 ' + guests.length + ' 人在场' : ' · 没有其他人在场');
         box.replaceChildren();
         box.appendChild(document.createElement('span')).textContent = status;
+        const risk = computeExposure(zone, selectedId);
+        const riskLabel = risk >= 65 ? '高' : risk >= 35 ? '中' : '低';
+        box.firstChild.textContent += ' · 暴露风险' + riskLabel + (state.immersive ? '' : ' ' + risk + '%');
+        const eligible = guests.filter(c => !stayReason(c));
+        if (eligible.length > 1) {
+          const all = box.appendChild(document.createElement('button'));
+          all.type = 'button';
+          all.textContent = '一键请离 ' + eligible.length + ' 人' + (eligible.some(waitingForVisit) ? '（含婉拒邀约）' : '') +
+            (eligible.some(c => c.following) ? '（结束跟随）' : '');
+          all.onclick = () => {
+            const count = eligible.filter(c => askGuestToLeave(c.id, selectedId, true)).length;
+            saveState(); renderUI();
+            if (refreshSheet) refreshSheet();
+            showToast('已请离 ' + count + ' 人', 'info');
+          };
+        }
         for (const c of guests) {
           const reason = stayReason(c);
           const btn = box.appendChild(document.createElement('button'));

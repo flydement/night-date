@@ -56,7 +56,7 @@ async function newPage(browser, options = {}) {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.addInitScript(() => localStorage.setItem('night_date_mvp_age_ok_v1', '1'));
-  await page.goto(url || 'file://' + testFile);
+  await page.goto(url || await serve());
   await page.waitForTimeout(500);
   return { context, page, errors };
 }

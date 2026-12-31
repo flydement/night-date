@@ -10,13 +10,23 @@ const read = f => fs.readFileSync(path.join(src, f), 'utf8').trimEnd();
 const hash = data => crypto.createHash('sha256').update(data).digest('hex').slice(0, 16);
 const js = fs.readdirSync(path.join(src, 'js')).filter(f => f.endsWith('.js')).sort()
   .map(f => read('js/' + f)).join('\n');
-const bundle = '    (function () {\n' + js + '\n    })();';
+const stories = { ...JSON.parse(read('stories.json')), letters: JSON.parse(read('letters.json')) };
+const catalog = {};
+for (const [id, items] of Object.entries(stories.STORIES)) {
+  const endings = Object.fromEntries(Object.entries(stories.ENDINGS[id]).map(([k, entry]) => [k, entry[0]]));
+  catalog[id] = { titles: items.map(item => item.title), endings, letter: stories.letters[id][0] };
+}
+const pack = 'window.nightStories = ' + JSON.stringify(stories).replace(/</g, '\\u003c') + ';\n';
+const storyFile = 'story-pack.js?v=' + hash(pack);
+const bundle = '    (function () {\n' + js
+  .replace("'@@catalog@@'", () => JSON.stringify(catalog))
+  .replace('@@storyFile@@', storyFile) + '\n    })();';
 const template = read('index.html').replace('@@css@@', () => read('style.css')) + '\n';
 const assetTag = /@@asset:([\w/.-]+)@@/g;
 const mime = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
 
 function standalone() {
-  return template.replace('@@head@@', '').replace('@@game@@', () => '<script>\n' + bundle + '\n  </script>')
+  return template.replace('@@head@@', '').replace('@@game@@', () => '<script>\n' + pack + bundle + '\n  </script>')
     .replace(assetTag, (_, rel) => {
       const type = mime[path.extname(rel).toLowerCase()];
       if (!type) throw new Error('不支持的图片格式：' + rel);
@@ -37,8 +47,8 @@ function web() {
   const head = '<script defer src="' + game + '"></script>\n  <link rel="preload" as="image" href="' + images.get('scenes/living.webp') + '" />';
   const html = template.replace('@@head@@', head).replace('@@game@@', '');
   const worker = read('sw.js').replace('@@version@@', hash(html))
-    .replace('@@files@@', JSON.stringify([game, ...images.values()], null, 2)) + '\n';
-  return { 'index.html': html, 'game.js': script, 'sw.js': worker };
+    .replace('@@files@@', JSON.stringify([game, storyFile, ...images.values()], null, 2)) + '\n';
+  return { 'index.html': html, 'game.js': script, 'story-pack.js': pack, 'sw.js': worker };
 }
 
 module.exports = { standalone };

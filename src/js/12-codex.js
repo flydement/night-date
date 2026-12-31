@@ -27,7 +27,7 @@
           const personal = [(alb.personals || []).includes(id) ? PERSONAL_SCENES[id].title : '', (alb.personals || []).includes(id + ':2') ? PERSONAL_SCENES_2[id].title : ''].filter(Boolean).join('、') || '尚未发现';
           const duos = (alb.duos || []).filter(k => k.split('+').includes(id)).map(k => codexName(k.split('+').find(x => x !== id)));
           const lines = [
-            '结局 ' + seen.length + ' / 6' + (seen.length ? '：' + seen.map(k => ENDINGS[id][k][0]).join('、') : ''),
+            '结局 ' + seen.length + ' / 6' + (seen.length ? '：' + seen.map(k => storyIndex[id].endings[k]).join('、') : ''),
             '喜欢的礼物：' + (like.length ? like.join('、') : '还没送对') + (dislike.length ? ' · 不太喜欢：' + dislike.join('、') : '') + (fine.length ? ' · 一般：' + fine.join('、') : ''),
             '个人小线：' + personal,
             '她们之间：' + (duos.length ? duos.join('、') : '尚未发现')

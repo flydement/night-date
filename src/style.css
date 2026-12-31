@@ -303,3 +303,33 @@
     .caseCard button:disabled { color: var(--faint); cursor: default; }
     .act-row button[data-fit="up"] { border-color: rgba(205,168,115,.55); } .act-row button[data-fit="up"] small { color: var(--brass); }
     .act-row button[data-fit="down"] small { color: var(--rose); }
+
+    /* 常用操作与行动预览 */
+    .quick-line, .guest-line, .save-name { display: flex; align-items: center; gap: 8px; }
+    .quick-line { border-block: 1px solid var(--line); }
+    .quick-line button, .guest-line button, #exploration button { color: var(--brass); min-height: 44px; font-size: calc(14px * var(--fs)); }
+    .quick-line button { flex: 1; }
+    .quick-line button[aria-expanded=true] { background: var(--raise); }
+    .guest-line, #exploration { border-bottom: 1px solid var(--line); padding-block: 6px; }
+    .guest-line > span { flex: 1; min-width: 0; }
+    .guest-line button { width: 30%; }
+    .guest-line small, #exploration small, #exploration p { display: block; color: var(--soft); font-size: calc(12px * var(--fs)); }
+    #exploration { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; padding: 12px 0; }
+    #exploration p { grid-column: 1/-1; }
+    #exploration button { border: 1px solid var(--line); }
+    #pairOffer, #visitOffer { min-height: 44px; font-size: calc(14px * var(--fs)); color: var(--brass); }
+    .save-name { margin: 12px 0; justify-content: space-between; color: var(--soft); }
+    .save-name input, .save-name select { min-width: 0; width: 62%; min-height: 44px; font: inherit; padding: 6px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); }
+    .slot > span, #historyList span { overflow-wrap: anywhere; }
+    .low-power #heroFx, .low-power #appShell.tense::after { display: none; }
+    .low-power #appShell *:not(.hold-fill), .low-power #appShell *::before, .low-power #appShell *::after { animation: none !important; transition: none !important; }
+    @media (max-width: 390px) {
+      .pad { padding-inline: 14px; }
+      .hero { height: min(58vw, 32vh); }
+      .quick-line, .guest-line, .room-guests { gap: 4px; }
+      .quick-line button { flex: 1 1 auto; font-size: calc(13px * var(--fs)); }
+      .slot, #questActive, .save-name { flex-wrap: wrap; gap: 6px; }
+      .slot .pair { width: 100%; justify-content: flex-end; }
+      .sheet { padding-inline: 14px; }
+      .room-guests button { padding: 0 6px; }
+    }

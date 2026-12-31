@@ -1,9 +1,10 @@
 /* 离线外壳：在线时优先取最新首页，离线时回退到最近一次成功缓存。 */
 const SCOPE = self.registration.scope;
 const PREFIX = 'night-date-shell-v3:' + SCOPE + '|';
-const CACHE = PREFIX + '6dcd97a5df824e43';
+const CACHE = PREFIX + 'c5cda18fbd24d138';
 const FILES = [
-  "game.js?v=19ad7b6aa3486985",
+  "game.js?v=91705bc3cbe85554",
+  "story-pack.js?v=d05b1fabdcd48ba4",
   "src/assets/scenes/gym.webp?v=d415dcac93d2bddd",
   "src/assets/scenes/gaming.webp?v=da6a79c1bc001a02",
   "src/assets/scenes/music.webp?v=7fd665629f35d7cd",

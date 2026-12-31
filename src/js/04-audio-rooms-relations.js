@@ -107,10 +107,10 @@
         th.replied = false;
       }
 
-      function computeExposure(zoneId) {
+      function computeExposure(zoneId, selectedId) {
         const r = ROOMS[zoneId];
         const mod = getMod();
-        let risk = r.baseExposure[state.phase] + mod.expDelta;
+        let risk = r.baseExposure[state.phase] + mod.expDelta + difficultyRules().risk;
         if (zoneId === 'rooftop' && state.discoveredClues.includes('clue_rooftop')) risk -= 15;
         if (zoneId === 'rooftop' && state.perks && state.perks.rooftopScouted) risk -= 10;
         if (zoneId === 'study' && state.perks && state.perks.studyDimmed) risk -= 12;
@@ -120,7 +120,7 @@
         if (state.rules && state.rules.xu) risk -= 10;
         if (state.rules && state.rules.jiang && (zoneId === 'living' || zoneId === 'study')) risk -= 12;
         if (state.lockedRooms[zoneId]) risk -= (zoneId === 'basement' && state.discoveredClues.includes('clue_basement')) ? 26 : 18;
-        const others = state.characters.filter(c => c.zone === zoneId && !inTalk(c.id));
+        const others = state.characters.filter(c => c.zone === zoneId && c.id !== selectedId && !inTalk(c.id));
         if (others.length > 0) risk += 28;
         if (state.negotiation && zoneId === state.player.zone) risk += Math.round(state.negotiation.noise * 0.35);
         risk += Math.round((state.rumor || 0) * 0.15);
@@ -482,7 +482,7 @@
         showToast('' + witnessChar.name + '目击了现场！把柄已写入图谱', 'danger');
       }
 
-      function movePlayerTo(zoneId) {
+      function movePlayerTo(zoneId, travelMinutes = 5) {
         if (busy()) { showToast('谈话还没结束，暂时不能离开', 'warn'); return; }
         if (zoneId === state.player.zone) return;
         const targetRoom = ROOMS[zoneId];
@@ -496,7 +496,7 @@
             playTone('warn'); saveState(); renderUI(); return;
           }
         }
-        if (!advanceMinutes(5)) return;
+        if (!advanceMinutes(travelMinutes)) return;
         state.player.zone = zoneId;
         const dst = roomCenter(zoneId, 0);
         state.player.tx = dst.nx; state.player.ty = dst.ny;
@@ -552,7 +552,7 @@
         if (dt <= 0) return;
         state.patrolDebt = 0;
         // 人多时各自走动更慢，谈话期间更慢，免得房间里总有人进出
-        const speedMult = getMod().patrolSpeed * Math.min(1, 4 / state.characters.length) * (busy() ? 0.35 : 1);
+        const speedMult = difficultyRules().patrol * getMod().patrolSpeed * Math.min(1, 4 / state.characters.length) * (busy() ? 0.35 : 1);
         const zoneIds = PUBLIC_ROOM_IDS;
         state.characters.forEach((c, idx) => {
           if (c.restrained || c.following || (c.standing === 'stay' && !c.tipZone)) return;
@@ -590,6 +590,7 @@
             c.zone = nextZ;
             if (left) { addLog(c.name + '离开了' + ROOMS[state.player.zone].name + '。', 'info'); showToast(c.name + '离开了房间', 'info'); }
             if (state.quest && !state.quest.done && state.quest.charId === c.id) renderQuest();
+            if (!busy()) { renderDirectory(); renderEncounters(); }
             const p = roomCenter(nextZ, idx + 1);
             c.tx = p.nx; c.ty = p.ny;
             if (c.id === 'gu') maybeGuTip(c);

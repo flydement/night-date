@@ -173,9 +173,10 @@
           if (char.craving) item('陪她一会儿', '她在等你回应，两次落空她会自己离开', '20 分钟', () => comfortChar(char.id), { to: urgent });
           if (dreamReady(char)) item('听她说一个梦', '她好像记得你' + (alone(char) ? '' : '，要等只剩你们两个'), alone(char) ? '15 分钟' : '还有别人', alone(char) ? () => hearDream(char.id) : null, { to: urgent });
           if (soreReady(char)) item('她在怕你', '她不记得为什么' + (alone(char) ? '' : '，要等只剩你们两个'), alone(char) ? '20 分钟' : '还有别人', alone(char) ? () => meetSore(char.id) : null, { to: urgent });
+          if (letterReady(char)) item('听她说 · 后续', storyIndex[char.id].letter, alone(char) ? '15 分钟' : '还有别人', alone(char) ? () => openLetter(char.id) : null, { to: urgent });
           if (storyReady(char)) {
             const alone = !state.characters.some(o => o.id !== char.id && o.zone === zone);
-            item('听她说', '「' + STORIES[char.id][storyOf(char).step].title + '」' + (alone ? '' : '，要等只剩你们两个'), alone ? '20 分钟' : '还有别人', alone ? () => openStory(char.id) : null, { to: urgent });
+            item('听她说', '「' + storyIndex[char.id].titles[storyOf(char).step] + '」' + (alone ? '' : '，要等只剩你们两个'), alone ? '20 分钟' : '还有别人', alone ? () => openStory(char.id) : null, { to: urgent });
           }
           const debts = openDebts(char.id);
           if (debts.length) item('偿还债务', debts[0].summary.replace(/^条件债务：/, ''), '20 分钟', () => repayDebt(char.id), { to: urgent });

@@ -100,9 +100,9 @@
       }
       function startLoop() {
         if (!state.dawnEnded) return;
-        const loop = nextLoop(), touch = state.touchKnown, order = state.orderKnown, keepOn = { soundEnabled: state.soundEnabled, viewMode: state.viewMode, momentsOff: state.momentsOff, calmMode: state.calmMode, intenseTone: state.intenseTone, immersive: state.immersive, tipsSeen: state.tipsSeen };
+        const loop = nextLoop(), touch = state.touchKnown, order = state.orderKnown, keepOn = { difficulty: state.difficulty, powerMode: state.powerMode, skipRead: state.skipRead, soundEnabled: state.soundEnabled, viewMode: state.viewMode, momentsOff: state.momentsOff, calmMode: state.calmMode, intenseTone: state.intenseTone, immersive: state.immersive, tipsSeen: state.tipsSeen };
         if (!keepBackup()) return;
-        state = Object.assign(createInitialState(), keepOn, { loop, touchKnown: Object.assign({}, touch), orderKnown: Object.assign({}, order) });
+        state = Object.assign(normalizeState(createInitialState()), keepOn, { loop, touchKnown: Object.assign({}, touch), orderKnown: Object.assign({}, order) });
         state.characters.forEach(wakeUp);
         addLog('你第 ' + loop.n + ' 次走进这扇门。', 'info');
         saveState(); renderUI(); closeSheet('sheetSave'); closeSheet('endingModal'); startOpening();

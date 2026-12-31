@@ -13,7 +13,7 @@
           const p = box && box.state;
           if (!(p && p.player && Array.isArray(p.characters) && p.dmThreads)) return { broken: true };
           const next = normalizeState(p);
-          return validShape(next) ? { at: Number(box.at) || 0, state: next } : { broken: true };
+          return validShape(next) ? { name: typeof box.name === 'string' ? box.name.slice(0, 20) : '', at: Number(box.at) || 0, state: next } : { broken: true };
         } catch (e) { return { broken: true }; }
       }
       function slotLabel(p) {
@@ -35,9 +35,9 @@
           const row = box.appendChild(document.createElement('div'));
           row.className = 'opt slot';
           const info = row.appendChild(document.createElement('span'));
-          info.textContent = '存档 ' + i;
+          info.textContent = '存档 ' + i + (slot?.name ? ' · ' + slot.name : '');
           const sub = info.appendChild(document.createElement('small'));
-          sub.textContent = !slot ? '空' : slot.broken ? '这份存档读不出来了' : slotLabel(slot.state) + ' · 存于 ' + slotTime(slot.at);
+          sub.textContent = !slot ? '空' : slot.broken ? '这份存档读不出来了' : saveSummary(slot.state) + ' · 存于 ' + slotTime(slot.at);
           const btns = row.appendChild(document.createElement('div'));
           btns.className = 'pair';
           const save = btns.appendChild(document.createElement('button'));
@@ -62,7 +62,10 @@
         }
         slotArmed = null; clearTimeout(slotArmTimer);
         try {
-          localStorage.setItem(slotKey(i), JSON.stringify({ at: Date.now(), state }));
+          const input = document.getElementById('slotName');
+          const name = input.value.trim() || old?.name || '';
+          localStorage.setItem(slotKey(i), JSON.stringify({ name, at: Date.now(), state }));
+          input.value = '';
           showToast('已存到存档 ' + i + '：' + slotLabel(state), 'info');
         } catch (e) {
           showToast('存档 ' + i + ' 写入失败：浏览器存储不可用或已满', 'danger');

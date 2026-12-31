@@ -11,7 +11,7 @@
   <meta name="apple-mobile-web-app-title" content="夜约" />
   <title>《夜约：伦理边界》v1.0 · 雨夜老宅沉浸版</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2312110f'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%23cda873' stroke-width='2'/%3E%3Ccircle cx='19' cy='13' r='4' fill='%2312110f'/%3E%3C/svg%3E" />
-  <script defer src="game.js?v=19ad7b6aa3486985"></script>
+  <script defer src="game.js?v=91705bc3cbe85554"></script>
   <link rel="preload" as="image" href="src/assets/scenes/living.webp?v=fb0aaa1c61fafd3f" />
   <style>
     :root {
@@ -319,6 +319,36 @@
     .caseCard button:disabled { color: var(--faint); cursor: default; }
     .act-row button[data-fit="up"] { border-color: rgba(205,168,115,.55); } .act-row button[data-fit="up"] small { color: var(--brass); }
     .act-row button[data-fit="down"] small { color: var(--rose); }
+
+    /* 常用操作与行动预览 */
+    .quick-line, .guest-line, .save-name { display: flex; align-items: center; gap: 8px; }
+    .quick-line { border-block: 1px solid var(--line); }
+    .quick-line button, .guest-line button, #exploration button { color: var(--brass); min-height: 44px; font-size: calc(14px * var(--fs)); }
+    .quick-line button { flex: 1; }
+    .quick-line button[aria-expanded=true] { background: var(--raise); }
+    .guest-line, #exploration { border-bottom: 1px solid var(--line); padding-block: 6px; }
+    .guest-line > span { flex: 1; min-width: 0; }
+    .guest-line button { width: 30%; }
+    .guest-line small, #exploration small, #exploration p { display: block; color: var(--soft); font-size: calc(12px * var(--fs)); }
+    #exploration { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; padding: 12px 0; }
+    #exploration p { grid-column: 1/-1; }
+    #exploration button { border: 1px solid var(--line); }
+    #pairOffer, #visitOffer { min-height: 44px; font-size: calc(14px * var(--fs)); color: var(--brass); }
+    .save-name { margin: 12px 0; justify-content: space-between; color: var(--soft); }
+    .save-name input, .save-name select { min-width: 0; width: 62%; min-height: 44px; font: inherit; padding: 6px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); }
+    .slot > span, #historyList span { overflow-wrap: anywhere; }
+    .low-power #heroFx, .low-power #appShell.tense::after { display: none; }
+    .low-power #appShell *:not(.hold-fill), .low-power #appShell *::before, .low-power #appShell *::after { animation: none !important; transition: none !important; }
+    @media (max-width: 390px) {
+      .pad { padding-inline: 14px; }
+      .hero { height: min(58vw, 32vh); }
+      .quick-line, .guest-line, .room-guests { gap: 4px; }
+      .quick-line button { flex: 1 1 auto; font-size: calc(13px * var(--fs)); }
+      .slot, #questActive, .save-name { flex-wrap: wrap; gap: 6px; }
+      .slot .pair { width: 100%; justify-content: flex-end; }
+      .sheet { padding-inline: 14px; }
+      .room-guests button { padding: 0 6px; }
+    }
   </style>
 </head>
 <body>
@@ -353,6 +383,18 @@
           <div id="canvasWrap"><canvas id="mansionCanvas"></canvas></div>
         </div>
 
+        <div id="shortcuts" class="pad">
+          <div class="quick-line">
+            <button type="button" id="locate" aria-expanded="false" aria-controls="directory">找人</button>
+            <button type="button" id="quickLock"></button>
+            <button type="button" id="quickSave">快存</button>
+            <button type="button" id="quickExplore">探索</button>
+          </div>
+          <div id="directory" class="hidden"></div>
+          <div id="exploration" class="hidden"></div>
+          <button type="button" class="opt hidden" id="visitOffer"></button>
+          <button type="button" class="opt hidden" id="pairOffer"></button>
+        </div>
         <div id="quickRoomPills" class="rooms"></div>
         <div class="fold"><button id="btnFoldRooms" type="button" aria-controls="privateRoomPills"></button><button id="btnFoldQuest" type="button" aria-controls="questOffers"></button></div>
         <div id="privateRoomPills" class="priv-rooms hidden" aria-label="私人房间"></div>
@@ -478,6 +520,9 @@
         <textarea id="saveCodeInput" rows="2" placeholder="粘贴存档码" aria-label="存档码"></textarea>
         <div class="two"><button id="btnShowCode" type="button" class="btn line">生成存档码</button><button id="btnImportSave" type="button" class="btn line">导入存档码</button></div>
       </details>
+      <details id="historyPanel"><summary>自动备份 · 最近五份</summary><div id="historyList"></div></details>
+      <button id="powerMode" class="opt" type="button"><span>省电模式<small>降低地图帧率，减少动态效果</small></span><em></em></button>
+      <button id="skipRead" class="opt" type="button"><span>跳过已读过场<small>保留新内容和所有选择</small></span><em></em></button>
       <button id="btnToggleViewMode" type="button" class="opt"><span>画面</span><em id="viewModeLabel"></em></button>
       <button id="btnToggleTone" type="button" class="opt"><span>氛围强度<small>浓郁模式增强心跳节奏与心理张力反馈</small></span><em id="toneLabel"></em></button>
       <button id="btnToggleImmersive" type="button" class="opt"><span>数值提示<small>关掉后，换时段抉择只显示影响方向，不显示具体数字</small></span><em id="immersiveLabel"></em></button>
@@ -497,10 +542,13 @@
         <p><b>同行与约定</b>　点开一位宾客，“同行”里可以邀她跟随、去她的房间或加入第三个人；“约定”里可以立约、下达指令或拉开距离。</p>
       </details>
       <h3 class="sub">存档位</h3>
+      <label class="save-name">存档名称<input id="slotName" maxlength="20" placeholder="选填，存入时使用" /></label>
       <div id="saveSlots"></div>
       <button id="btnRescueSave" type="button" class="opt hidden"><span>找回之前的进度<small>上次读档失败时另存了一份，现在可以读回</small></span><em id="rescueLabel"></em></button>
       <button id="btnRestoreSave" type="button" class="opt hidden"><span>换回上一份进度<small>导入或重新开始之前的存档</small></span></button>
       <div id="loopBox" class="acts hidden"><div><button id="btnLoop" type="button" class="rose hold-btn"><div class="hold-fill"></div><span>长按，带着记忆回到第一晚</span></button><p id="loopNote" class="note"></p></div></div>
+      <label class="save-name">新游戏难度<select id="difficulty"><option value="easy">轻松</option><option value="normal" selected>标准</option><option value="hard">挑战</option></select></label>
+      <p class="note" id="difficultyHint"></p>
       <div class="acts"><div><button id="btnResetGame" type="button" class="rose hold-btn"><div class="hold-fill"></div><span>长按，从第一晚重新开始</span></button></div></div>
     </div>
   </div>
@@ -515,7 +563,7 @@
   </div>
 
   <div id="endingModal" class="veil center hidden">
-    <div class="sheet"><h2 id="endingTitle"></h2><p id="endingSummary" class="soft"></p><div id="endingEpilogues"></div><p id="endingCount" class="note"></p><div class="foot"><button id="btnCloseEnding" type="button" class="btn">继续留在老宅</button><button id="btnLoopEnd" type="button" class="rose hold-btn loop"><div class="hold-fill"></div><span>长按，带着记忆回到第一晚</span></button><p id="loopEndNote" class="note"></p></div></div>
+    <div class="sheet"><h2 id="endingTitle"></h2><p id="endingSummary" class="soft"></p><div id="endingEpilogues"></div><p id="endingCount" class="note"></p><div class="foot"><button type="button" id="freePlay" class="btn line hidden">进入自由模式 · 不限天数</button><button id="btnCloseEnding" type="button" class="btn">继续留在老宅</button><button id="btnLoopEnd" type="button" class="rose hold-btn loop"><div class="hold-fill"></div><span>长按，带着记忆回到第一晚</span></button><p id="loopEndNote" class="note"></p></div></div>
   </div>
 
   <dialog id="portrait" aria-labelledby="portraitName">
@@ -540,6 +588,7 @@
     <div>
       <h1>夜约<small>伦理边界</small></h1>
       <p>一座老宅，一场雨，陆续到来的八位宾客。<br />含成人主题与心理压迫情节，仅限年满 18 岁者。</p>
+      <label id="startDifficulty" class="save-name hidden">难度<select id="initialDifficulty"><option value="easy">轻松</option><option value="normal" selected>标准</option><option value="hard">挑战</option></select></label>
       <button id="btnConfirmAge" type="button" class="btn">我已年满 18 岁，进入</button>
     </div>
   </div>

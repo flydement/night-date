@@ -59,6 +59,7 @@ test('PWA 资源完整，联网缓存后离线可重新打开', async () => {
     await page.goto(base);
     const initial = await page.evaluate(() => performance.getEntriesByType('resource').map(r => new URL(r.name).pathname));
     assert.ok(initial.includes('/game.js'));
+    assert.ok(!initial.includes('/story-pack.js'));
     assert.ok(initial.includes('/src/assets/scenes/living.webp'));
     assert.ok(!initial.includes('/src/assets/scenes/garden.webp'));
     assert.equal(await page.locator('#loading').count(), 0);
@@ -75,6 +76,7 @@ test('PWA 资源完整，联网缓存后离线可重新打开', async () => {
     });
     assert.deepEqual(cached.shell.filter(p => p === '/' || p.endsWith('.html')), ['/index.html']);
     assert.ok(cached.shell.includes('/game.js'));
+    assert.ok(cached.shell.includes('/story-pack.js'));
     assert.ok(cached.shell.includes('/src/assets/scenes/garden.webp'));
     assert.deepEqual(cached.legacy, ['/another/index.html']);
     assert.deepEqual(cached.other, ['/index.html']);
@@ -104,6 +106,11 @@ test('PWA 资源完整，联网缓存后离线可重新打开', async () => {
       await img.decode();
       return img.naturalWidth > 0;
     }), true);
+    await page.getByText('跳过开场').click();
+    await page.click('[data-tab="archive"]');
+    await page.click('#btnViewEnding');
+    await page.locator('#endingEpilogues button').first().click();
+    await page.waitForFunction(() => window.nightStories && document.getElementById('momentText').textContent.length > 0);
     assert.deepEqual(errors, []);
   } finally {
     await context.close();

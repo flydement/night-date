@@ -39,9 +39,30 @@
             : '<g fill="none" stroke="#b9605a" stroke-width="5" stroke-linecap="round"><path d="M226 256c12 6 14 30 8 52-6 24 18 40 44 34 22-6 20-22 2-20-20 2-22 26 6 32 16 4 34 0 44-6"/></g>') + '</svg>';
       }
 
+      // 等本轮按钮绑定结束再判断，任何含选择或后续操作的剧情都不能自动带过。
+      let momentSerial = 0;
+      function trackReading(title, text, more) {
+        const serial = ++momentSerial;
+        if (more) return;
+        Promise.resolve().then(() => {
+          const panel = document.getElementById('moment');
+          if (serial !== momentSerial || panel.classList.contains('hidden') ||
+              document.getElementById('momentChoices').childElementCount ||
+              document.getElementById('btnMomentClose').classList.contains('hidden')) return;
+          try {
+            const key = STORAGE_KEY + '_read', token = JSON.stringify([title, text]);
+            const seen = JSON.parse(localStorage.getItem(key) || '[]');
+            if (seen.includes(token)) {
+              if (state.skipRead) { closeSheet('moment'); showToast('已跳过 · ' + title, 'info'); }
+            } else localStorage.setItem(key, JSON.stringify([...seen.slice(-149), token]));
+          } catch (e) {}
+        });
+      }
+
       function showMoment(art, title, text, more, always) {
         if (!always) markAlbum('moments', title);
         if (state.momentsOff && !always) { showToast(title, 'info'); return; }
+        trackReading(title, text, more);
         document.getElementById('momentArt').innerHTML = art;
         document.getElementById('momentTitle').textContent = title;
         document.getElementById('momentText').textContent = text;

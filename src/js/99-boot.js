@@ -6,6 +6,7 @@
 
       let ageOk = false;
       try { ageOk = localStorage.getItem(AGE_KEY) === '1'; } catch (e) {}
+      if (!ageOk && state.opening === 0 && !state.difficulty) document.getElementById('startDifficulty').classList.remove('hidden');
       if (!ageOk) document.getElementById('ageGateImg').src = ASSETS.scenes.living;
       requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById('appShell').classList.add('ready')));
       if (!ageOk) document.getElementById('ageGateModal').classList.remove('hidden');
@@ -13,6 +14,10 @@
       document.getElementById('btnConfirmAge').addEventListener('click', () => {
         try { localStorage.setItem(AGE_KEY, '1'); } catch (e) {}
         document.getElementById('ageGateModal').classList.add('hidden');
+        if (!document.getElementById('startDifficulty').classList.contains('hidden')) {
+          state.difficulty = document.getElementById('initialDifficulty').value;
+          saveState(); renderUI();
+        }
         initAmbientRain();
         playTone('ok');
         startOpening();
